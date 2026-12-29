@@ -412,3 +412,16 @@ textarea {
 dialog .opcion { padding: 0; }
 dialog .opcion input:not([type="radio"], [type="file"]) { min-height: 0; margin: 0.15rem 0 0; padding: 0; width: 1.05rem; }
 .novedad { margin-bottom: 1.5rem; padding: 0.75rem 1rem; background: var(--tenue); border-radius: var(--radio); }
+
+/* Base de conocimiento */
+.pagina > section:not(.subir) { margin-top: 2.5rem; }
+.pagina > section > .suave { max-width: 70ch; margin-top: 0.25rem; }
+.pagina > h1 + .suave { max-width: 70ch; margin-top: 0.5rem; }
+.conocido { margin: 1.5rem 0 0; }
+.simbolos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr)); gap: 1rem; margin-top: 1rem; }
+.simbolos li { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+.simbolos svg { width: 4.5rem; height: 4.5rem; background: var(--modelo); border-radius: var(--radio); }
+.simbolos path { fill: none; stroke: var(--trazo); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.simbolos li > div { display: grid; gap: 0.15rem; overflow-wrap: anywhere; }
+.simbolos select { margin-top: 0.4rem; min-height: 2.5rem; padding-block: 0.3rem; font-size: 0.9375rem; }
+.cerrado { padding: 0.6rem 1.25rem; font-size: 0.9375rem; background: var(--tenue); }

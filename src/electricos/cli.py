@@ -46,6 +46,21 @@ def _reconocer(a: argparse.Namespace) -> int:
     return 0
 
 
+def _leer_electrico(a: argparse.Namespace) -> int:
+    from collections import Counter
+
+    from electricos.extract.electrico import leer_archivo
+    e = leer_archivo(a.archivo, a.archivo_id)
+    if a.json:
+        print(e.model_dump_json())
+        return 0
+    veces = Counter(s.forma for s in e.simbolos)
+    print(f"{len(e.planta.recintos)} recintos, {len(e.simbolos)} símbolos")
+    for i, f in enumerate(e.formas):
+        print(f"  {veces[i]:4} {f.clave}: {f.tipo or 'SIN RECONOCER'}{f' (por {f.segun})' if f.segun else ''}")
+    return 0
+
+
 def _control(a: argparse.Namespace) -> int:
     from electricos.extract.control import escribir_control
     from electricos.modelo import Proyecto
@@ -180,6 +195,12 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--metros-por-unidad", type=float, help="escala conocida; sin ella se estima por las puertas")
     c.add_argument("--limite-mb", type=int)
     c.set_defaults(f=_reconocer)
+    c = sub.add_parser("leer-electrico", help="símbolos y cuartos de un plano eléctrico ya hecho")
+    c.add_argument("archivo", type=Path)
+    c.add_argument("--json", action="store_true")
+    c.add_argument("--archivo-id", default="electrico")
+    c.add_argument("--limite-mb", type=int)
+    c.set_defaults(f=_leer_electrico)
     for orden, ayuda in (("control", "copia del plano con los recintos dibujados en capas nuevas"),
                          ("electrico", "copia del plano con la instalación, los cuadros y el unifilar en capas nuevas")):
         c = sub.add_parser(orden, help=ayuda)

@@ -1,0 +1,254 @@
+"""Lee un plano eléctrico ya hecho: qué símbolos tiene, dónde están y sobre qué cuartos.
+
+Un símbolo se reconoce por el nombre de su bloque o por la simbología del plano. Los demás se guardan sin tipo, con su
+dibujo, para que una persona diga qué son. Aquí no se decide nada sobre la propuesta: solo se lee.
+"""
+import hashlib
+import math
+import re
+from collections import defaultdict
+from pathlib import Path
+
+from ezdxf import bbox
+from ezdxf.document import Drawing
+from ezdxf.entities import Insert
+from pydantic import Field
+
+from electricos.diseno.catalogo import catalogo
+from electricos.extract.extraccion import Extraccion, _escala, reconocer
+from electricos.extract.mapeo import cargar, normalizar
+from electricos.extract.planta import _vertices
+from electricos.ingest.lectura import abrir
+from electricos.modelo import Modelo
+
+TAMANO_M = (0.04, 1.6)  # lo que puede medir un símbolo; lo mayor es un plano metido en un bloque
+PROFUNDIDAD = 3
+MAX_SIMBOLOS = 6000
+MAX_FORMAS = 200
+MAX_PUNTOS = 500
+SIN_NOMBRE = re.compile(r"^\*|^a\$c|^(bloque|block|nuevo ?bloque|new ?block)?[ _-]*\d+$", re.I)
+ALTURA = re.compile(r"(?:\ba|\bh|\baltura|\balt)\s*[=:.]?\s*(\d{1,3}(?:[.,]\d+)?)\s*(cm|mts?|m)\b")
+SOBRE_PISO = re.compile(r"s\.? ?n\.? ?p\.? ?t|^h\s*=")
+PROPIO = re.compile(r"^e (" + "|".join(sorted((k.replace("-", " ") for k in catalogo().tipos), key=len, reverse=True)) + r")( \d+)?$")
+
+
+class Forma(Modelo):
+    """Un símbolo distinto del plano."""
+
+    clave: str = Field(description="El nombre del bloque o, si no dice nada, una huella de su dibujo.")
+    tipo: str | None = Field(description="Tipo del catálogo, 'ninguno' si no se propone, o null si no se sabe.")
+    segun: str | None = Field(description="'nombre' o 'simbología'.")
+    descripcion: str | None
+    altura_m: float | None
+    electrica: bool = Field(description="Está en una capa eléctrica.")
+    letras: str
+    trazo: str = Field(pattern=r"^[ML0-9 -]*$")
+
+
+class Simbolo(Modelo):
+    """Una inserción, en unidades del archivo."""
+
+    forma: int
+    x: float
+    y: float
+    altura_m: float | None
+    id: str | None = Field(description="El que puso el programa, si el plano salió de aquí.")
+
+
+class LecturaElectrica(Modelo):
+    planta: Extraccion
+    formas: list[Forma]
+    simbolos: list[Simbolo]
+
+
+def altura_de(texto: str) -> float | None:
+    """La altura de montaje que dice un texto, en metros."""
+    if not (m := ALTURA.search(normalizar(texto))):
+        return None
+    v = float(m[1].replace(",", ".")) * (0.01 if m[2] == "cm" else 1)
+    return round(v, 2) if 0.1 <= v <= 3 else None
+
+
+def _nombre(e: Insert, doc: Drawing) -> str:
+    """El nombre que ve la persona: sin el prefijo de una referencia unida, y el del bloque dinámico original."""
+    nombre = e.dxf.name
+    if nombre.startswith("*") and (b := doc.blocks.get(nombre)) is not None:
+        try:
+            for codigo, valor in b.block_record.get_xdata("AcDbBlockRepBTag"):
+                if codigo == 1005 and (origen := doc.entitydb.get(valor)) is not None:
+                    nombre = origen.dxf.name
+        except Exception:  # sin esa marca es un bloque anónimo cualquiera
+            pass
+    return re.split(r"\$\d+\$|\|", nombre)[-1]
+
+
+def _dibujo(doc: Drawing, nombre: str) -> tuple[str, str]:
+    """El bloque como ruta SVG en un cuadro de 100 x 100, y las letras que lleva dentro."""
+    lineas, letras = [], []
+
+    def ver(entidades, nivel: int) -> None:
+        for e in entidades:
+            try:
+                if e.dxftype() in ("TEXT", "MTEXT"):
+                    letras.append(e.plain_text().strip())
+                elif e.dxftype() in ("CIRCLE", "ELLIPSE"):
+                    lineas.append([(v.x, v.y) for v in e.flattening(0.03 * (e.dxf.radius if e.dxftype() == "CIRCLE" else e.dxf.major_axis.magnitude))])
+                elif e.dxftype() in ("SOLID", "TRACE"):
+                    v = [(p.x, p.y) for p in e.wcs_vertices()]
+                    lineas.append(v + v[:1])
+                elif isinstance(e, Insert) and nivel < PROFUNDIDAD:
+                    ver(e.virtual_entities(), nivel + 1)
+                elif v := _vertices(e):
+                    lineas.append(v)
+            except Exception:  # una entidad dañada no impide ver el resto
+                continue
+    ver(doc.blocks[nombre], 0)
+    puntos = [p for x in lineas for p in x]
+    if not puntos:
+        return "", " ".join(letras)[:20]
+    x0, y0, x1, y1 = min(p[0] for p in puntos), min(p[1] for p in puntos), max(p[0] for p in puntos), max(p[1] for p in puntos)
+    f = 100 / (max(x1 - x0, y1 - y0) or 1)
+    dx, dy = (100 - (x1 - x0) * f) / 2, (100 - (y1 - y0) * f) / 2
+    ruta, n = [], 0
+    for x in lineas:
+        n += len(x)
+        if n > MAX_PUNTOS:
+            break
+        ruta.append("M" + "L".join(f"{(a - x0) * f + dx:.0f} {(y1 - b) * f + dy:.0f}" for a, b in x))
+    return "".join(ruta), " ".join(letras)[:20]
+
+
+def _centro(e: Insert, cache: bbox.Cache) -> tuple[float, float, float] | None:
+    """Centro y lado mayor de lo que dibuja, sin contar letras ni atributos."""
+    piezas = [v for v in e.virtual_entities() if v.dxftype() not in ("TEXT", "MTEXT", "ATTDEF")]
+    c = bbox.extents(piezas, fast=True, cache=cache)
+    if not c.has_data:
+        c = bbox.extents([e], fast=True, cache=cache)
+    return (c.center.x, c.center.y, max(c.size.x, c.size.y)) if c.has_data and math.isfinite(c.size.x + c.size.y) else None
+
+
+def _tipo_por_nombre(nombre: str, electrica: bool) -> str | None:
+    m = cargar()
+    if propio := PROPIO.match(normalizar(nombre)):
+        return propio[1].replace(" ", "-")
+    tipo = m.simbolo(nombre)
+    # "TV", "LAMPARA" o "COCINA" también son muebles: solo cuentan si están en una capa eléctrica.
+    if tipo in ("luz", "luz-pared", "telecom", "salida-equipo", "ninguno") and not electrica and (m.bloque(nombre) or tipo != "telecom"):
+        return None if m.bloque(nombre) or tipo == "ninguno" else tipo
+    return tipo
+
+
+def leer(doc: Drawing, archivo_id: str) -> LecturaElectrica:
+    m, metros = cargar(), _escala(doc, None).valor
+    if not metros:
+        return LecturaElectrica(planta=reconocer(doc, archivo_id), formas=[], simbolos=[])
+    cache, vistos, textos = bbox.Cache(), [], []  # (bloque, clave, x, y, tamaño, eléctrica, altura, id)
+    dibujos: dict[str, tuple[str, str]] = {}
+    quitar = []
+
+    def ver(entidades, capa: str | None, nivel: int) -> None:
+        for e in entidades:
+            propia = e.dxf.get("layer", "0")
+            efectiva = capa if capa is not None and propia == "0" else propia
+            try:
+                electrica = m.capa_electrica(efectiva)
+                es_simbolo = False
+                if e.dxftype() in ("TEXT", "MTEXT"):
+                    c = bbox.extents([e], fast=True, cache=cache)
+                    if c.has_data and (t := e.plain_text().strip()):
+                        textos.append((t, c.extmin.x, c.extmin.y, c.extmax.y))
+                elif isinstance(e, Insert) and e.dxf.name in doc.blocks and len(vistos) < MAX_SIMBOLOS:
+                    lugar = _centro(e, cache)
+                    if lugar and lugar[2] * metros > TAMANO_M[1]:
+                        if nivel < PROFUNDIDAD:
+                            ver([v for p in (e.multi_insert() if e.mcount > 1 else (e,)) for v in p.virtual_entities()], efectiva, nivel + 1)
+                    elif lugar and lugar[2] * metros >= TAMANO_M[0]:
+                        nombre = _nombre(e, doc)
+                        tipo = _tipo_por_nombre(nombre, electrica)
+                        if tipo or electrica or not m.bloque(nombre):
+                            datos = {a.dxf.tag.upper(): a.dxf.text.strip() for a in e.attribs}
+                            alto = next((v for k in ("ALTURA", "ALT", "H") if (v := _numero(datos.get(k)))), None)
+                            vistos.append((e.dxf.name, nombre, *lugar, electrica, tipo, alto, datos.get("ID") if PROPIO.match(normalizar(nombre)) else None))
+                            es_simbolo = bool(tipo)
+                if nivel == 0 and (electrica or es_simbolo):
+                    quitar.append(e)
+            except Exception:  # una entidad dañada no detiene la lectura
+                continue
+    ver(list(doc.modelspace()), None, 0)
+    for e in quitar:  # los cuartos se buscan sin la instalación encima
+        doc.modelspace().delete_entity(e)
+    planta = reconocer(doc, archivo_id, metros)
+
+    def clave_de(bloque: str, nombre: str) -> str:
+        if bloque not in dibujos:
+            dibujos[bloque] = _dibujo(doc, bloque)
+        return f"dibujo {hashlib.sha256(repr(dibujos[bloque]).encode()).hexdigest()[:12]}" if SIN_NOMBRE.search(nombre) else normalizar(nombre)
+    grupos = defaultdict(list)
+    for v in vistos:
+        grupos[clave_de(v[0], v[1])].append(v)
+
+    casas = _zonas(planta)
+    afuera = lambda x, y: not any(a - 1 / metros <= x <= c + 1 / metros and b - 1 / metros <= y <= d + 1 / metros for a, b, c, d in casas)  # noqa: E731
+    formas, simbolos = [], []
+    for clave, vs in sorted(grupos.items(), key=lambda g: (not any(v[5] for v in g[1]), -len(g[1]))):
+        tipo = next((v[6] for v in vs if v[6]), None)
+        dichos = [t for v in vs if afuera(v[2], v[3]) and (t := _leyenda(v, textos))]
+        segun, descripcion = ("nombre" if tipo else None), None
+        alturas = {altura_de(t) for t in dichos}
+        if dichos:
+            descripcion = dichos[0]
+            if not PROPIO.match(clave):  # la simbología del plano manda sobre un nombre de bloque
+                tipo, segun = m.simbolo(descripcion), "simbología"
+        if len(formas) >= MAX_FORMAS:
+            break
+        electrica = any(v[5] for v in vs)
+        dibujo = dibujos[vs[0][0]]
+        # El mismo símbolo con dos alturas en la simbología no dice cuál es la de cada uno.
+        formas.append(Forma(clave=clave, tipo=tipo, segun=segun, descripcion=descripcion and descripcion[:200], electrica=electrica,
+                            altura_m=next(iter(alturas)) if len(alturas) == 1 else None, letras=dibujo[1], trazo=dibujo[0]))
+        simbolos += [Simbolo(forma=len(formas) - 1, x=round(v[2], 6), y=round(v[3], 6), altura_m=v[7], id=v[8]) for v in vs if not afuera(v[2], v[3]) or tipo == "medidor"]
+    _alturas_escritas(simbolos, formas, textos, metros)
+    return LecturaElectrica(planta=planta, formas=formas, simbolos=simbolos)
+
+
+def _numero(texto: str | None) -> float | None:
+    try:
+        v = float((texto or "").replace(",", ".").lower().strip(" m"))
+        return v if 0.05 <= v <= 6 else None
+    except ValueError:
+        return None
+
+
+def _zonas(planta: Extraccion) -> list[tuple[float, float, float, float]]:
+    """Lo que ocupan los cuartos de cada planta, en unidades del archivo."""
+    zonas = []
+    for n in planta.niveles:
+        q = [p for r in planta.recintos if r.nivel_id == n.id for p in r.poligono]
+        if q:
+            f, (x0, y0) = n.metros_por_unidad.valor, n.origen_archivo
+            xs, ys = [x / f + x0 for x, _ in q], [y / f + y0 for _, y in q]
+            zonas.append((min(xs), min(ys), max(xs), max(ys)))
+    return zonas
+
+
+def _leyenda(v: tuple, textos: list) -> str | None:
+    """Lo que dice la simbología a la derecha de un símbolo, si describe algo eléctrico."""
+    _, _, x, y, lado, *_ = v
+    fila = [(tx - x, t) for t, tx, y0, y1 in textos if 0 < tx - x < 25 * lado and y0 - lado * 0.4 <= y <= y1 + lado * 0.4 and len(t) >= 4]
+    return next((" ".join(t.split()) for _, t in sorted(fila) if cargar().simbolo(t)), None)
+
+
+def _alturas_escritas(simbolos: list[Simbolo], formas: list[Forma], textos: list, metros: float) -> None:
+    """Un "1.8 mts S.N.P.T" escrito junto a un símbolo es su altura."""
+    muro = [s for s in simbolos if (t := catalogo().tipos.get(formas[s.forma].tipo or "")) and t.muro]
+    for t, x, y0, y1 in textos:
+        if len(t) <= 30 and SOBRE_PISO.search(n := normalizar(t)) and (h := altura_de(n if n[:1] in "ah" else f"a {n}")):
+            y = (y0 + y1) / 2
+            cerca = min(muro, key=lambda s: math.dist((s.x, s.y), (x, y)), default=None)
+            if cerca and cerca.altura_m is None and math.dist((cerca.x, cerca.y), (x, y)) * metros <= 0.8:
+                cerca.altura_m = h
+
+
+def leer_archivo(ruta: Path, archivo_id: str) -> LecturaElectrica:
+    with abrir(ruta) as lectura:
+        return leer(lectura.doc, archivo_id)

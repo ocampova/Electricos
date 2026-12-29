@@ -121,10 +121,14 @@ def test_otro_equipo_no_ve_nada(ana, navegador, cfg, planta_dxf):
         if not r.path.startswith("/api/") or "{" not in r.path or "{_" in r.path:
             continue
         ruta = re.sub(r"\{(id_|equipo_id)\}", str(ids[r.path.split("/")[2]]), r.path)
-        ruta = ruta.replace("{miembro_id}", str(ana_id)).replace("{invitacion_id}", str(i)).replace("{pedido_id}", str(p)).replace("{solicitud_id}", str(p))
+        ruta = ruta.replace("{miembro_id}", str(ana_id)).replace("{invitacion_id}", str(i)).replace("{pedido_id}", str(p)).replace("{solicitud_id}", str(p)).replace("{archivo_id}", str(a)).replace("{entrega_id}", str(p))
         assert "{" not in ruta, "ruta nueva: agregarla a esta prueba"
         for metodo in r.methods:
-            if metodo == "PUT":
+            if ruta.endswith("/simbolos"):
+                envio = {"json": {"clave": "x", "tipo": "toma"}}
+            elif "/conocimiento/" in ruta and metodo == "PATCH":
+                envio = {"json": {"usar": False}}
+            elif metodo == "PUT":
                 envio = {"json": {"base": 1}}
             elif ruta.endswith("/propuesta"):
                 envio = {"json": {"base": 1}}
@@ -140,12 +144,14 @@ def test_otro_equipo_no_ve_nada(ana, navegador, cfg, planta_dxf):
                 envio = {"json": {"poligonos": [[[0, 0], [3, 0], [3, 3]]]}}
             elif ruta.endswith("/aprobaciones"):
                 envio = {"json": {"sha256": "x", "clave": CLAVE}}
+            elif ruta.endswith("/entrega"):
+                envio = {"json": {}}
             else:
                 envio = ({"data": {"rol": "arquitectonico"}, "files": {"archivo": ("x.dxf", b"0\nSECTION")}}
                          if ruta.endswith("/archivos") else {"json": {"rol": "miembro"}})
             assert luis.request(metodo, ruta, **envio).status_code == 404, (metodo, ruta)
             vistas += 1
-    assert vistas >= 27
+    assert vistas >= 34
     assert luis.get(f"/api/proyectos?equipo={ana.equipo}").status_code == 404
     assert luis.post("/api/proyectos", json={"equipo": str(ana.equipo), "nombre": "x"}).status_code == 404
     assert luis.get(f"/api/proyectos?equipo={dos}").json() == []

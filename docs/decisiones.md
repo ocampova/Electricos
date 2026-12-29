@@ -78,6 +78,12 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 67 | Los pedidos de un proyecto son una conversación: el modelo recibe los últimos 8 y qué pasó con cada uno | Una respuesta corta a su pregunta tiene que entenderse. La guarda nuestra base, no Hermes |
 | 68 | El asistente supone lo razonable y lo dice, en lugar de preguntar | Todo cambio llega sin aprobar y se deshace con un clic |
 | 69 | Si el plano no dibuja el televisor, va en la pared frente al sofá o a la cama | Antes iba en la pared más larga, que podía ser la del sofá |
+| 70 | Los planos ya hechos se suben a una base de conocimiento por equipo, sin crear un proyecto por casa | Crear un proyecto por plano era trabajo sin provecho. Por dentro es un proyecto oculto, con los mismos permisos |
+| 71 | Basta el plano eléctrico: los cuartos se reconocen en el mismo archivo | Suele traer la casa dibujada debajo. El arquitectónico aparte no agregaba nada |
+| 72 | El programa propone sobre los cuartos del plano subido y compara. Así un plano ajeno enseña igual que una casa corregida aquí | Una sola manera de aprender, ya probada |
+| 73 | Un símbolo se reconoce por el nombre del bloque o por la simbología. Si no, se le pregunta a una persona, una vez por equipo | Cada oficina tiene sus bloques. No se adivina |
+| 74 | Lo que un plano no dibuja no cuenta como costumbre de no ponerlo | Puede estar en otra lámina |
+| 75 | De los proyectos solo enseñan los entregados. Entregar cierra el proyecto; reabrir lo saca de la base | Una casa aprobada todavía puede cambiar en la obra |
 
 ## Verificado en documentación o código oficial
 

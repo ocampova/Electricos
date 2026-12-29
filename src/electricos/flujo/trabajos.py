@@ -11,6 +11,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from electricos.config import Config
+from electricos.extract.electrico import LecturaElectrica
 from electricos.extract.extraccion import Extraccion
 from electricos.flujo import pedidos, revisiones
 from electricos.flujo.base import conectar, esperar_base
@@ -46,6 +47,15 @@ def encolar_reconocimiento(con: psycopg.Connection, archivo_id, metros_por_unida
         "ON CONFLICT DO NOTHING", [metros_por_unidad, archivo_id]).rowcount == 1
 
 
+def encolar_lectura(con: psycopg.Connection, archivo_id) -> bool:
+    """Leer la instalación de un plano ya hecho. False si no es de esos, es reservado o ya se está leyendo."""
+    return con.execute(
+        "INSERT INTO trabajos (tipo, archivo_id) SELECT 'leer', a.id FROM archivos a "
+        "JOIN proyectos p ON p.id = a.proyecto_id WHERE a.id = %s AND p.uso <> 'reservado' AND a.rol IN ('electrico_historico', 'entregado') "
+        "AND (SELECT resultado->>'estado' FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) = 'leido' "
+        "ON CONFLICT DO NOTHING", [archivo_id]).rowcount == 1
+
+
 def completar(con: psycopg.Connection) -> None:
     """Pone al día los archivos analizados antes de que existiera el reconocimiento."""
     con.execute(
@@ -54,6 +64,12 @@ def completar(con: psycopg.Connection) -> None:
         "(SELECT resultado FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) d "
         "WHERE p.uso <> 'reservado' AND a.rol = 'arquitectonico' AND d.resultado->>'estado' = 'leido' "
         "AND NOT d.resultado ? 'origen' ON CONFLICT DO NOTHING")
+    con.execute(
+        "INSERT INTO trabajos (tipo, archivo_id) SELECT 'leer', a.id FROM archivos a "
+        "JOIN proyectos p ON p.id = a.proyecto_id CROSS JOIN LATERAL "
+        "(SELECT resultado FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) d "
+        "WHERE p.uso <> 'reservado' AND a.rol = 'electrico_historico' AND d.resultado->>'estado' = 'leido' "
+        "AND NOT EXISTS (SELECT FROM trabajos WHERE archivo_id = a.id AND tipo = 'leer') ON CONFLICT DO NOTHING")
 
 
 def tomar(con: psycopg.Connection) -> dict | None:
@@ -104,7 +120,14 @@ def _diagnosticar(cfg: Config, t: dict, original: Path, carpeta: Path) -> Guarda
         # Repetir el análisis no borra lo que una persona ya corrigió.
         if not con.execute("SELECT 1 FROM revisiones WHERE archivo_id = %s LIMIT 1", [t["archivo_id"]]).fetchone():
             encolar_reconocimiento(con, t["archivo_id"])
+        encolar_lectura(con, t["archivo_id"])
     return guardar
+
+
+def _leer(_: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
+    texto = _aislado(carpeta, "leer-electrico", original, "--json", "--archivo-id", t["archivo_id"]).decode()
+    LecturaElectrica.desde_json(texto)
+    return lambda con: con.execute("INSERT INTO lecturas (archivo_id, resultado) VALUES (%s, %s)", [t["archivo_id"], texto])
 
 
 def _reconocer(_: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
@@ -126,7 +149,7 @@ def _plano(cfg: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
                                    [t["revision_id"], t["archivo_id"], t["tipo"], sha])
 
 
-ETAPAS = {"diagnosticar": _diagnosticar, "reconocer": _reconocer, "control": _plano, "electrico": _plano}
+ETAPAS = {"diagnosticar": _diagnosticar, "reconocer": _reconocer, "control": _plano, "electrico": _plano, "leer": _leer}
 
 
 def procesar_uno(cfg: Config) -> bool:

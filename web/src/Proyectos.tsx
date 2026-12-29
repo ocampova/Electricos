@@ -26,7 +26,7 @@ function Nuevo({ equipo, cerrar }: { equipo: string; cerrar?: () => void }) {
       </label>
       <fieldset>
         <legend>Para qué es. No se puede cambiar después.</legend>
-        {(Object.keys(USOS) as Uso[]).map((u) => (
+        {(["operacion", "reservado"] as Uso[]).map((u) => (
           <label key={u} className="opcion">
             <input type="radio" name="uso" value={u} defaultChecked={u === "operacion"} />
             <span>
@@ -36,6 +36,7 @@ function Nuevo({ equipo, cerrar }: { equipo: string; cerrar?: () => void }) {
           </label>
         ))}
       </fieldset>
+      <p className="menor">Los planos eléctricos ya hechos no necesitan proyecto: súbalos en la <a href={`#/equipo/${equipo}/conocimiento`}>base de conocimiento</a>.</p>
       <Alerta>{error}</Alerta>
       <div className="acciones">
         <button className="principal" disabled={ocupado}>
@@ -52,6 +53,7 @@ function Nuevo({ equipo, cerrar }: { equipo: string; cerrar?: () => void }) {
 }
 
 function resumen(p: Resumen) {
+  if (p.entregado) return "Entregado";
   if (!p.archivos) return "Sin planos";
   const planos = contar(p.archivos, "plano", "planos");
   if (p.uso === "reservado") return `${planos}, sin analizar`;
@@ -162,7 +164,7 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
         <p className="aviso novedad">
           <Lightbulb aria-hidden />
           <span>
-            El programa notó correcciones que ustedes repiten. <a href={`#/equipo/${equipo}/aprendizaje`}>Ver {contar(sugerencias, "sugerencia", "sugerencias")}</a>
+            El programa notó costumbres que se repiten en sus planos. <a href={`#/equipo/${equipo}/conocimiento`}>Ver {contar(sugerencias, "sugerencia", "sugerencias")}</a>
           </span>
         </p>
       )}
@@ -173,7 +175,7 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
             <a href={`#/proyecto/${p.id}`}>
               <Miniatura ruta={p.miniatura} reservado={p.uso === "reservado"} vacio={!p.archivos} />
               <strong>{p.nombre}</strong>
-              <span className={p.por_revisar ? "atencion" : undefined}>{resumen(p)}</span>
+              <span className={p.por_revisar && !p.entregado ? "atencion" : undefined}>{resumen(p)}</span>
               <span>
                 {USOS[p.uso].nombre}, {fecha(p.creado)}
               </span>

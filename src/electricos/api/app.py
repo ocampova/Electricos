@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from electricos.config import Config, desde_entorno
 from electricos.extract.mapeo import cargar
-from electricos.flujo import aprender, calculo, diseno, equipos, pedidos, recuperar, requisitos, revisiones, solicitudes, trabajos, usuarios
+from electricos.flujo import aprender, calculo, conocimiento, diseno, equipos, pedidos, recuperar, requisitos, revisiones, solicitudes, trabajos, usuarios
 from electricos.flujo.base import CONEXION, auditar
 from electricos.modelo import Punto
 
@@ -112,6 +112,19 @@ class Decision(BaseModel):
 
 class Version(BaseModel):
     numero: int = Field(ge=0)
+
+
+class Usar(BaseModel):
+    usar: bool
+
+
+class SimboloDicho(BaseModel):
+    clave: str = Field(min_length=1, max_length=300)
+    tipo: str | None = Field(max_length=40)  # null olvida lo que se había dicho
+
+
+class Entrega(BaseModel):
+    archivo: UUID | None = None  # el DXF final, si hubo retoques
 
 
 class Reconocimiento(BaseModel):
@@ -224,7 +237,7 @@ def crear_app(cfg: Config) -> FastAPI:
         return fila
 
     def exigir_archivo(con: psycopg.Connection, usuario: dict, id_: UUID) -> dict:
-        fila = con.execute("SELECT a.id, a.nombre_original, a.sha256, a.bytes FROM archivos a "
+        fila = con.execute("SELECT a.id, a.proyecto_id, a.nombre_original, a.sha256, a.bytes FROM archivos a "
                            "JOIN proyectos p ON p.id = a.proyecto_id JOIN miembros m "
                            "ON m.equipo_id = p.equipo_id AND m.usuario_id = %s WHERE a.id = %s",
                            [usuario["id"], id_]).fetchone()
@@ -254,6 +267,10 @@ def crear_app(cfg: Config) -> FastAPI:
     @app.exception_handler(revisiones.Desactualizada)
     def desactualizada(_: Request, __: revisiones.Desactualizada):
         return JSONResponse({"detail": "Alguien guardó otros cambios. Recargue la página para verlos"}, 409)
+
+    @app.exception_handler(conocimiento.Entregado)
+    def entregado(_: Request, __: conocimiento.Entregado):
+        return JSONResponse({"detail": "Este proyecto está entregado. Para cambiarlo hay que reabrirlo desde su página"}, 409)
 
     @app.get("/api/salud")
     def salud(con: Con):
@@ -429,6 +446,37 @@ def crear_app(cfg: Config) -> FastAPI:
         aprender.volver(con, equipo_id, datos.numero, usuario["id"])
         return {}
 
+    @app.get("/api/equipos/{equipo_id}/conocimiento")
+    def ver_conocimiento(equipo_id: UUID, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id)
+        return conocimiento.ver(con, equipo_id)
+
+    @app.post("/api/equipos/{equipo_id}/conocimiento/archivos", status_code=201)
+    def subir_conocimiento(equipo_id: UUID, con: Con, usuario: Usuario, archivo: UploadFile):
+        """Un plano eléctrico ya hecho, sin proyecto."""
+        exigir_equipo(con, usuario, equipo_id)
+        return _recibir(con, usuario, conocimiento.biblioteca(con, equipo_id, usuario["id"]), "electrico_historico", archivo, "Ese plano ya está en la base")
+
+    @app.patch("/api/equipos/{equipo_id}/conocimiento/archivos/{archivo_id}")
+    def usar_archivo(equipo_id: UUID, archivo_id: UUID, datos: Usar, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id)
+        if not conocimiento.usar_plano(con, equipo_id, archivo_id, datos.usar, usuario["id"]):
+            raise HTTPException(404, "No existe")
+        return {}
+
+    @app.patch("/api/equipos/{equipo_id}/conocimiento/entregas/{entrega_id}")
+    def usar_entrega(equipo_id: UUID, entrega_id: UUID, datos: Usar, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id)
+        if not conocimiento.usar_entrega(con, equipo_id, entrega_id, datos.usar, usuario["id"]):
+            raise HTTPException(404, "No existe")
+        return {}
+
+    @app.put("/api/equipos/{equipo_id}/conocimiento/simbolos")
+    def decir_simbolo(equipo_id: UUID, datos: SimboloDicho, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id)
+        conocimiento.decir_simbolo(con, equipo_id, datos.clave, datos.tipo, usuario["id"])
+        return {}
+
     # El token va en el cuerpo para que no quede en los registros del servidor.
     @app.post("/api/invitaciones/ver")
     def ver_invitacion(datos: Invitacion, con: Con):
@@ -457,12 +505,12 @@ def crear_app(cfg: Config) -> FastAPI:
     def listar(equipo: UUID, con: Con, usuario: Usuario):
         exigir_equipo(con, usuario, equipo)
         return con.execute(
-            "SELECT p.id, p.nombre, p.uso, p.creado, s.* FROM proyectos p CROSS JOIN LATERAL ("
+            "SELECT p.id, p.nombre, p.uso, p.creado, EXISTS (SELECT FROM entregas WHERE proyecto_id = p.id AND reabierta IS NULL) AS entregado, s.* FROM proyectos p CROSS JOIN LATERAL ("
             "SELECT count(*) AS archivos, count(*) FILTER (WHERE t.estado IN ('pendiente', 'en_curso') "
             "OR r.estado IN ('pendiente', 'en_curso')) AS analizando, "
             "count(*) FILTER (WHERE t.estado = 'fallido' OR d.calidad IN ('baja', 'media')) AS por_revisar, "
             "(array_agg(d.miniatura ORDER BY a.rol, a.subido) FILTER (WHERE d.miniatura IS NOT NULL))[1] AS miniatura "
-            f"FROM archivos a {ULTIMO} WHERE a.proyecto_id = p.id) s WHERE p.equipo_id = %s "
+            f"FROM archivos a {ULTIMO} WHERE a.proyecto_id = p.id) s WHERE p.equipo_id = %s AND p.uso <> 'biblioteca' "
             "ORDER BY p.creado DESC", [equipo]).fetchall()
 
     @app.post("/api/proyectos", status_code=201)
@@ -490,6 +538,7 @@ def crear_app(cfg: Config) -> FastAPI:
         proyecto["requisitos"] = r and {
             "completados": requisitos.completados(r["proyecto"]), "equipos": len(r["proyecto"].requisitos.equipos),
             "pendientes": len(requisitos.pendientes(r["proyecto"]))}
+        proyecto["entrega"] = conocimiento.entrega(con, id_)
         proyecto["diseno"] = r and proyecto["uso"] == "operacion" and diseno.resumen(con, id_, r["proyecto"]) or None
         return proyecto
 
@@ -509,6 +558,7 @@ def crear_app(cfg: Config) -> FastAPI:
     @app.put("/api/proyectos/{id_}/recintos")
     def guardar_recintos(id_: UUID, cambios: Annotated[bytes, Depends(cuerpo)], con: Con, usuario: Usuario):
         exigir_proyecto(con, usuario, id_)
+        conocimiento.exigir_abierto(con, id_)
         try:
             c = revisiones.Cambios.desde_json(cambios)
             return {"numero": revisiones.guardar_cambios(con, id_, c, usuario["id"])["numero"]}
@@ -530,6 +580,7 @@ def crear_app(cfg: Config) -> FastAPI:
     @app.put("/api/proyectos/{id_}/requisitos")
     def guardar_requisitos(id_: UUID, cambios: Annotated[bytes, Depends(cuerpo)], con: Con, usuario: Usuario):
         exigir_operacion(con, usuario, id_)
+        conocimiento.exigir_abierto(con, id_)
         try:
             c = requisitos.Cambios.desde_json(cambios)
         except ValidationError as e:
@@ -557,6 +608,7 @@ def crear_app(cfg: Config) -> FastAPI:
         exigir_operacion(con, usuario, id_)
         if cfg.hermes_url is None:
             raise HTTPException(404, "El asistente no está activado")
+        conocimiento.exigir_abierto(con, id_)
         return pedidos.crear(con, id_, datos.base, datos.texto, usuario["id"])
 
     @app.get("/api/proyectos/{id_}/pedidos/ultimo")
@@ -567,18 +619,20 @@ def crear_app(cfg: Config) -> FastAPI:
     @app.post("/api/proyectos/{id_}/pedidos/{pedido_id}/deshacer", status_code=201)
     def deshacer_pedido(id_: UUID, pedido_id: UUID, con: Con, usuario: Usuario):
         exigir_operacion(con, usuario, id_)
-        revisiones.bloquear(con, id_)
+        conocimiento.exigir_abierto(con, id_)
         return {"numero": pedidos.deshacer(con, id_, pedido_id, usuario["id"])["numero"]}
 
     @app.post("/api/proyectos/{id_}/diseno/propuesta", status_code=201)
     def proponer_diseno(id_: UUID, datos: Propuesta, con: Con, usuario: Usuario):
         """Ubica la instalación desde cero. Reemplaza las correcciones; las revisiones anteriores se conservan."""
         exigir_operacion(con, usuario, id_)
+        conocimiento.exigir_abierto(con, id_)
         return {"numero": diseno.proponer_nueva(con, id_, datos.base, usuario["id"])["numero"]}
 
     @app.put("/api/proyectos/{id_}/diseno")
     def guardar_diseno(id_: UUID, cambios: Annotated[bytes, Depends(cuerpo)], con: Con, usuario: Usuario):
         exigir_operacion(con, usuario, id_)
+        conocimiento.exigir_abierto(con, id_)
         try:
             c = diseno.Cambios.desde_json(cambios)
         except ValidationError as e:
@@ -604,6 +658,7 @@ def crear_app(cfg: Config) -> FastAPI:
         if error:
             raise HTTPException(*error)
         with pool.connection() as con:
+            conocimiento.exigir_abierto(con, id_)
             if datos.etapa == "diseno":
                 diseno.aprobar(con, id_, datos.sha256, usuario["id"], datos.especial)
             else:
@@ -612,12 +667,33 @@ def crear_app(cfg: Config) -> FastAPI:
                     diseno.proponer_sola(con, id_, usuario["id"])
         return {}
 
+    @app.post("/api/proyectos/{id_}/entrega", status_code=201)
+    def entregar(id_: UUID, datos: Entrega, con: Con, usuario: Usuario):
+        """Cierra el proyecto y lo pasa a la base de conocimiento."""
+        exigir_operacion(con, usuario, id_)
+        exigir_equipo(con, usuario, exigir_proyecto(con, usuario, id_)["equipo_id"], admin=True)
+        conocimiento.entregar(con, id_, datos.archivo, usuario["id"])
+        return {}
+
+    @app.delete("/api/proyectos/{id_}/entrega")
+    def reabrir(id_: UUID, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, exigir_proyecto(con, usuario, id_)["equipo_id"], admin=True)
+        conocimiento.reabrir(con, id_, usuario["id"])
+        return {}
+
     @app.post("/api/proyectos/{id_}/archivos", status_code=201)
     def subir(id_: UUID, con: Con, usuario: Usuario, archivo: UploadFile,
-              rol: Annotated[Literal["arquitectonico", "electrico_historico"], Form()]):
+              rol: Annotated[Literal["arquitectonico", "electrico_historico", "entregado"], Form()]):
         proyecto = exigir_proyecto(con, usuario, id_)
+        conocimiento.exigir_abierto(con, id_)
         if rol == "electrico_historico" and proyecto["uso"] == "operacion":
             raise HTTPException(400, "Un proyecto nuevo solo lleva planos arquitectónicos")
+        if rol == "entregado":
+            exigir_operacion(con, usuario, id_)
+            conocimiento.puede_llevar_final(con, id_)
+        return _recibir(con, usuario, id_, rol, archivo, "Ese archivo ya está en el proyecto")
+
+    def _recibir(con: psycopg.Connection, usuario: dict, proyecto_id, rol: str, archivo: UploadFile, repetido: str) -> dict:
         nombre = Path((archivo.filename or "").replace("\\", "/")).name[:255]
         with tempfile.NamedTemporaryFile(prefix="electricos_") as tmp:
             resumen, inicio, total = hashlib.sha256(), b"", 0
@@ -632,9 +708,11 @@ def crear_app(cfg: Config) -> FastAPI:
         fila = con.execute(
             "INSERT INTO archivos (proyecto_id, rol, nombre_original, formato, sha256, bytes, subido_por) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING id",
-            [id_, rol, nombre, formato, sha, total, usuario["id"]]).fetchone()
+            [proyecto_id, rol, nombre, formato, sha, total, usuario["id"]]).fetchone()
+        if fila is None and rol == "entregado":  # el mismo final otra vez, después de reabrir
+            return con.execute("SELECT id FROM archivos WHERE proyecto_id = %s AND rol = %s AND sha256 = %s", [proyecto_id, rol, sha]).fetchone()
         if fila is None:
-            raise HTTPException(409, "Ese archivo ya está en el proyecto")
+            raise HTTPException(409, repetido)
         trabajos.encolar(con, fila["id"])
         auditar(con, usuario["id"], "archivo_subido", fila["id"], sha256=sha)
         return fila
@@ -665,7 +743,7 @@ def crear_app(cfg: Config) -> FastAPI:
     @app.post("/api/archivos/{id_}/reconocimiento", status_code=202)
     def reconocer(id_: UUID, datos: Reconocimiento, con: Con, usuario: Usuario):
         """Vuelve a leer los recintos. Reemplaza las correcciones de ese archivo; las revisiones anteriores se conservan."""
-        exigir_archivo(con, usuario, id_)
+        conocimiento.exigir_abierto(con, exigir_archivo(con, usuario, id_)["proyecto_id"])
         if not trabajos.encolar_reconocimiento(con, id_, datos.metros_por_unidad):
             raise HTTPException(409, "Este archivo no se puede reconocer o ya se está procesando")
         auditar(con, usuario["id"], "reconocimiento_pedido", id_, metros_por_unidad=datos.metros_por_unidad)

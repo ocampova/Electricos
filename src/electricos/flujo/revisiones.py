@@ -68,7 +68,7 @@ def tipos() -> list[str]:
     return [*cargar().recintos, "otro"]
 
 
-def _nuevo(proyecto_id: str) -> dict:
+def campos_nuevos(proyecto_id: str) -> dict:
     """Las partes del contrato que llenan las etapas siguientes: todo por confirmar."""
     def falta(t):
         return Dato[t](valor=None, estado="revisar", origen="sin definir")
@@ -135,7 +135,7 @@ def agregar_extraccion(con: psycopg.Connection, proyecto_id, archivo: dict, e: E
     """Reemplaza los niveles de ese archivo. Los demás archivos quedan como estaban."""
     bloquear(con, proyecto_id)
     anterior = ultima(con, proyecto_id)
-    campos = campos_de(anterior["proyecto"]) if anterior else _nuevo(str(proyecto_id))
+    campos = campos_de(anterior["proyecto"]) if anterior else campos_nuevos(str(proyecto_id))
     id_ = str(archivo["id"])
     viejos = {n.id for n in campos["niveles"] if n.archivo_id == id_}
     campos["archivos"] = [a for a in campos["archivos"] if a.id != id_] + [

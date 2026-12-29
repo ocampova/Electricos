@@ -7,6 +7,7 @@ probado con planos sintéticos y ninguna regla de cálculo está aprobada todav�
 
 - [Plan](docs/plan.md)
 - Qué hace cada fase y sus limitaciones: [1](docs/fase-1.md), [2](docs/fase-2.md), [3](docs/fase-3.md), [4](docs/fase-4.md), [5](docs/fase-5.md) y [6](docs/fase-6.md)
+- Cómo aprende de planos ya hechos: [base de conocimiento](docs/conocimiento.md)
 - [Despliegue y uso local](docs/despliegue.md)
 - [Decisiones técnicas](docs/decisiones.md)
 - [Preguntas para los ingenieros](docs/preguntas-ingenieros.md)

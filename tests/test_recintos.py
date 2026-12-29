@@ -183,7 +183,7 @@ def test_reservado_y_electrico_no_se_reconocen(web, cfg, planta_dxf):  # noqa: F
     assert electrico(historico).status_code == 201
     procesar(cfg)
     assert web.get(f"/api/proyectos/{historico}/recintos").status_code == 404
-    assert {f["tipo"] for f in filas(cfg, "SELECT tipo FROM trabajos")} == {"diagnosticar"}
+    assert {f["tipo"] for f in filas(cfg, "SELECT tipo FROM trabajos")} == {"diagnosticar", "leer"}
 
 
 def test_revisiones_y_aprobaciones_inmutables(web, cfg, leido):  # noqa: F811

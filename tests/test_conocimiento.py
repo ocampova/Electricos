@@ -1,0 +1,224 @@
+"""La base de conocimiento: leer planos eléctricos ya hechos, entregar proyectos y aprender solo de eso."""
+import io
+from collections import Counter
+
+import ezdxf
+import pytest
+from test_aprender import aprobar_casa
+from test_diseno import campos_de_plano, casa  # noqa: F401
+from test_recintos import planta_dxf, procesar  # noqa: F401
+from test_servidor import CLAVE, anonimo, cfg, crear, filas, web  # noqa: F401
+
+from electricos.diseno.criterios import Criterios, diferencia, sugerir
+from electricos.diseno.historico import con_retoques, cuentas, de_plano
+from electricos.diseno.plano import escribir_electrico
+from electricos.extract.electrico import altura_de, leer_archivo
+from electricos.extract.mapeo import cargar
+from electricos.flujo import base, conocimiento
+
+CUADROS = ("E-CUADROS", "E-DETALLES", "E-UNIFILAR", "E-BORRADOR", "E-TEXTOS-LUCES", "E-TEXTOS-TOMAS")
+NOMBRES = {"E_TOMA": "BLOQUE12", "E_LUZ": "SPOT LED", "E_APAGADOR": "XT-1", "E_APAGADOR_3V": "XT-3", "E_TOMA_TV": "TOMA TV", "E_TELECOM": "RJ45",
+           "E_TABLERO": "Tablero TA", "E_LUZ_PARED": "aplique", "E_TOMA_ALTA": "zeta"}
+SIMBOLOGIA = (("BLOQUE12", "TOMACORRIENTE DOBLE CON POLO A TIERRA, 120 VCA, 15 AMP, A 0.30mts S.N.P.T."),
+              ("XT-1", "INTERRUPTOR SENCILLO, 120 VCA, 15 AMP, A 1.20mts S.N.P.T."), ("XT-3", "INTERRUPTOR DE TRES VIAS, 120 VCA, 15 AMP, A 1.20mts S.N.P.T."))
+
+
+def otra_oficina(origen, salida, simbologia=SIMBOLOGIA, laminas=False):
+    """El mismo plano como lo entregaría otra oficina: otros nombres, sin datos ocultos y con su propia simbología."""
+    doc = ezdxf.readfile(origen)
+    msp = doc.modelspace()
+    for a, b in NOMBRES.items():
+        doc.blocks.rename_block(a, b)
+    for e in list(msp):
+        if e.dxf.layer in CUADROS:
+            msp.delete_entity(e)
+        elif e.dxftype() == "INSERT":
+            e.dxf.name = NOMBRES.get(e.dxf.name, e.dxf.name)
+            if e.dxf.layer.startswith("E-"):
+                e.delete_all_attribs()
+    for i, (bloque, texto) in enumerate(simbologia):
+        msp.add_blockref(bloque, (-30, -0.6 * i), dxfattribs={"layer": "SIMBOLOGIA"})
+        msp.add_text(texto, height=0.15, dxfattribs={"layer": "SIMBOLOGIA"}).set_placement((-29.3, -0.6 * i))
+    if laminas:  # la planta de luces y la de tomacorrientes, una al lado de la otra
+        for e in list(msp):
+            if e.dxf.layer == "SIMBOLOGIA":
+                continue
+            otra = e.copy()
+            otra.translate(60, 0, 0)
+            de_tomas = e.dxf.layer in ("E-TOMAS", "E-EQUIPOS", "E-TELECOM")
+            if not (e.dxf.layer.startswith("E-") and e.dxf.layer != "E-TABLERO" and not de_tomas):
+                msp.add_entity(otra)
+            if de_tomas:
+                msp.delete_entity(e)
+    doc.saveas(salida)
+    return salida
+
+
+@pytest.fixture(scope="module")
+def electrico(casa, tmp_path_factory):  # noqa: F811
+    """El plano eléctrico que entrega el programa."""
+    ruta = tmp_path_factory.mktemp("electrico") / "e.dxf"
+    escribir_electrico(casa[0], casa[1], "arq", ruta)
+    return ruta, casa[1]
+
+
+# --- Leer ---
+
+def test_lee_lo_que_dibuja(electrico):
+    lectura, p = leer_archivo(electrico[0], "archivo-1"), electrico[1]
+    c, r = de_plano("x", lectura, {})
+    assert Counter(d.tipo for d in c.final.dispositivos) == Counter(d.tipo for d in p.dispositivos)
+    assert diferencia(c.propuesto, c.final) == 0 and r == {"cuartos": len(p.recintos), "dispositivos": len(p.dispositivos) + 1, "motivo": None}
+    assert all(a[1] == a[2] for f in cuentas([c]) for a in [(0, *f["toma"])] if f["toma"])
+    assert {d.id for d in con_retoques(p, p, lectura, {}).dispositivos} == {d.id for d in p.dispositivos}
+    assert diferencia(p, con_retoques(p, p, lectura, {})) == 0
+
+
+@pytest.mark.parametrize("laminas", [False, True], ids=["una-lamina", "luces-y-tomas"])
+def test_lee_el_plano_de_otra_oficina(electrico, tmp_path, laminas):
+    lectura = leer_archivo(otra_oficina(electrico[0], tmp_path / "o.dxf", laminas=laminas), "archivo-1")
+    formas = {f.clave: f for f in lectura.formas}
+    assert [f.clave for f in lectura.formas if f.tipo is None] == ["zeta"] and formas["zeta"].trazo.startswith("M")
+    assert (formas["spot led"].tipo, formas["xt-3"].tipo, formas["xt-3"].altura_m, formas["xt-3"].segun) == ("luz", "apagador-3v", 1.2, "simbología")
+    sin_nombre = next(f for f in lectura.formas if f.clave.startswith("dibujo "))
+    assert (sin_nombre.tipo, sin_nombre.altura_m) == ("toma", 0.3), "un bloque sin nombre útil se reconoce por la simbología"
+    c, r = de_plano("x", lectura, {"zeta": "toma-alta"})
+    p = electrico[1]
+    assert r["cuartos"] == len(p.recintos), "la misma planta en dos láminas es una sola casa"
+    assert Counter(d.tipo for d in c.final.dispositivos) == Counter(d.tipo for d in p.dispositivos)
+    assert c.final.tableros[0].posicion and not c.vistos - {d.tipo for d in p.dispositivos} - {"tablero"}
+    # Tres casas así enseñan la altura de sus apagadores.
+    clave = {s.clave: s for s in sugerir([c, c, c], Criterios())}["altura:apagador"]
+    assert clave.dato["valor"] == 1.2
+
+
+def test_lo_que_no_se_dibuja_no_se_aprende_a_quitar(electrico, tmp_path):
+    doc = ezdxf.readfile(electrico[0])
+    for e in list(doc.modelspace().query("INSERT")):
+        if e.dxf.name == "E_TOMA_TV":
+            doc.modelspace().delete_entity(e)
+    doc.saveas(tmp_path / "sin.dxf")
+    c, _ = de_plano("x", leer_archivo(tmp_path / "sin.dxf", "archivo-1"), {})
+    assert not [s for s in sugerir([c, c, c], Criterios()) if s.clave.startswith("quitar")]
+
+
+def test_planos_que_no_alcanzan(planta_dxf):  # noqa: F811
+    c, r = de_plano("x", leer_archivo(planta_dxf[1], "archivo-1"), {})
+    assert c is None and r["motivo"] == "sin-simbolos" and r["cuartos"] >= 3
+
+
+def test_nombres_y_alturas():
+    m = cargar()
+    esperado = {
+        "TOMACORRIENTE DOBLE CON POLO A TIERRA, 120 VCA, CON PROTECCION CONTRA FALLA A TIERRA": "toma", "LUMINARIA DE PARED TIPO LED, 15 W": "luz-pared",
+        "SALIDA ESPECIAL PARA COCINA, 240 VCA, 50 AMP": "salida-equipo", "SALIDA PARA TELECOMUNICACIONES (VOZ o DATOS)": "telecom",
+        "TABLERO DE DISTRIBUCION ELECTRICA": "tablero", "MEDIDOR DE ENERGIA ELECTRICA, 240V": "medidor", "LAMPARA DE EMERGENCIA": "ninguno",
+        "DETECTOR INTELIGENTE DE HUMO": "detector-humo", "S3": "apagador-3v", "TOMA INTEMPERIE WP": "toma-exterior", "SILLA": None, "ESCRITORIO": None}
+    assert {k: m.simbolo(k) for k in esperado} == esperado
+    assert [altura_de(t) for t in ("A 0.30mts S.N.P.T.", "h=1,10 m", "a 30 cm", "ALTURA A DEFINIR", "120 VCA, 15 AMP")] == [0.3, 1.1, 0.3, None, None]
+    assert m.capa_electrica("E-LUCES") and m.capa_electrica("Tomacorrientes") and not m.capa_electrica("E-MUROS") and not m.capa_electrica("MOBILIARIO")
+
+
+# --- Servidor ---
+
+@pytest.fixture
+def equipo(web):  # noqa: F811
+    return web.get("/api/yo").json()["equipos"][0]["id"]
+
+
+def test_subir_planos_sin_proyecto(web, cfg, equipo, electrico, tmp_path):  # noqa: F811
+    ruta = f"/api/equipos/{equipo}/conocimiento"
+    assert web.get(ruta).json()["planos"] == []
+    datos = otra_oficina(electrico[0], tmp_path / "o.dxf").read_bytes()
+    mandar = lambda nombre, d: web.post(f"{ruta}/archivos", files={"archivo": (nombre, d)})  # noqa: E731
+    ids = [mandar(f"casa {i}.dxf", datos.replace(b"SIMBOLOGIA", b"SIMBOLOGI%d" % i)).json()["id"] for i in range(3)]
+    assert mandar("otra vez.dxf", datos.replace(b"SIMBOLOGIA", b"SIMBOLOGI0")).status_code == 409
+    assert mandar("x.pdf", b"%PDF-1.7").status_code == 415
+    assert web.get(ruta).json()["planos"][0]["estado"] == "pendiente"
+    procesar(cfg)
+    assert web.get(f"/api/proyectos?equipo={equipo}").json() == [], "no crean proyectos"
+
+    v = web.get(ruta).json()
+    n = len(electrico[1].recintos)
+    assert [(p["cuartos"], p["motivo"], p["desconocidos"], p["usar"]) for p in v["planos"]] == [(n, None, 1, True)] * 3 and v["casas"] == 3
+    [falta] = v["desconocidos"]
+    assert (falta["clave"], falta["planos"]) == ("zeta", 3) and falta["veces"] % 3 == 0
+    antes = v["planos"][0]["dispositivos"]
+    assert web.put(f"{ruta}/simbolos", json={"clave": "zeta", "tipo": "nave"}).status_code == 400
+    assert web.put(f"{ruta}/simbolos", json={"clave": "zeta", "tipo": "toma-alta"}).status_code == 200
+    v = web.get(ruta).json()
+    assert v["desconocidos"] == [] and v["planos"][0]["dispositivos"] == antes + falta["veces"] // 3 and v["dichos"] == [{"clave": "zeta", "tipo": "toma-alta"}]
+
+    aprendido = f"/api/equipos/{equipo}/aprendizaje"
+    s = next(s for s in web.get(aprendido).json()["sugerencias"] if s.get("tipo") == "apagador")
+    assert (s["que"], s["valor"], s["veces"], s["de"]) == ("altura", 1.2, 3, 3)
+    assert web.patch(f"{ruta}/archivos/{ids[0]}", json={"usar": False}).status_code == 200
+    v = web.get(ruta).json()
+    assert v["casas"] == 2 and web.get(aprendido).json()["sugerencias"] == [], "con dos casas no hay costumbre"
+    assert web.patch(f"{ruta}/archivos/{ids[0]}", json={"usar": True}).status_code == 200
+    s = next(s for s in web.get(aprendido).json()["sugerencias"] if s.get("tipo") == "apagador")
+    assert web.post(aprendido, json={"accion": "adoptar", "huella": s["huella"]}).status_code == 201
+    assert not [s for s in web.get(aprendido).json()["sugerencias"] if s.get("tipo") == "apagador"]
+
+
+def test_un_reservado_no_se_lee(web, cfg, equipo, electrico):  # noqa: F811
+    p = crear(web, "reservado")
+    assert web.post(f"/api/proyectos/{p}/archivos", data={"rol": "electrico_historico"}, files={"archivo": ("e.dxf", electrico[0].read_bytes())}).status_code == 201
+    procesar(cfg)
+    assert filas(cfg, "SELECT 1 FROM trabajos") == [] and web.get(f"/api/equipos/{equipo}/conocimiento").json()["planos"] == []
+
+
+def test_entregar_cierra_y_reabrir_abre(web, cfg, equipo, planta_dxf, tmp_path):  # noqa: F811
+    ruta = f"/api/equipos/{equipo}/conocimiento"
+    p = crear(web)
+    assert web.post(f"/api/proyectos/{p}/entrega", json={}).status_code == 400, "sin instalación aprobada no hay qué entregar"
+    p = aprobar_casa(web, cfg, planta_dxf[1].read_bytes(), 1.05, entregar=False)
+    r = f"/api/proyectos/{p}"
+    assert web.get(r).json()["entrega"] is None and web.get(ruta).json()["planos"] == []
+    assert web.delete(f"{r}/entrega").status_code == 400
+    with base.conectar(cfg.base_datos) as con:
+        con.execute("UPDATE miembros SET rol = 'miembro'")
+    assert web.post(f"{r}/entrega", json={}).status_code == 403
+    with base.conectar(cfg.base_datos) as con:
+        con.execute("UPDATE miembros SET rol = 'admin'")
+
+    # Lo retocaron en AutoCAD: movieron el primer tomacorriente, quitaron un televisor y copiaron una luz.
+    procesar(cfg)
+    a = web.get(r).json()["diseno"]["planos"][0]["id"]
+    doc = ezdxf.read(io.StringIO(web.get(f"/api/archivos/{a}/electrico").text))
+    msp = doc.modelspace()
+    [tv, *_], [luz, *_] = ([e for e in msp.query("INSERT") if e.dxf.name == n and e.has_attrib("ID")] for n in ("E_TOMA_TV", "E_LUZ"))
+    id_tv = tv.get_attrib_text("ID")
+    msp.delete_entity(tv)
+    otra = luz.copy()
+    msp.add_entity(otra)
+    otra.translate(0.9, 0, 0)
+    doc.saveas(tmp_path / "final.dxf")
+    final = web.post(f"{r}/archivos", data={"rol": "entregado"}, files={"archivo": ("final.dxf", (tmp_path / "final.dxf").read_bytes())})
+    assert final.status_code == 201
+    assert web.post(f"{r}/entrega", json={"archivo": a}).status_code == 400, "el arquitectónico no es un plano final"
+    assert web.post(f"{r}/entrega", json={"archivo": final.json()["id"]}).status_code == 201
+    procesar(cfg)
+    assert web.get(r).json()["entrega"]["archivo"] == "final.dxf"
+    [f] = web.get(ruta).json()["planos"]
+    antes = len(web.get(f"{r}/diseno").json()["dispositivos"])
+    assert (f["tipo"], f["retoques"], f["dispositivos"], f["usar"]) == ("entregado", True, antes, True), "uno menos y uno más"
+    with base.conectar(cfg.base_datos) as con:
+        [c], _ = conocimiento.casas(con, equipo)
+    assert id_tv not in {d.id for d in c.final.dispositivos} and sum(d.tipo == "luz" for d in c.final.dispositivos) == sum(d.tipo == "luz" for d in c.propuesto.dispositivos) + 1
+    assert {d.altura_m.valor for d in c.final.dispositivos if d.tipo == "apagador"} == {1.05}, "conserva lo corregido en la web"
+
+    # Cerrado: nada lo cambia.
+    d = web.get(f"{r}/diseno").json()
+    for metodo, camino, cuerpo in (("PUT", "recintos", {}), ("PUT", "requisitos", {}), ("PUT", "diseno", {}), ("POST", "diseno/propuesta", {"base": d["numero"]}),
+                                   ("POST", "aprobaciones", {"sha256": d["sha256"], "clave": CLAVE, "etapa": "diseno"}), ("POST", "entrega", {})):
+        assert web.request(metodo, f"{r}/{camino}", json=cuerpo).status_code == 409, camino
+    assert web.post(f"/api/archivos/{a}/reconocimiento", json={}).status_code == 409
+    assert web.patch(f"{ruta}/entregas/{f['id']}", json={"usar": False}).status_code == 200
+    assert web.get(ruta).json()["casas"] == 0
+
+    assert web.delete(f"{r}/entrega").status_code == 200
+    assert web.get(ruta).json()["planos"] == [] and web.get(r).json()["entrega"] is None
+    assert web.post(f"{r}/diseno/propuesta", json={"base": d["numero"]}).status_code == 201
+    acciones = {f["accion"] for f in filas(cfg, "SELECT accion FROM auditoria")}
+    assert {"proyecto_entregado", "proyecto_reabierto", "conocimiento_usar"} <= acciones

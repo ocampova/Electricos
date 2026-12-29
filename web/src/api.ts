@@ -1,5 +1,5 @@
-export type Uso = "operacion" | "patrones" | "reservado";
-export type Rol = "arquitectonico" | "electrico_historico";
+export type Uso = "operacion" | "patrones" | "reservado" | "biblioteca";
+export type Rol = "arquitectonico" | "electrico_historico" | "entregado";
 
 export type RolEquipo = "admin" | "miembro";
 
@@ -28,6 +28,7 @@ export interface Resumen {
   nombre: string;
   uso: Uso;
   creado: string;
+  entregado: boolean;
   archivos: number;
   analizando: number;
   por_revisar: number;
@@ -68,6 +69,8 @@ export interface Proyecto {
   recintos: { revision: number; cantidad: number; archivos: string[]; pendientes: number; aprobacion: Aprobacion | null } | null;
   requisitos: { completados: boolean; equipos: number; pendientes: number } | null;
   diseno: { dispositivos: number; pendientes: number; aprobacion: AprobacionDiseno | null; planos: { id: string; nombre_original: string; estado: Archivo["estado"]; error: string | null }[] } | null;
+  /** Si está entregado, nada lo cambia hasta reabrirlo. `archivo` es el DXF final, si hubo. */
+  entrega: { cuando: string; nombre: string; archivo: string | null } | null;
 }
 
 export interface AprobacionDiseno {
@@ -203,6 +206,35 @@ export interface Aprendizaje {
   tipos: Record<string, string>;
 }
 
+/** Un plano subido o una casa entregada. */
+export interface Conocido {
+  tipo: "subido" | "entregado";
+  id: string;
+  proyecto_id: string;
+  nombre: string;
+  cuando: string;
+  usar: boolean;
+  miniatura: string | null;
+  estado: Archivo["estado"];
+  error: string | null;
+  cuartos: number;
+  dispositivos: number;
+  motivo: "sin-dxf" | "ilegible" | "sin-escala" | "sin-cuartos" | "sin-simbolos" | null;
+  desconocidos?: number;
+  con_final?: boolean;
+  /** Si se pudo comparar el DXF final con lo aprobado; null si no hay o no se ha leído. */
+  retoques?: boolean | null;
+}
+export interface Conocimiento {
+  planos: Conocido[];
+  casas: number;
+  desconocidos: { clave: string; trazo: string; letras: string; descripcion: string | null; veces: number; planos: number }[];
+  dichos: { clave: string; tipo: string }[];
+  tipos: Record<string, string>;
+  /** Promedio por cuarto: [programa, ustedes]. */
+  cuentas: { cuarto: string; cuartos: number; toma: [number, number] | null; luz: [number, number] | null }[];
+}
+
 /** x0, y0, x1, y1 */
 export type Zona = [number, number, number, number];
 
@@ -264,17 +296,17 @@ export async function pedir<T>(metodo: string, ruta: string, cuerpo?: object): P
 }
 
 /** Sube un archivo e informa el avance de 0 a 1. */
-export function subirArchivo(proyecto: string, archivo: File, rol: Rol, avance: (p: number) => void): Promise<void> {
+export function subirArchivo(ruta: string, archivo: File, avance: (p: number) => void, rol?: Rol): Promise<{ id: string }> {
   const cuerpo = new FormData();
   cuerpo.append("archivo", archivo);
-  cuerpo.append("rol", rol);
+  if (rol) cuerpo.append("rol", rol);
   return new Promise((listo, fallo) => {
     const x = new XMLHttpRequest();
-    x.open("POST", `/api/proyectos/${proyecto}/archivos`);
+    x.open("POST", `/api${ruta}`);
     x.upload.onprogress = (e) => e.lengthComputable && avance(e.loaded / e.total);
     x.onerror = () => fallo(new ErrorApi(0, "Se cortó la conexión. Intente de nuevo."));
     x.onload = () => {
-      if (x.status < 300) return listo();
+      if (x.status < 300) return listo(JSON.parse(x.responseText));
       let detalle: unknown;
       try {
         detalle = JSON.parse(x.responseText).detail;

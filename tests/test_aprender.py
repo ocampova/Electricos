@@ -9,7 +9,7 @@ from test_servidor import CLAVE, anonimo, cfg, crear, filas, subir, web  # noqa:
 
 from electricos.diseno.criterios import LIBRES, Casa, Criterios, diferencia, sugerir
 from electricos.diseno.propuesta import proponer
-from electricos.flujo import aprender, base
+from electricos.flujo import base
 from electricos.modelo import Proyecto
 
 
@@ -84,7 +84,7 @@ def test_diferencia(propuesta):
 
 # --- Servidor ---
 
-def aprobar_casa(web, cfg, dxf, altura=None, especial=False):  # noqa: F811
+def aprobar_casa(web, cfg, dxf, altura=None, especial=False, entregar=True):  # noqa: F811
     """Una casa de principio a fin, con la altura de los apagadores corregida."""
     p = crear(web)
     subir(web, p, dxf)
@@ -100,6 +100,8 @@ def aprobar_casa(web, cfg, dxf, altura=None, especial=False):  # noqa: F811
         assert web.put(f"{ruta}/diseno", json=e).status_code == 200
     d = web.get(f"{ruta}/diseno").json()
     assert web.post(f"{ruta}/aprobaciones", json={"sha256": d["sha256"], "clave": CLAVE, "etapa": "diseno", "especial": especial}).status_code == 201
+    if entregar:
+        assert web.post(f"{ruta}/entrega", json={}).status_code == 201
     return p
 
 
@@ -113,8 +115,9 @@ def test_de_las_correcciones_a_la_casa_siguiente(web, cfg, planta_dxf):  # noqa:
     aprobar_casa(web, cfg, dxf, 1.05)
     aprobar_casa(web, cfg, dxf, 1.05)
     aprobar_casa(web, cfg, dxf, 1.05, especial=True)
+    aprobar_casa(web, cfg, dxf, 1.05, entregar=False)
     v = web.get(ruta).json()
-    assert v["casas"] == 2 and v["sugerencias"] == [], "la casa especial no enseña"
+    assert v["casas"] == 2 and v["sugerencias"] == [], "la casa especial no enseña, y la que no se ha entregado tampoco"
     reservado = crear(web, "reservado")
     tercera = aprobar_casa(web, cfg, dxf, 1.05)
     v = web.get(ruta).json()
@@ -170,4 +173,4 @@ def test_descartar_y_permisos(web, cfg, planta_dxf):  # noqa: F811
 
 def test_los_criterios_no_tocan_reglas_ni_calculos():
     assert set(Criterios.model_fields) == {"alturas", "luces_cada_m", "quitar", "agregar", "tablero"}
-    assert json.loads(Criterios().model_dump_json()) and aprender.MAX_CASAS <= 12
+    assert json.loads(Criterios().model_dump_json())

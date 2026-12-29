@@ -18,6 +18,7 @@ from electricos.diseno.catalogo import catalogo
 from electricos.modelo import Modelo, Proyecto
 
 MIN_CASAS = 3  # menos es casualidad
+MAX_MEDIDAS = 16  # casas en las que se prueba cada sugerencia: con más, la página tardaría
 MIN_PARTE = 0.6  # de las casas donde pudo pasar
 CERCA = 0.6  # m: un dispositivo a esta distancia es el mismo
 LIBRES = ("toma-tv", "telecom", "luz-pared")  # lo que se puede dejar de proponer; un tomacorriente que pide la norma, nunca
@@ -36,11 +37,13 @@ class Criterios(Modelo):
 
 @dataclass(frozen=True)
 class Casa:
-    """Lo que propuso el programa y lo que aprobó la persona."""
+    """Lo que propone el programa y lo que hizo la persona."""
 
     id: str
     propuesto: Proyecto
     final: Proyecto
+    # En un plano ya hecho, los tipos de símbolo que aparecen: lo que no se dibuja ahí no se puede opinar. None: todos.
+    vistos: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,7 @@ def _votos(c: Casa) -> dict[str, tuple[bool, object]]:
     """Por cada costumbre que se pudo ver en la casa: si la persona la cambió y a qué."""
     votos, cuartos = {}, _cuartos(c.final)
     antes, despues = {d.id: d for d in c.propuesto.dispositivos}, {d.id: d for d in c.final.dispositivos}
+    sabe = lambda tipo: c.vistos is None or tipo in c.vistos  # noqa: E731
     tipo_de = lambda d: cuartos.get(d.recinto_id, (None, 0))[0]  # noqa: E731
 
     alturas = defaultdict(list)
@@ -90,11 +94,13 @@ def _votos(c: Casa) -> dict[str, tuple[bool, object]]:
         if n0 and n1:
             votos[f"luces:{cuarto}"] = n0 != n1, math.sqrt(sum(a for _, a in lista) / n1)
         for tipo in LIBRES:
+            if not sabe(tipo):
+                continue
             if habia := sum(por_cuarto["antes"][i][tipo] for i, _ in lista):
                 quedan = sum(d.tipo == tipo and tipo_de(d) == cuarto for d in despues.values())
                 votos[f"quitar:{cuarto}:{tipo}"] = habia > 0 and quedan == 0, True
         for tipo in catalogo().tipos:
-            if tipo not in SIN_REPETIR:
+            if tipo not in SIN_REPETIR and sabe(tipo):
                 n = [por_cuarto["nuevos"][i][tipo] for i, _ in lista]
                 votos[f"agregar:{cuarto}:{tipo}"] = sum(map(bool, n)) * 2 > len(n), max(1, round(statistics.median([x for x in n if x] or [1])))
 
@@ -182,6 +188,7 @@ def sugerir(casas: list[Casa], actuales: Criterios, descartadas: dict[str, int] 
     candidatas = sorted(candidatas, key=lambda s: (-s.veces, s.clave))[:8]
     if not candidatas:
         return []
+    casas = casas[:MAX_MEDIDAS]
     base, avisos = _medir(casas, actuales)
     listas = []
     for s in candidatas:

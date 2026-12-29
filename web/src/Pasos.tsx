@@ -1,10 +1,67 @@
-import { Check, Download } from "lucide-react";
-import type { ReactNode } from "react";
-import type { Archivo, Proyecto } from "./api";
-import { contar, enCurso, fecha } from "./comun";
+import { Check, Download, Upload } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { type Archivo, pedir, type Proyecto, subirArchivo } from "./api";
+import { Alerta, contar, enCurso, fecha, mensaje } from "./comun";
+
+/** Cerrar el proyecto: queda como está y pasa a la base de conocimiento. */
+function Entrega({ p, admin, cargar }: { p: Proyecto; admin: boolean; cargar: () => Promise<void> }) {
+  const [error, setError] = useState<string | null>(null);
+  const [avance, setAvance] = useState<number | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const hacer = async (paso: () => Promise<unknown>) => {
+    setError(null);
+    setOcupado(true);
+    try {
+      await paso();
+      await cargar();
+    } catch (e) {
+      setError(mensaje(e));
+    }
+    setAvance(null);
+    setOcupado(false);
+  };
+  const entregar = (archivo?: string) => pedir("POST", `/proyectos/${p.id}/entrega`, { archivo: archivo ?? null });
+  const conFinal = (a: File) => hacer(async () => {
+    if (!/\.dxf$/i.test(a.name)) throw new Error("El plano final tiene que ser DXF");
+    const { id } = await subirArchivo(`/proyectos/${p.id}/archivos`, a, setAvance, "entregado");
+    await entregar(id);
+  });
+  const base = <a href={`#/equipo/${p.equipo_id}/conocimiento`}>base de conocimiento</a>;
+  if (p.entrega)
+    return (
+      <>
+        <p>
+          {p.entrega.nombre} lo dio por entregado el {fecha(p.entrega.cuando)}{p.entrega.archivo && `, con el plano final ${p.entrega.archivo}`}. Está cerrado y forma parte de la {base}.
+        </p>
+        {admin && <div className="acciones"><button disabled={ocupado} onClick={() => hacer(() => pedir("DELETE", `/proyectos/${p.id}/entrega`))}>Reabrir el proyecto</button></div>}
+        <Alerta>{error}</Alerta>
+      </>
+    );
+  if (!admin) return <p>Cuando la casa esté terminada, quien administra el equipo la da por entregada y pasa a la {base}.</p>;
+  return (
+    <>
+      <p>Cierra el proyecto y lo pasa a la {base}. Si retocaron el plano en AutoCAD, suba el DXF final: así también se aprende de esos retoques.</p>
+      <div className="acciones">
+        <button disabled={ocupado} onClick={() => hacer(() => entregar())}>Dar por entregado</button>
+        <label className={`boton ${ocupado ? "apagado" : ""}`}>
+          <Upload aria-hidden />
+          Entregar con el DXF final
+          <input type="file" accept=".dxf" disabled={ocupado}
+            onChange={(e) => {
+              if (e.target.files?.[0]) conFinal(e.target.files[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {avance !== null && <progress value={avance} aria-label="Subiendo el plano final" />}
+      </div>
+      <Alerta>{error}</Alerta>
+    </>
+  );
+}
 
 /** Qué sigue: el proceso completo, con el paso actual abierto y lo que todavía no existe dicho con claridad. */
-export function Pasos({ p, reconocer }: { p: Proyecto; reconocer: (a: Archivo) => void }) {
+export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boolean; reconocer: (a: Archivo) => void; cargar: () => Promise<void> }) {
   const planos = p.archivos.filter((a) => a.rol === "arquitectonico");
   const legibles = planos.filter((a) => a.lectura === "leido");
   const falta = p.uso === "patrones" && !p.archivos.some((a) => a.rol === "electrico_historico");
@@ -12,7 +69,7 @@ export function Pasos({ p, reconocer }: { p: Proyecto; reconocer: (a: Archivo) =
   const leyendo = planos.some((a) => enCurso(a.estado) || enCurso(a.reconocimiento));
   const sinLeer = legibles.filter((a) => !r?.archivos.includes(a.id) && !enCurso(a.reconocimiento) && !enCurso(a.estado));
   // Al aprobar los recintos la instalación se propone sola. Los datos eléctricos son opcionales y no detienen a nadie.
-  const actual = !legibles.length ? 0 : !r?.aprobacion || leyendo || sinLeer.length ? 1 : p.uso !== "operacion" ? 2 : p.diseno?.aprobacion ? 4 : 3;
+  const actual = !legibles.length ? 0 : !r?.aprobacion || leyendo || sinLeer.length ? 1 : p.uso !== "operacion" ? 2 : p.entrega ? 6 : p.diseno?.aprobacion ? 4 : 3;
   const revisar = (texto: string, principal: boolean) => (
     <a className={`boton ${principal ? "principal" : ""}`} href={`#/proyecto/${p.id}/recintos`}>
       {texto}
@@ -129,13 +186,13 @@ export function Pasos({ p, reconocer }: { p: Proyecto; reconocer: (a: Archivo) =
       </div>
     </>
   );
-  const listos = p.uso === "operacion" ? 5 : 2; // los pasos que ya existen
+  const listos = p.uso === "operacion" ? 6 : 3;
 
   const pasos: [string, ReactNode][] = [
     [p.uso === "patrones" ? "Subir los dos planos" : "Subir el plano arquitectónico", subir],
     ["Confirmar los recintos", actual > 0 && recintos],
-    ...(p.uso === "operacion" ? ([["Datos eléctricos y cuadro de cargas", datos], ["Revisar la instalación", instalacion], ["Descargar el plano eléctrico", planos_]] as [string, ReactNode][]) : []),
-    ...(p.uso === "patrones" ? ["Aprender del diseño eléctrico"] : []).map((n): [string, ReactNode] => [n, <p>En construcción</p>]),
+    ...(p.uso === "operacion" ? ([["Datos eléctricos y cuadro de cargas", datos], ["Revisar la instalación", instalacion], ["Descargar el plano eléctrico", planos_], ["Dar por entregado", actual >= 4 && <Entrega p={p} admin={admin} cargar={cargar} />]] as [string, ReactNode][]) : []),
+    ...(p.uso === "patrones" ? ([["Aprender del diseño eléctrico", <p>El plano eléctrico ya está en la <a href={`#/equipo/${p.equipo_id}/conocimiento`}>base de conocimiento</a>.</p>]] as [string, ReactNode][]) : []),
   ];
   return (
     <ol className="pasos" aria-label="Pasos del proyecto">

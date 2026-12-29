@@ -205,9 +205,9 @@ export function VerEquipo({ id, yo, recargar, fallo }: { id: string; yo: Yo; rec
         ))}
       </ul>
       <section>
-        <h2>Lo que el programa aprende</h2>
-        <p className="suave">Compara cada propuesta con lo que ustedes aprueban y sugiere cambios cuando algo se repite.</p>
-        <p><a href={`#/equipo/${id}/aprendizaje`}>Ver lo aprendido</a></p>
+        <h2>Base de conocimiento</h2>
+        <p className="suave">El programa aprende de los planos ya hechos que ustedes suben y de las casas que entregan.</p>
+        <p><a href={`#/equipo/${id}/conocimiento`}>Abrir la base de conocimiento</a></p>
       </section>
       {equipo.invitaciones.length > 0 && (
         <section>

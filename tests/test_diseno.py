@@ -28,7 +28,7 @@ from electricos.modelo import Abertura, Archivo, Dato, Equipo, Positivo, Procede
 
 
 def campos_de_plano(ruta):
-    e, campos = reconocer(ezdxf.readfile(ruta), "arq"), revisiones._nuevo("casa")
+    e, campos = reconocer(ezdxf.readfile(ruta), "arq"), revisiones.campos_nuevos("casa")
     campos.update(archivos=[Archivo(id="arq", rol="arquitectonico", formato="dxf", sha256="0" * 64)],
                   **{k: getattr(e, k) for k in ("niveles", "recintos", "aberturas", "muebles")})
     return campos

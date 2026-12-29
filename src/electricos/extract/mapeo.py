@@ -24,6 +24,8 @@ class Mapeo:
     bloques: Reglas
     recintos: Reglas
     exteriores: frozenset[str]
+    simbolos: Reglas
+    capas_electricas: list[re.Pattern]
 
     @staticmethod
     def _primera(reglas: Reglas, texto: str) -> str | None:
@@ -37,6 +39,13 @@ class Mapeo:
     def bloque(self, nombre: str) -> str | None:
         return self._primera(self.bloques, nombre)
 
+    def simbolo(self, texto: str) -> str | None:
+        """El tipo de dispositivo según el nombre de un bloque o su descripción en la simbología."""
+        return self._primera(self.simbolos, texto)
+
+    def capa_electrica(self, nombre: str) -> bool:
+        return self.capa(nombre) not in ("muros", "ventanas") and any(p.search(normalizar(nombre)) for p in self.capas_electricas)
+
     def recinto(self, texto: str) -> str | None:
         """Solo textos cortos: una nota que menciona la cocina no es el nombre de un recinto."""
         return self._primera(self.recintos, texto) if len(texto) <= 40 else None
@@ -46,8 +55,9 @@ def leer(texto: str) -> Mapeo:
     datos = yaml.safe_load(texto)
 
     def reglas(seccion: str) -> Reglas:
-        return {k: [re.compile(p) for p in v] for k, v in datos[seccion].items()}
-    return Mapeo(reglas("capas"), reglas("bloques"), reglas("recintos"), frozenset(datos["exteriores"]))
+        return {k: [re.compile(p) for p in v] for k, v in datos.get(seccion, {}).items()}
+    return Mapeo(reglas("capas"), reglas("bloques"), reglas("recintos"), frozenset(datos["exteriores"]),
+                  reglas("simbolos"), [re.compile(p) for p in datos.get("capas_electricas", [])])
 
 
 @cache

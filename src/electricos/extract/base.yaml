@@ -55,4 +55,26 @@ recintos:
   patio: ['\bpatio\b']
   jardin: ['\bjardin(es)?\b', '\bzona verde\b', '\bgarden\b']
 
+# Símbolos de un plano eléctrico ya hecho, por el nombre del bloque o por lo que dice la simbología. Gana el primero.
+# `ninguno` es algo que se reconoce pero que el programa no propone.
+simbolos:
+  ninguno: ['\bemergencia\b', '^(breaker|disyuntor|conductor|tuberia|cable)', '^interruptor para', '\btoma de agua\b', '\bvarilla\b', '\btierra fisica\b']
+  medidor: ['\bmedidor', '\bcontador\b', '\bmeter\b']
+  caja-telecom: ['\bgabinete\b.*\btelecom', '\bdistribuidor telef', '\bcaja (de |para )?(telecom|telef)', '\bcaja telecom']
+  tablero: ['\btablero', '\bcentro de carga', '\bload ?cent', '\bpanel\b(?!.*solar)']
+  detector-humo: ['\bhumo\b', '\bsmoke']
+  apagador-3v: ['\b(apagador|interruptor|switch|conmutador)\b.*(\btres vias|\b3 ?-?(vias|v\b|way|w\b))', '\b(tres|3) ?-?(vias|way)\b', '^s-?3']
+  apagador: ['\bapagador', '\binterruptor', '\bswitch', '\bconmutador', '^s-?[12]?$']
+  luz-pared: ['\b(luminaria|lampara|luz|foco|light)\b.*\b(pared|muro|wall)\b', '\baplique', '\bsconce', '\bwall ?(light|lamp)']
+  luz: ['\bluminaria', '\blampara', '\bplafon', '\bfocos?\b', '\bspots?\b', '\bluz\b', '\bluces\b', '\bbombill', '\bdown ?light', '\blight', '\blamp\b', '\bojo de buey']
+  toma-tv: ['\btoma(corriente)?s?\b.*(\btv\b|\btelevis)']
+  toma-240: ['\b(toma(corriente)?s?|contacto|outlet|receptacle)\b.*(\b(208|220|240) ?v?|\bsecadora|\brango\b)']
+  toma-exterior: ['\b(toma(corriente)?s?|contacto|outlet|receptacle)\b.*(\bintemperie|\bexterior|\bwp\b|\bweather)']
+  telecom: ['\btelecom', '\bdatos\b', '\bdata\b', '\brj ?-?\d\d', '\btelef', '\btv\b', '\btelevis', '\bcoaxial', '\binternet\b', '\bred\b']
+  toma: ['\btomas?\b', '\btomacorriente', '\bcontactos?\b', '\boutlet', '\breceptacle', '\bduplex\b', '\benchufe']
+  salida-equipo: ['\bsalida especial', '\bsalida (para|de)\b', '\bcalentador', '\bextractor']
+
+# Lo que está en estas capas es de la instalación, no de la casa.
+capas_electricas: ['electri', '^e-', '^i\.?e\b', '\btomas?\b', '\btomacorr', '\bluces\b', '\bluminaria', '\biluminacion', '\balumbrado', '\bapagador', '\bpower\b', '\blighting', '\btelecom', '\bcanalizacion', '\bcircuitos?\b']
+
 exteriores: [terraza, balcon, corredor, patio, jardin]

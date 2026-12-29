@@ -215,12 +215,12 @@ def test_manda_la_fase_mas_cargada_y_cuentan_los_subtableros():
 # --- Cuadro inicial ---
 
 def proyecto(equipos=(), lado=9.0, conds=None):
-    from electricos.flujo.revisiones import _nuevo
+    from electricos.flujo.revisiones import campos_nuevos
     pr = Procedencia(origen="ingeniero", confianza=None, metodo="prueba")
     def cuarto(id_, x, ancho, tipo, fuera=False):
         return Recinto(id=id_, nivel_id="N1", procedencia=pr, tipo=dato(str, tipo), exterior=dato(bool, fuera),
                        poligono=[(x, 0.0), (x + ancho, 0.0), (x + ancho, lado), (x, lado)])
-    p = _nuevo("p1")
+    p = campos_nuevos("p1")
     r = p["requisitos"]
     p |= {"archivos": [Archivo(id="a1", rol="arquitectonico", formato="dxf", sha256="0" * 64)],
           "niveles": [Nivel(id="N1", archivo_id="a1", nombre="Planta 1", espacio="model", region=None, metros_por_unidad=dato(Positivo, 1.0),

@@ -9,7 +9,7 @@
 
 ## Aprendizaje
 
-En **Equipo → Lo que el programa aprende**. También hay un aviso en la lista de proyectos cuando aparece una sugerencia.
+En la página [**Base de conocimiento**](conocimiento.md). También hay un aviso en la lista de proyectos cuando aparece una sugerencia.
 
 1. Compara la última propuesta con lo que se aprobó, en las 12 casas más recientes del equipo de trabajo.
 2. Busca correcciones repetidas en al menos 3 casas y en el 60 % de las casas donde pudieron ocurrir.
@@ -18,7 +18,7 @@ En **Equipo → Lo que el programa aprende**. También hay un aviso en la lista 
 
 Puede aprender la altura de montaje, la separación entre luces, qué agregar en un tipo de cuarto y dónde va el tablero. También qué no poner, pero solo televisor, telecomunicaciones y luz de pared. **No puede cambiar** reglas, cálculos, protecciones ni los tomacorrientes que pide la norma.
 
-Al aprobar se puede marcar la casa como caso especial para que no enseñe nada. Los proyectos históricos y los reservados no participan.
+Al aprobar se puede marcar la casa como caso especial para que no enseñe nada. Solo enseñan las casas entregadas y los planos ya hechos que se suban. Los reservados no participan.
 
 ## Asistente
 
@@ -65,4 +65,3 @@ HERMES_BIN=/ruta/a/hermes pytest tests/test_hermes.py
 - Con el modelo real se ha visto un pedido: leyó bien la casa y contestó, sin cambiar nada. Falta ver un cambio hecho por él.
 - La imagen oficial ya corre en Railway con `HERMES_SKIP_CONFIG_MIGRATION=1`: sin eso reescribe la configuración al arrancar. Las pruebas usan el mismo código, instalado desde su repositorio.
 - Hermes acepta además el nombre reservado `video_read`, que no se ofrece al modelo. Solo lee videos de la misma conversación y aquí no hay ninguno.
-- Solo aprende de proyectos hechos en el sistema, no de los planos históricos.

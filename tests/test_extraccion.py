@@ -125,7 +125,7 @@ def test_mapeo_configurable():
 
 def test_control_no_toca_lo_original(planta_dxf, tmp_path):
     e = reconocer(ezdxf.readfile(planta_dxf[1]), "arq")
-    campos = revisiones._nuevo("casa")
+    campos = revisiones.campos_nuevos("casa")
     campos.update(archivos=[revisiones.Archivo(id="arq", rol="arquitectonico", formato="dxf", sha256="0" * 64)],
                   **{k: getattr(e, k) for k in ("niveles", "recintos", "aberturas", "muebles")})
     p = revisiones.Proyecto(**campos)

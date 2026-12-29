@@ -6,8 +6,9 @@ export const USOS: Record<Uso, { nombre: string; ayuda: string }> = {
   operacion: { nombre: "Proyecto nuevo", ayuda: "Una casa por diseñar." },
   patrones: { nombre: "Histórico", ayuda: "Un proyecto ya diseñado, con su plano eléctrico, para aprender de él." },
   reservado: { nombre: "Reservado", ayuda: "Se guarda sin analizar, para la evaluación final." },
+  biblioteca: { nombre: "Base de conocimiento", ayuda: "Planos ya hechos, para aprender de ellos." },
 };
-export const ROLES: Record<Rol, string> = { arquitectonico: "Arquitectónico", electrico_historico: "Eléctrico" };
+export const ROLES: Record<Rol, string> = { arquitectonico: "Arquitectónico", electrico_historico: "Eléctrico", entregado: "Final entregado" };
 
 export const enCurso = (e: Archivo["estado"]) => e === "pendiente" || e === "en_curso";
 export const mensaje = (e: unknown) => (e instanceof Error ? e.message : "Error inesperado");

@@ -1,13 +1,13 @@
 import "@fontsource-variable/archivo/wght.css";
-import { ChevronRight, LogOut, UserRound, UsersRound } from "lucide-react";
+import { ChevronRight, LibraryBig, LogOut, UserRound, UsersRound } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ErrorApi, pedir, type Proyecto, type Yo } from "./api";
 import { Alerta, enCurso, mensaje } from "./comun";
 import { Cuenta } from "./Cuenta";
-import { Aprende } from "./Aprende";
 import { Calculo } from "./Calculo";
 import { Instalacion } from "./Diseno";
+import { BaseConocimiento } from "./Conocimiento";
 import { DatosElectricos } from "./Datos";
 import { Entrar } from "./Entrar";
 import { VerEquipo } from "./Equipo";
@@ -73,8 +73,9 @@ function App() {
     return () => clearInterval(t);
   }, [analizando, cargar]);
 
+  const enBase = seccion === "equipo" && (parte === "conocimiento" || parte === "aprendizaje");
   const abierto = p?.archivos.find((a) => a.id === archivo);
-  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Recintos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : parte === "diseno" ? "Instalación" : parte === "aprendizaje" ? "Lo aprendido" : undefined);
+  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Recintos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : parte === "diseno" ? "Instalación" : enBase ? "Base de conocimiento" : undefined);
   useEffect(() => {
     document.title = [pagina, p?.nombre, "Eléctricos"].filter(Boolean).join(" · ");
   }, [pagina, p]);
@@ -115,15 +116,9 @@ function App() {
           {p && (
             <>
               <ChevronRight aria-hidden />
-              <a href={`#/proyecto/${p.id}`} aria-current={pagina ? undefined : "page"}>
+              <a href={p.uso === "biblioteca" ? `#/equipo/${p.equipo_id}/conocimiento` : `#/proyecto/${p.id}`} aria-current={pagina ? undefined : "page"}>
                 {p.nombre}
               </a>
-            </>
-          )}
-          {parte === "aprendizaje" && (
-            <>
-              <ChevronRight aria-hidden />
-              <a href={`#/equipo/${id}`}>Equipo</a>
             </>
           )}
           {pagina && (
@@ -136,7 +131,13 @@ function App() {
         {yo && (
           <div className="cuenta">
             {equipo && (
-              <a href={`#/equipo/${equipo}`} aria-current={seccion === "equipo" ? "page" : undefined}>
+              <a href={`#/equipo/${equipo}/conocimiento`} aria-current={enBase ? "page" : undefined}>
+                <LibraryBig aria-hidden />
+                <span>Base de conocimiento</span>
+              </a>
+            )}
+            {equipo && (
+              <a href={`#/equipo/${equipo}`} aria-current={seccion === "equipo" && !enBase ? "page" : undefined}>
                 <UsersRound aria-hidden />
                 <span>Equipo</span>
               </a>
@@ -152,6 +153,11 @@ function App() {
           </div>
         )}
       </header>
+      {p?.entrega && ["recintos", "datos", "diseno"].includes(parte ?? "") && (
+        <p className="cerrado" role="status">
+          Este proyecto está entregado: puede verlo, pero los cambios no se guardan. <a href={`#/proyecto/${p.id}`}>Ir al proyecto para reabrirlo</a>
+        </p>
+      )}
       {error ? (
         <main className="pagina">
           <Alerta>{error}</Alerta>
@@ -159,8 +165,8 @@ function App() {
         </main>
       ) : !yo ? null : seccion === "cuenta" ? (
         <Cuenta yo={yo} elegir={elegir} recargar={quien} />
-      ) : seccion === "equipo" && parte === "aprendizaje" ? (
-        <Aprende key={id} id={id} admin={yo.equipos.find((e) => e.id === id)?.rol === "admin"} fallo={fallo} />
+      ) : enBase ? (
+        <BaseConocimiento key={id} id={id} admin={yo.equipos.find((e) => e.id === id)?.rol === "admin"} fallo={fallo} />
       ) : seccion === "equipo" ? (
         <VerEquipo key={id} id={id} yo={yo} recargar={quien} fallo={fallo} />
       ) : !equipo ? (
@@ -185,7 +191,7 @@ function App() {
       ) : parte === "recintos" ? (
         <Recintos key={p.id} p={p} admin={yo.equipos.find((e) => e.id === p.equipo_id)?.rol === "admin"} cargar={cargar} fallo={fallo} />
       ) : (
-        <VerProyecto key={p.id} p={p} cargar={cargar} fallo={fallo} />
+        <VerProyecto key={p.id} p={p} admin={yo.equipos.find((e) => e.id === p.equipo_id)?.rol === "admin"} cargar={cargar} fallo={fallo} />
       )}
     </>
   );
