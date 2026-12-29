@@ -2,7 +2,7 @@ import "@fontsource-variable/archivo/wght.css";
 import { ChevronRight, CircleHelp, FolderOpen, LibraryBig, UserRound, UsersRound } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ErrorApi, pedir, type Proyecto, type Yo } from "./api";
+import { ErrorApi, hayVersionNueva, pedir, type Proyecto, type Yo } from "./api";
 import { Alerta, enCurso, mensaje } from "./comun";
 import { Ayuda } from "./Ayuda";
 import { Cuenta } from "./Cuenta";
@@ -74,6 +74,24 @@ function App() {
     const t = setInterval(cargar, 2000);
     return () => clearInterval(t);
   }, [analizando, cargar]);
+
+  const [vieja, setVieja] = useState(false);
+  useEffect(() => {
+    const avisar = () => setVieja(true);
+    const mirar = () => document.visibilityState === "visible" && void pedir("GET", "/salud").catch(() => {});
+    addEventListener("version-nueva", avisar);
+    document.addEventListener("visibilitychange", mirar);
+    const t = setInterval(mirar, 5 * 60_000);
+    return () => {
+      removeEventListener("version-nueva", avisar);
+      document.removeEventListener("visibilitychange", mirar);
+      clearInterval(t);
+    };
+  }, []);
+  // Al pasar de una página a otra no hay nada a medias: es el momento de cargar la versión nueva.
+  useEffect(() => {
+    if (hayVersionNueva()) location.reload();
+  }, [seccion, id, parte, archivo]);
 
   const enBase = seccion === "equipo" && (parte === "conocimiento" || parte === "aprendizaje");
   const error = conError?.donde === location.hash ? conError.texto : null; // el de otra página ya no importa
@@ -152,6 +170,11 @@ function App() {
           </nav>
         )}
       </header>
+      {vieja && (
+        <p className="cerrado" role="status">
+          Hay una versión nueva del programa. Guarde lo que esté haciendo y <button className="enlace" onClick={() => location.reload()}>recargue la página</button>
+        </p>
+      )}
       {p?.entrega && ["recintos", "datos", "diseno"].includes(parte ?? "") && (
         <p className="cerrado" role="status">
           Este proyecto está entregado: puede verlo, pero los cambios no se guardan. <a href={`#/proyecto/${p.id}`}>Ir al proyecto para reabrirlo</a>

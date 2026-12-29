@@ -98,6 +98,7 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 87 | Cuántas luces lleva un circuito se aprende como las demás costumbres: 3 casas, 6 de cada 10 y una persona la adopta. Se redondea por planta | Reemplaza el supuesto de 60 m² sin tocar el mínimo de circuitos que pide el cálculo |
 | 88 | En un plano ya hecho, los circuitos de luces salen del cuadro del tablero o de los rótulos junto a las luces. Si se contradicen, o si menos de la mitad de las luces tiene rótulo y no hay cuadro, no se cuenta nada | Es mejor no aprender que aprender un número mal leído |
 | 89 | En la instalación se cambia cuántos circuitos de luces tiene cada planta con − y +, y se reparten por cuartos vecinos | Sin eso no había forma de corregirlo, ni de aprender de las casas entregadas |
+| 90 | Cada respuesta dice qué versión de la página corresponde. Una pestaña abierta desde antes avisa y se recarga al cambiar de página | Una pestaña vieja intentó guardar en un formato que ya no existía y el cambio se perdió |
 
 ## Verificado en documentación o código oficial
 

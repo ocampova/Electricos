@@ -281,6 +281,17 @@ export class ErrorApi extends Error {
   }
 }
 
+const MIA = import.meta.url.split("/").pop()!;
+let nueva = false;
+/** Si el servidor ya tiene otra versión de la página que la que está abierta. */
+export const hayVersionNueva = () => nueva;
+function comparar(version: string | null) {
+  if (nueva || !version || !MIA.startsWith("index-") || version === MIA) return;
+  nueva = true;
+  dispatchEvent(new Event("version-nueva"));
+}
+const VIEJA = "El programa se actualizó mientras esta página estaba abierta y el cambio no se guardó. Recargue la página y hágalo de nuevo.";
+
 export async function pedir<T>(metodo: string, ruta: string, cuerpo?: object): Promise<T> {
   const esFormulario = cuerpo instanceof FormData;
   const donde = location.hash;
@@ -294,8 +305,10 @@ export async function pedir<T>(metodo: string, ruta: string, cuerpo?: object): P
   } catch {
     throw new ErrorApi(0, "No hay conexión con el servidor", donde);
   }
+  comparar(r.headers.get("X-Version"));
   const datos = await r.json().catch(() => null);
   if (!r.ok) {
+    if (nueva && metodo !== "GET" && [404, 405, 422].includes(r.status)) throw new ErrorApi(r.status, VIEJA, donde);
     throw new ErrorApi(r.status, typeof datos?.detail === "string" ? datos.detail : r.status === 422 && metodo === "GET" ? "Ese enlace no sirve" : "No se pudo completar", donde);
   }
   return datos as T;

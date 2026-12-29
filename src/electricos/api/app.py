@@ -1,5 +1,6 @@
 """API de la interfaz. No abre planos: guarda, encola y muestra."""
 import hashlib
+import re
 import tempfile
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
@@ -187,6 +188,10 @@ def crear_app(cfg: Config) -> FastAPI:
         with pool.connection() as con:
             return usuarios.de_sesion(con, token) is not None
 
+    # El programa que carga la página: una pestaña abierta desde antes compara el suyo y sabe que hay otro.
+    programa = re.search(r"/assets/(index-[\w-]+\.js)", (cfg.web / "index.html").read_text("utf-8")) if cfg.web else None
+    version = programa and programa[1]
+
     @app.middleware("http")
     async def proteger(request: Request, siguiente):
         if request.method not in ("GET", "HEAD"):
@@ -207,6 +212,8 @@ def crear_app(cfg: Config) -> FastAPI:
         respuesta.headers.update(CABECERAS)
         if request.url.path.startswith("/api/"):
             respuesta.headers["Cache-Control"] = "no-store"
+            if version:
+                respuesta.headers["X-Version"] = version
         return respuesta
 
     def conexion() -> Iterator[psycopg.Connection]:

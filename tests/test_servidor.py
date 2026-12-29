@@ -3,6 +3,7 @@ import os
 import re
 import socket
 import time
+from dataclasses import replace
 
 import boto3
 import ezdxf
@@ -325,3 +326,13 @@ def test_dxf_con_binario_ezdxf(web):
     f = io.BytesIO()
     ezdxf.new("R2018").write(f, fmt="bin")
     assert subir(web, crear(web), f.getvalue()).status_code == 201
+
+
+def test_una_pestana_vieja_sabe_que_hay_otra_version(cfg, tmp_path):
+    (tmp_path / "web" / "assets").mkdir(parents=True)
+    (tmp_path / "web" / "index.html").write_text('<script type="module" src="/assets/index-Ab_1-x.js"></script>', "utf-8")
+    with TestClient(crear_app(replace(cfg, web=tmp_path / "web"))) as c:
+        assert c.get("/api/salud").headers["x-version"] == "index-Ab_1-x.js"
+        assert c.get("/api/yo").headers["x-version"] == "index-Ab_1-x.js", "también cuando falla"
+    with TestClient(crear_app(cfg)) as c:
+        assert "x-version" not in c.get("/api/salud").headers
