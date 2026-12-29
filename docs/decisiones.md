@@ -1,6 +1,6 @@
 # Decisiones técnicas
 
-Estado: propuestas para aprobar con la fase 0. Verificado el 2026-12-29.
+Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprobación.
 
 | # | Decisión | Razón |
 |---|---|---|
@@ -23,6 +23,17 @@ Estado: propuestas para aprobar con la fase 0. Verificado el 2026-12-29.
 | 17 | El orden lo lleva el `worker`; Hermes solo interviene en la etapa 5 | Principio 7 |
 | 18 | Aprendizaje por propuestas versionadas y aprobadas | Mejora sin que el agente se modifique solo |
 | 19 | Piloto solo monofásico 120/240 V, tres hilos | Solar, cargadores, generadores y trifásico se listan como `revisar` |
+
+## Fase 1
+
+| # | Decisión | Razón |
+|---|---|---|
+| 20 | Cada archivo se analiza en un proceso aparte, con límites y sin credenciales | Un archivo dañado o malicioso no afecta al resto |
+| 21 | Los proyectos reservados no se analizan; el uso no se puede cambiar | Mirar su diagnóstico ya influiría en los ajustes |
+| 22 | SQL directo con migraciones numeradas, sin ORM | Pocas tablas y consultas a la vista |
+| 23 | La auditoría rechaza cambios y borrados desde la base | Un registro editable no sirve como prueba |
+| 24 | Los reportes muestran el nombre de una referencia externa, no su carpeta | La carpeta puede llevar el nombre del cliente |
+| 25 | Los roles de base de datos separados (7 y 8) se crean en la fase 2 | Llegan junto con las aprobaciones que protegen |
 
 ## Verificado en documentación o código oficial
 

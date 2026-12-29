@@ -1,8 +1,13 @@
+"""El esquema JSON y los modelos aceptan y rechazan lo mismo."""
 import copy
+import json
 
 import pytest
 from esquema_util import PROYECTO, REGLA, leer, validador
 from jsonschema import Draft202012Validator
+from pydantic import ValidationError
+
+from electricos.modelo import Proyecto, Regla, esquemas
 
 EJEMPLO = leer("esquema/ejemplos/proyecto_sintetico.json")
 BORRADOR = {"id": "gfci", "version": 1, "norma": "codigo-electrico-cr", "edicion": "por confirmar", "articulo": None,
@@ -12,13 +17,25 @@ APROBADA = {**BORRADOR, "estado": "aprobada", "articulo": "X", "aprobada_por": "
             "fecha_aprobacion": "2026-01-01", "pruebas": ["caso-1"]}
 
 
-@pytest.mark.parametrize("esquema", [PROYECTO, REGLA])
-def test_esquema_correcto(esquema):
-    Draft202012Validator.check_schema(esquema)
+def acepta(modelo, datos):
+    try:
+        modelo.desde_json(json.dumps(datos))
+        return True
+    except ValidationError:
+        return False
+
+
+def test_esquemas_al_dia():
+    """Si falla: ejecutar `electricos esquema`."""
+    assert esquemas() == {"proyecto.schema.json": PROYECTO, "regla.schema.json": REGLA}
+    for e in (PROYECTO, REGLA):
+        Draft202012Validator.check_schema(e)
 
 
 def test_ejemplo_valido():
     assert [e.message for e in validador().iter_errors(EJEMPLO)] == []
+    p = Proyecto.desde_json(json.dumps(EJEMPLO))
+    assert Proyecto.desde_json(p.model_dump_json()) == p
 
 
 def poner(ruta, valor):
@@ -47,12 +64,26 @@ def test_rechaza(cambio):
     proyecto = copy.deepcopy(EJEMPLO)
     cambio(proyecto)
     assert not validador().is_valid(proyecto)
+    assert not acepta(Proyecto, proyecto)
+
+
+@pytest.mark.parametrize("cambio", [
+    pytest.param(poner(["dispositivos", 0, "circuito_id"], "C9"), id="circuito inexistente"),
+    pytest.param(poner(["dispositivos", 1, "controla"], ["D9"]), id="luminaria inexistente"),
+    pytest.param(poner(["recintos", 1, "id"], "R1"), id="id repetido"),
+    pytest.param(poner(["tableros", 0, "alimentado_por"], "T1"), id="tablero alimentado por sí mismo"),
+])
+def test_rechaza_referencias_rotas(cambio):
+    """Solo el modelo puede comprobarlo; JSON Schema no lo expresa."""
+    proyecto = copy.deepcopy(EJEMPLO)
+    cambio(proyecto)
+    assert not acepta(Proyecto, proyecto)
 
 
 def test_regla_borrador_y_aprobada():
     v = Draft202012Validator(REGLA)
-    assert v.is_valid(BORRADOR) and v.is_valid(APROBADA)
-    for falta in ("articulo", "aprobada_por", "fecha_aprobacion"):
-        assert not v.is_valid({**APROBADA, falta: None})
-    assert not v.is_valid({**APROBADA, "pruebas": []})
-    assert not v.is_valid({**BORRADOR, "aprobada_por": "ing-1"})
+    for buena in (BORRADOR, APROBADA):
+        assert v.is_valid(buena) and acepta(Regla, buena)
+    malas = [{**APROBADA, k: None} for k in ("articulo", "aprobada_por", "fecha_aprobacion")]
+    for mala in (*malas, {**APROBADA, "pruebas": []}, {**BORRADOR, "aprobada_por": "ing-1"}):
+        assert not v.is_valid(mala) and not acepta(Regla, mala)

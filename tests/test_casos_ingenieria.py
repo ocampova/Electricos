@@ -20,12 +20,12 @@ def test_resultado_aprobado(caso):
 def test_caso_bien_formado(caso):
     assert errores(caso) == []
     entrada, esperado = caso["entrada"], caso["esperado"]
-    validador("servicio").validate(entrada["servicio"])
-    validador("condiciones").validate(entrada["condiciones"])
+    validador("Servicio").validate(entrada["servicio"])
+    validador("Condiciones").validate(entrada["condiciones"])
     for tipo in ("tablero", "circuito"):
         for x in entrada[f"{tipo}s"]:
-            validador(tipo).validate(x)
-        campos = PROYECTO["$defs"][f"resultados_{tipo}"]["properties"]
+            validador(tipo.capitalize()).validate(x)
+        campos = PROYECTO["$defs"][f"Resultados{tipo.capitalize()}"]["properties"]
         for id_, valores in esperado.get(f"{tipo}s", {}).items():
             assert id_ in {x["id"] for x in entrada[f"{tipo}s"]}
             assert set(valores) <= set(campos)

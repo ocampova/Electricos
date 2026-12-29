@@ -15,6 +15,6 @@ REGLA = leer("esquema/regla.schema.json")
 
 
 def validador(definicion=None):
-    """Valida un proyecto completo o una sola definición, por ejemplo "circuito"."""
+    """Valida un proyecto completo o una sola definición, por ejemplo "Circuito"."""
     esquema = PROYECTO if definicion is None else {"$ref": f"#/$defs/{definicion}", "$defs": PROYECTO["$defs"]}
     return Draft202012Validator(esquema)

@@ -1,10 +1,1789 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "proyecto.schema.json",
-  "title": "Proyecto eléctrico residencial",
-  "description": "Fuente de verdad de una revisión. Las aprobaciones no van aquí: se guardan en la base de datos, ligadas al hash de la revisión. No incluye nombres de personas, direcciones ni número de plano.",
-  "type": "object",
+  "$defs": {
+    "Abertura": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "nivel_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Nivel Id",
+          "type": "string"
+        },
+        "procedencia": {
+          "$ref": "#/$defs/Procedencia"
+        },
+        "tipo": {
+          "enum": [
+            "puerta",
+            "ventana",
+            "vano"
+          ],
+          "title": "Tipo",
+          "type": "string"
+        },
+        "extremos": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          ],
+          "title": "Extremos",
+          "type": "array"
+        },
+        "recintos": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "type": "string"
+          },
+          "maxItems": 2,
+          "title": "Recintos",
+          "type": "array"
+        },
+        "bisagra": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bisagra"
+        }
+      },
+      "required": [
+        "id",
+        "nivel_id",
+        "procedencia",
+        "tipo",
+        "extremos",
+        "recintos",
+        "bisagra"
+      ],
+      "title": "Abertura",
+      "type": "object"
+    },
+    "Archivo": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "rol": {
+          "enum": [
+            "arquitectonico",
+            "electrico_historico",
+            "corregido"
+          ],
+          "title": "Rol",
+          "type": "string"
+        },
+        "formato": {
+          "enum": [
+            "dwg",
+            "dxf"
+          ],
+          "title": "Formato",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "rol",
+        "formato",
+        "sha256"
+      ],
+      "title": "Archivo",
+      "type": "object"
+    },
+    "Circuito": {
+      "additionalProperties": false,
+      "else": {
+        "properties": {
+          "fases": {
+            "maxItems": 1
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "volts": {
+            "const": 240
+          }
+        }
+      },
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "tablero_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Tablero Id",
+          "type": "string"
+        },
+        "descripcion": {
+          "minLength": 1,
+          "title": "Descripcion",
+          "type": "string"
+        },
+        "carga_w": {
+          "$ref": "#/$defs/Dato_positivo"
+        },
+        "volts": {
+          "enum": [
+            120,
+            240
+          ],
+          "title": "Volts",
+          "type": "integer"
+        },
+        "fases": {
+          "items": {
+            "enum": [
+              "A",
+              "B"
+            ],
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "title": "Fases",
+          "type": "array"
+        },
+        "con_neutro": {
+          "$ref": "#/$defs/Dato_si_no"
+        },
+        "continua": {
+          "$ref": "#/$defs/Dato_si_no"
+        },
+        "longitud_m": {
+          "$ref": "#/$defs/Dato_positivo"
+        }
+      },
+      "required": [
+        "id",
+        "tablero_id",
+        "descripcion",
+        "carga_w",
+        "volts",
+        "fases",
+        "con_neutro",
+        "continua",
+        "longitud_m"
+      ],
+      "then": {
+        "properties": {
+          "fases": {
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "const": "A"
+              },
+              {
+                "const": "B"
+              }
+            ]
+          }
+        }
+      },
+      "title": "Circuito",
+      "type": "object"
+    },
+    "Condiciones": {
+      "additionalProperties": false,
+      "properties": {
+        "material_conductor": {
+          "$ref": "#/$defs/Dato_texto"
+        },
+        "aislamiento": {
+          "$ref": "#/$defs/Dato_texto"
+        },
+        "temperatura_ambiente_c": {
+          "$ref": "#/$defs/Dato_numero"
+        },
+        "canalizacion": {
+          "$ref": "#/$defs/Dato_texto"
+        },
+        "caida_maxima_pct": {
+          "$ref": "#/$defs/Dato_positivo"
+        },
+        "factor_potencia": {
+          "$ref": "#/$defs/Dato_proporcion"
+        }
+      },
+      "required": [
+        "material_conductor",
+        "aislamiento",
+        "temperatura_ambiente_c",
+        "canalizacion",
+        "caida_maxima_pct",
+        "factor_potencia"
+      ],
+      "title": "Condiciones",
+      "type": "object"
+    },
+    "Dato_no_negativo": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "valor": {
+            "type": "null"
+          }
+        }
+      },
+      "properties": {
+        "valor": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        },
+        "estado": {
+          "enum": [
+            "confirmado",
+            "detectado",
+            "propuesto",
+            "revisar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "origen": {
+          "minLength": 1,
+          "title": "Origen",
+          "type": "string"
+        },
+        "confianza": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confianza"
+        }
+      },
+      "required": [
+        "valor",
+        "estado",
+        "origen"
+      ],
+      "then": {
+        "properties": {
+          "estado": {
+            "const": "revisar"
+          }
+        }
+      },
+      "title": "Dato_no_negativo",
+      "type": "object"
+    },
+    "Dato_proporcion": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "valor": {
+            "type": "null"
+          }
+        }
+      },
+      "properties": {
+        "valor": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        },
+        "estado": {
+          "enum": [
+            "confirmado",
+            "detectado",
+            "propuesto",
+            "revisar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "origen": {
+          "minLength": 1,
+          "title": "Origen",
+          "type": "string"
+        },
+        "confianza": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confianza"
+        }
+      },
+      "required": [
+        "valor",
+        "estado",
+        "origen"
+      ],
+      "then": {
+        "properties": {
+          "estado": {
+            "const": "revisar"
+          }
+        }
+      },
+      "title": "Dato_proporcion",
+      "type": "object"
+    },
+    "Dato_positivo": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "valor": {
+            "type": "null"
+          }
+        }
+      },
+      "properties": {
+        "valor": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        },
+        "estado": {
+          "enum": [
+            "confirmado",
+            "detectado",
+            "propuesto",
+            "revisar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "origen": {
+          "minLength": 1,
+          "title": "Origen",
+          "type": "string"
+        },
+        "confianza": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confianza"
+        }
+      },
+      "required": [
+        "valor",
+        "estado",
+        "origen"
+      ],
+      "then": {
+        "properties": {
+          "estado": {
+            "const": "revisar"
+          }
+        }
+      },
+      "title": "Dato_positivo",
+      "type": "object"
+    },
+    "Dato_tension": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "valor": {
+            "type": "null"
+          }
+        }
+      },
+      "properties": {
+        "valor": {
+          "anyOf": [
+            {
+              "enum": [
+                120,
+                240
+              ],
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        },
+        "estado": {
+          "enum": [
+            "confirmado",
+            "detectado",
+            "propuesto",
+            "revisar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "origen": {
+          "minLength": 1,
+          "title": "Origen",
+          "type": "string"
+        },
+        "confianza": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confianza"
+        }
+      },
+      "required": [
+        "valor",
+        "estado",
+        "origen"
+      ],
+      "then": {
+        "properties": {
+          "estado": {
+            "const": "revisar"
+          }
+        }
+      },
+      "title": "Dato_tension",
+      "type": "object"
+    },
+    "Dato_si_no": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "valor": {
+            "type": "null"
+          }
+        }
+      },
+      "properties": {
+        "valor": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        },
+        "estado": {
+          "enum": [
+            "confirmado",
+            "detectado",
+            "propuesto",
+            "revisar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "origen": {
+          "minLength": 1,
+          "title": "Origen",
+          "type": "string"
+        },
+        "confianza": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confianza"
+        }
+      },
+      "required": [
+        "valor",
+        "estado",
+        "origen"
+      ],
+      "then": {
+        "properties": {
+          "estado": {
+            "const": "revisar"
+          }
+        }
+      },
+      "title": "Dato_si_no",
+      "type": "object"
+    },
+    "Dato_numero": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "valor": {
+            "type": "null"
+          }
+        }
+      },
+      "properties": {
+        "valor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        },
+        "estado": {
+          "enum": [
+            "confirmado",
+            "detectado",
+            "propuesto",
+            "revisar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "origen": {
+          "minLength": 1,
+          "title": "Origen",
+          "type": "string"
+        },
+        "confianza": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confianza"
+        }
+      },
+      "required": [
+        "valor",
+        "estado",
+        "origen"
+      ],
+      "then": {
+        "properties": {
+          "estado": {
+            "const": "revisar"
+          }
+        }
+      },
+      "title": "Dato_numero",
+      "type": "object"
+    },
+    "Dato_texto": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "valor": {
+            "type": "null"
+          }
+        }
+      },
+      "properties": {
+        "valor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        },
+        "estado": {
+          "enum": [
+            "confirmado",
+            "detectado",
+            "propuesto",
+            "revisar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "origen": {
+          "minLength": 1,
+          "title": "Origen",
+          "type": "string"
+        },
+        "confianza": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confianza"
+        }
+      },
+      "required": [
+        "valor",
+        "estado",
+        "origen"
+      ],
+      "then": {
+        "properties": {
+          "estado": {
+            "const": "revisar"
+          }
+        }
+      },
+      "title": "Dato_texto",
+      "type": "object"
+    },
+    "Dispositivo": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "nivel_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Nivel Id",
+          "type": "string"
+        },
+        "procedencia": {
+          "$ref": "#/$defs/Procedencia"
+        },
+        "recinto_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recinto Id"
+        },
+        "tipo": {
+          "minLength": 1,
+          "title": "Tipo",
+          "type": "string"
+        },
+        "existente": {
+          "title": "Existente",
+          "type": "boolean"
+        },
+        "posicion": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Posicion",
+          "type": "array"
+        },
+        "rotacion_grados": {
+          "title": "Rotacion Grados",
+          "type": "number"
+        },
+        "altura_m": {
+          "$ref": "#/$defs/Dato_no_negativo"
+        },
+        "circuito_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Circuito Id"
+        },
+        "controla": {
+          "description": "Para apagadores: luminarias que controlan.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "type": "string"
+          },
+          "title": "Controla",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "nivel_id",
+        "procedencia",
+        "recinto_id",
+        "tipo",
+        "existente",
+        "posicion",
+        "rotacion_grados",
+        "altura_m",
+        "circuito_id",
+        "controla"
+      ],
+      "title": "Dispositivo",
+      "type": "object"
+    },
+    "Equipo": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "tipo": {
+          "minLength": 1,
+          "title": "Tipo",
+          "type": "string"
+        },
+        "recinto_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recinto Id"
+        },
+        "carga_w": {
+          "$ref": "#/$defs/Dato_positivo"
+        },
+        "volts": {
+          "$ref": "#/$defs/Dato_tension"
+        },
+        "con_neutro": {
+          "$ref": "#/$defs/Dato_si_no"
+        }
+      },
+      "required": [
+        "id",
+        "tipo",
+        "recinto_id",
+        "carga_w",
+        "volts",
+        "con_neutro"
+      ],
+      "title": "Equipo",
+      "type": "object"
+    },
+    "Mueble": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "nivel_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Nivel Id",
+          "type": "string"
+        },
+        "procedencia": {
+          "$ref": "#/$defs/Procedencia"
+        },
+        "recinto_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recinto Id"
+        },
+        "tipo": {
+          "minLength": 1,
+          "title": "Tipo",
+          "type": "string"
+        },
+        "posicion": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Posicion",
+          "type": "array"
+        },
+        "rotacion_grados": {
+          "title": "Rotacion Grados",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "nivel_id",
+        "procedencia",
+        "recinto_id",
+        "tipo",
+        "posicion",
+        "rotacion_grados"
+      ],
+      "title": "Mueble",
+      "type": "object"
+    },
+    "Nivel": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "archivo_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Archivo Id",
+          "type": "string"
+        },
+        "nombre": {
+          "minLength": 1,
+          "title": "Nombre",
+          "type": "string"
+        },
+        "espacio": {
+          "description": "'model' o el nombre de la lámina.",
+          "minLength": 1,
+          "title": "Espacio",
+          "type": "string"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Rectángulo del nivel en unidades del archivo; null si ocupa todo el espacio.",
+          "title": "Region"
+        },
+        "metros_por_unidad": {
+          "$ref": "#/$defs/Dato_positivo"
+        },
+        "origen_archivo": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Origen Archivo",
+          "type": "array"
+        },
+        "rotacion_grados": {
+          "title": "Rotacion Grados",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "archivo_id",
+        "nombre",
+        "espacio",
+        "region",
+        "metros_por_unidad",
+        "origen_archivo",
+        "rotacion_grados"
+      ],
+      "title": "Nivel",
+      "type": "object"
+    },
+    "Norma": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "edicion": {
+          "minLength": 1,
+          "title": "Edicion",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "edicion"
+      ],
+      "title": "Norma",
+      "type": "object"
+    },
+    "Procedencia": {
+      "additionalProperties": false,
+      "description": "De dónde salió un elemento y a qué entidades del archivo original corresponde.",
+      "properties": {
+        "origen": {
+          "enum": [
+            "detectado",
+            "propuesto",
+            "ingeniero"
+          ],
+          "title": "Origen",
+          "type": "string"
+        },
+        "confianza": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confianza"
+        },
+        "metodo": {
+          "minLength": 1,
+          "title": "Metodo",
+          "type": "string"
+        },
+        "handles": {
+          "default": [],
+          "items": {
+            "pattern": "^[0-9A-F]+$",
+            "type": "string"
+          },
+          "title": "Handles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "origen",
+        "confianza",
+        "metodo"
+      ],
+      "title": "Procedencia",
+      "type": "object"
+    },
+    "Recinto": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "nivel_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Nivel Id",
+          "type": "string"
+        },
+        "procedencia": {
+          "$ref": "#/$defs/Procedencia"
+        },
+        "tipo": {
+          "$ref": "#/$defs/Dato_texto"
+        },
+        "exterior": {
+          "$ref": "#/$defs/Dato_si_no"
+        },
+        "poligono": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "minItems": 3,
+          "title": "Poligono",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "nivel_id",
+        "procedencia",
+        "tipo",
+        "exterior",
+        "poligono"
+      ],
+      "title": "Recinto",
+      "type": "object"
+    },
+    "Requisitos": {
+      "additionalProperties": false,
+      "properties": {
+        "servicio": {
+          "$ref": "#/$defs/Servicio"
+        },
+        "condiciones": {
+          "$ref": "#/$defs/Condiciones"
+        },
+        "equipos": {
+          "items": {
+            "$ref": "#/$defs/Equipo"
+          },
+          "title": "Equipos",
+          "type": "array"
+        },
+        "fuera_de_alcance": {
+          "description": "Lo detectado que el piloto no diseña: solar, cargadores, generadores, trifásico.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Fuera De Alcance",
+          "type": "array"
+        }
+      },
+      "required": [
+        "servicio",
+        "condiciones",
+        "equipos",
+        "fuera_de_alcance"
+      ],
+      "title": "Requisitos",
+      "type": "object"
+    },
+    "Resultado": {
+      "additionalProperties": false,
+      "description": "Valor calculado. \"aprobado\" significa que sus reglas están aprobadas, no que el plano lo esté.",
+      "else": {
+        "properties": {
+          "motivo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "motivo"
+        ]
+      },
+      "if": {
+        "properties": {
+          "estado": {
+            "const": "aprobado"
+          }
+        }
+      },
+      "properties": {
+        "valor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        },
+        "estado": {
+          "enum": [
+            "aprobado",
+            "revisar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "reglas": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Reglas",
+          "type": "array"
+        },
+        "motivo": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Motivo"
+        }
+      },
+      "required": [
+        "valor",
+        "estado",
+        "reglas"
+      ],
+      "then": {
+        "properties": {
+          "valor": {
+            "not": {
+              "type": "null"
+            }
+          },
+          "reglas": {
+            "minItems": 1
+          }
+        }
+      },
+      "title": "Resultado",
+      "type": "object"
+    },
+    "Resultados": {
+      "additionalProperties": false,
+      "properties": {
+        "tableros": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ResultadosTablero"
+          },
+          "title": "Tableros",
+          "type": "object"
+        },
+        "circuitos": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ResultadosCircuito"
+          },
+          "title": "Circuitos",
+          "type": "object"
+        }
+      },
+      "required": [
+        "tableros",
+        "circuitos"
+      ],
+      "title": "Resultados",
+      "type": "object"
+    },
+    "ResultadosCircuito": {
+      "additionalProperties": false,
+      "properties": {
+        "corriente_a": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "interruptor_a": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "calibre_fase": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "calibre_neutro": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "calibre_tierra": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conductores_totales": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tubo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "caida_pct": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fase_aumentada": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ResultadosCircuito",
+      "type": "object"
+    },
+    "ResultadosTablero": {
+      "additionalProperties": false,
+      "properties": {
+        "demanda_w": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "corriente_a": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "interruptor_a": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "calibre_fase": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "calibre_neutro": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "calibre_tierra": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "caida_pct": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "capacidad_interruptiva_a": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "supresor_sobretensiones": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ResultadosTablero",
+      "type": "object"
+    },
+    "Servicio": {
+      "additionalProperties": false,
+      "properties": {
+        "volts_fase_neutro": {
+          "const": 120,
+          "title": "Volts Fase Neutro",
+          "type": "integer"
+        },
+        "volts_fase_fase": {
+          "const": 240,
+          "title": "Volts Fase Fase",
+          "type": "integer"
+        },
+        "fases": {
+          "const": 1,
+          "title": "Fases",
+          "type": "integer"
+        },
+        "hilos": {
+          "const": 3,
+          "title": "Hilos",
+          "type": "integer"
+        },
+        "corriente_cortocircuito_a": {
+          "$ref": "#/$defs/Dato_positivo"
+        }
+      },
+      "required": [
+        "volts_fase_neutro",
+        "volts_fase_fase",
+        "fases",
+        "hilos",
+        "corriente_cortocircuito_a"
+      ],
+      "title": "Servicio",
+      "type": "object"
+    },
+    "Tablero": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "nivel_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Nivel Id",
+          "type": "string"
+        },
+        "posicion": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Posicion"
+        },
+        "alimentado_por": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null si lo alimenta la acometida.",
+          "title": "Alimentado Por"
+        },
+        "longitud_alimentador_m": {
+          "$ref": "#/$defs/Dato_positivo"
+        },
+        "con_neutro": {
+          "$ref": "#/$defs/Dato_si_no"
+        }
+      },
+      "required": [
+        "id",
+        "nivel_id",
+        "posicion",
+        "alimentado_por",
+        "longitud_alimentador_m",
+        "con_neutro"
+      ],
+      "title": "Tablero",
+      "type": "object"
+    },
+    "Validacion": {
+      "additionalProperties": false,
+      "properties": {
+        "regla_id": {
+          "minLength": 1,
+          "title": "Regla Id",
+          "type": "string"
+        },
+        "regla_version": {
+          "minimum": 1,
+          "title": "Regla Version",
+          "type": "integer"
+        },
+        "objeto_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "title": "Objeto Id",
+          "type": "string"
+        },
+        "resultado": {
+          "enum": [
+            "cumple",
+            "no_cumple",
+            "revisar"
+          ],
+          "title": "Resultado",
+          "type": "string"
+        },
+        "motivo": {
+          "minLength": 1,
+          "title": "Motivo",
+          "type": "string"
+        }
+      },
+      "required": [
+        "regla_id",
+        "regla_version",
+        "objeto_id",
+        "resultado",
+        "motivo"
+      ],
+      "title": "Validacion",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
+  "description": "Fuente de verdad de una revisión.\n\nLas aprobaciones no van aquí: se guardan en la base de datos, ligadas al hash de la revisión.\nNo incluye nombres de personas, direcciones ni número de plano.",
+  "properties": {
+    "version_esquema": {
+      "const": "1.0.0",
+      "title": "Version Esquema",
+      "type": "string"
+    },
+    "proyecto_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+      "title": "Proyecto Id",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "revision_anterior": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Revision Anterior"
+    },
+    "norma": {
+      "$ref": "#/$defs/Norma"
+    },
+    "archivos": {
+      "items": {
+        "$ref": "#/$defs/Archivo"
+      },
+      "minItems": 1,
+      "title": "Archivos",
+      "type": "array"
+    },
+    "niveles": {
+      "items": {
+        "$ref": "#/$defs/Nivel"
+      },
+      "minItems": 1,
+      "title": "Niveles",
+      "type": "array"
+    },
+    "recintos": {
+      "items": {
+        "$ref": "#/$defs/Recinto"
+      },
+      "title": "Recintos",
+      "type": "array"
+    },
+    "aberturas": {
+      "items": {
+        "$ref": "#/$defs/Abertura"
+      },
+      "title": "Aberturas",
+      "type": "array"
+    },
+    "muebles": {
+      "items": {
+        "$ref": "#/$defs/Mueble"
+      },
+      "title": "Muebles",
+      "type": "array"
+    },
+    "requisitos": {
+      "$ref": "#/$defs/Requisitos"
+    },
+    "dispositivos": {
+      "items": {
+        "$ref": "#/$defs/Dispositivo"
+      },
+      "title": "Dispositivos",
+      "type": "array"
+    },
+    "tableros": {
+      "items": {
+        "$ref": "#/$defs/Tablero"
+      },
+      "title": "Tableros",
+      "type": "array"
+    },
+    "circuitos": {
+      "items": {
+        "$ref": "#/$defs/Circuito"
+      },
+      "title": "Circuitos",
+      "type": "array"
+    },
+    "resultados": {
+      "$ref": "#/$defs/Resultados"
+    },
+    "validaciones": {
+      "items": {
+        "$ref": "#/$defs/Validacion"
+      },
+      "title": "Validaciones",
+      "type": "array"
+    }
+  },
   "required": [
     "version_esquema",
     "proyecto_id",
@@ -23,1234 +1802,6 @@
     "resultados",
     "validaciones"
   ],
-  "properties": {
-    "version_esquema": {
-      "const": "1.0.0"
-    },
-    "proyecto_id": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-    },
-    "revision": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "revision_anterior": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "minimum": 1
-    },
-    "norma": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "edicion"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "edicion": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    },
-    "archivos": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/archivo"
-      },
-      "minItems": 1
-    },
-    "niveles": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/nivel"
-      },
-      "minItems": 1
-    },
-    "recintos": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/recinto"
-      }
-    },
-    "aberturas": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/abertura"
-      }
-    },
-    "muebles": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/mueble"
-      }
-    },
-    "requisitos": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "servicio",
-        "condiciones",
-        "equipos",
-        "fuera_de_alcance"
-      ],
-      "properties": {
-        "servicio": {
-          "$ref": "#/$defs/servicio"
-        },
-        "condiciones": {
-          "$ref": "#/$defs/condiciones"
-        },
-        "equipos": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/equipo"
-          }
-        },
-        "fuera_de_alcance": {
-          "description": "Lo detectado que el piloto no diseña: solar, cargadores, generadores, trifásico.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        }
-      }
-    },
-    "dispositivos": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/dispositivo"
-      }
-    },
-    "tableros": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/tablero"
-      }
-    },
-    "circuitos": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/circuito"
-      }
-    },
-    "resultados": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "tableros",
-        "circuitos"
-      ],
-      "properties": {
-        "tableros": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/resultados_tablero"
-          }
-        },
-        "circuitos": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/resultados_circuito"
-          }
-        }
-      }
-    },
-    "validaciones": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/validacion"
-      }
-    }
-  },
-  "$defs": {
-    "id": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-    },
-    "punto": {
-      "description": "Metros, en el sistema de coordenadas del nivel.",
-      "type": "array",
-      "prefixItems": [
-        {
-          "type": "number"
-        },
-        {
-          "type": "number"
-        }
-      ],
-      "items": false,
-      "minItems": 2
-    },
-    "dato": {
-      "description": "Valor de entrada con su procedencia. Sin valor, el estado solo puede ser 'revisar'.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "valor",
-        "estado",
-        "origen"
-      ],
-      "properties": {
-        "valor": {},
-        "estado": {
-          "enum": [
-            "confirmado",
-            "detectado",
-            "propuesto",
-            "revisar"
-          ]
-        },
-        "origen": {
-          "type": "string",
-          "minLength": 1
-        },
-        "confianza": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "minimum": 0,
-          "maximum": 1
-        }
-      },
-      "if": {
-        "properties": {
-          "valor": {
-            "type": "null"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "estado": {
-            "const": "revisar"
-          }
-        }
-      }
-    },
-    "resultado": {
-      "description": "Valor calculado. 'aprobado' significa que todas las reglas usadas están aprobadas, no que el plano lo esté.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "valor",
-        "estado",
-        "reglas"
-      ],
-      "properties": {
-        "valor": {
-          "type": [
-            "number",
-            "string",
-            "boolean",
-            "null"
-          ]
-        },
-        "estado": {
-          "enum": [
-            "aprobado",
-            "revisar"
-          ]
-        },
-        "reglas": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "motivo": {
-          "type": "string"
-        }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "estado": {
-                "const": "aprobado"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "valor": {
-                "not": {
-                  "type": "null"
-                }
-              },
-              "reglas": {
-                "minItems": 1
-              }
-            }
-          },
-          "else": {
-            "required": [
-              "motivo"
-            ]
-          }
-        }
-      ]
-    },
-    "procedencia": {
-      "description": "De dónde salió un elemento y a qué entidades del archivo original corresponde.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "origen",
-        "confianza",
-        "metodo"
-      ],
-      "properties": {
-        "origen": {
-          "enum": [
-            "detectado",
-            "propuesto",
-            "ingeniero"
-          ]
-        },
-        "confianza": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "minimum": 0,
-          "maximum": 1
-        },
-        "metodo": {
-          "type": "string",
-          "minLength": 1
-        },
-        "handles": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[0-9A-F]+$"
-          }
-        }
-      }
-    },
-    "archivo": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "rol",
-        "formato",
-        "sha256"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "rol": {
-          "enum": [
-            "arquitectonico",
-            "electrico_historico",
-            "corregido"
-          ]
-        },
-        "formato": {
-          "enum": [
-            "dwg",
-            "dxf"
-          ]
-        },
-        "sha256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        }
-      }
-    },
-    "nivel": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "archivo_id",
-        "nombre",
-        "espacio",
-        "region",
-        "metros_por_unidad",
-        "origen_archivo",
-        "rotacion_grados"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "archivo_id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "nombre": {
-          "type": "string",
-          "minLength": 1
-        },
-        "espacio": {
-          "description": "'model' o el nombre de la lámina.",
-          "type": "string",
-          "minLength": 1
-        },
-        "region": {
-          "description": "Rectángulo del nivel en unidades del archivo; null si ocupa todo el espacio.",
-          "oneOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/punto"
-              },
-              "minItems": 2,
-              "maxItems": 2
-            }
-          ]
-        },
-        "metros_por_unidad": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "exclusiveMinimum": 0
-            }
-          }
-        },
-        "origen_archivo": {
-          "$ref": "#/$defs/punto"
-        },
-        "rotacion_grados": {
-          "type": "number"
-        }
-      }
-    },
-    "recinto": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "nivel_id",
-        "procedencia",
-        "tipo",
-        "exterior",
-        "poligono"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "nivel_id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "procedencia": {
-          "$ref": "#/$defs/procedencia"
-        },
-        "tipo": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
-        },
-        "exterior": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "boolean",
-                "null"
-              ]
-            }
-          }
-        },
-        "poligono": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/punto"
-          },
-          "minItems": 3
-        }
-      }
-    },
-    "abertura": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "nivel_id",
-        "procedencia",
-        "tipo",
-        "extremos",
-        "recintos",
-        "bisagra"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "nivel_id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "procedencia": {
-          "$ref": "#/$defs/procedencia"
-        },
-        "tipo": {
-          "enum": [
-            "puerta",
-            "ventana",
-            "vano"
-          ]
-        },
-        "extremos": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/punto"
-          },
-          "minItems": 2,
-          "maxItems": 2
-        },
-        "recintos": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-          },
-          "maxItems": 2
-        },
-        "bisagra": {
-          "oneOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/punto"
-            }
-          ]
-        }
-      }
-    },
-    "mueble": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "nivel_id",
-        "procedencia",
-        "recinto_id",
-        "tipo",
-        "posicion",
-        "rotacion_grados"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "nivel_id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "procedencia": {
-          "$ref": "#/$defs/procedencia"
-        },
-        "recinto_id": {
-          "oneOf": [
-            {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "tipo": {
-          "type": "string",
-          "minLength": 1
-        },
-        "posicion": {
-          "$ref": "#/$defs/punto"
-        },
-        "rotacion_grados": {
-          "type": "number"
-        }
-      }
-    },
-    "dispositivo": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "nivel_id",
-        "procedencia",
-        "recinto_id",
-        "tipo",
-        "existente",
-        "posicion",
-        "rotacion_grados",
-        "altura_m",
-        "circuito_id",
-        "controla"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "nivel_id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "procedencia": {
-          "$ref": "#/$defs/procedencia"
-        },
-        "recinto_id": {
-          "oneOf": [
-            {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "tipo": {
-          "type": "string",
-          "minLength": 1
-        },
-        "existente": {
-          "type": "boolean"
-        },
-        "posicion": {
-          "$ref": "#/$defs/punto"
-        },
-        "rotacion_grados": {
-          "type": "number"
-        },
-        "altura_m": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "minimum": 0
-            }
-          }
-        },
-        "circuito_id": {
-          "oneOf": [
-            {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "controla": {
-          "description": "Para apagadores: luminarias que controlan.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-          }
-        }
-      }
-    },
-    "tablero": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "nivel_id",
-        "posicion",
-        "alimentado_por",
-        "longitud_alimentador_m",
-        "con_neutro"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "nivel_id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "posicion": {
-          "oneOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/punto"
-            }
-          ]
-        },
-        "alimentado_por": {
-          "description": "null si lo alimenta la acometida.",
-          "oneOf": [
-            {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "longitud_alimentador_m": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "exclusiveMinimum": 0
-            }
-          }
-        },
-        "con_neutro": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "boolean",
-                "null"
-              ]
-            }
-          }
-        }
-      }
-    },
-    "circuito": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "tablero_id",
-        "descripcion",
-        "carga_w",
-        "volts",
-        "fases",
-        "con_neutro",
-        "continua",
-        "longitud_m"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "tablero_id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "descripcion": {
-          "type": "string",
-          "minLength": 1
-        },
-        "carga_w": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "exclusiveMinimum": 0
-            }
-          }
-        },
-        "volts": {
-          "enum": [
-            120,
-            240
-          ]
-        },
-        "fases": {
-          "enum": [
-            [
-              "A"
-            ],
-            [
-              "B"
-            ],
-            [
-              "A",
-              "B"
-            ]
-          ]
-        },
-        "con_neutro": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "boolean",
-                "null"
-              ]
-            }
-          }
-        },
-        "continua": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "boolean",
-                "null"
-              ]
-            }
-          }
-        },
-        "longitud_m": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "exclusiveMinimum": 0
-            }
-          }
-        }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "volts": {
-                "const": 240
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "fases": {
-                "const": [
-                  "A",
-                  "B"
-                ]
-              }
-            }
-          },
-          "else": {
-            "properties": {
-              "fases": {
-                "enum": [
-                  [
-                    "A"
-                  ],
-                  [
-                    "B"
-                  ]
-                ]
-              }
-            }
-          }
-        }
-      ]
-    },
-    "servicio": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "volts_fase_neutro",
-        "volts_fase_fase",
-        "fases",
-        "hilos",
-        "corriente_cortocircuito_a"
-      ],
-      "properties": {
-        "volts_fase_neutro": {
-          "const": 120
-        },
-        "volts_fase_fase": {
-          "const": 240
-        },
-        "fases": {
-          "const": 1
-        },
-        "hilos": {
-          "const": 3
-        },
-        "corriente_cortocircuito_a": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "exclusiveMinimum": 0
-            }
-          }
-        }
-      }
-    },
-    "condiciones": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "material_conductor",
-        "aislamiento",
-        "temperatura_ambiente_c",
-        "canalizacion",
-        "caida_maxima_pct",
-        "factor_potencia"
-      ],
-      "properties": {
-        "material_conductor": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
-        },
-        "aislamiento": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
-        },
-        "temperatura_ambiente_c": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "number",
-                "null"
-              ]
-            }
-          }
-        },
-        "canalizacion": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
-        },
-        "caida_maxima_pct": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "exclusiveMinimum": 0
-            }
-          }
-        },
-        "factor_potencia": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "exclusiveMinimum": 0
-            }
-          }
-        }
-      }
-    },
-    "equipo": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "tipo",
-        "recinto_id",
-        "carga_w",
-        "volts",
-        "con_neutro"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-        },
-        "tipo": {
-          "type": "string",
-          "minLength": 1
-        },
-        "recinto_id": {
-          "oneOf": [
-            {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "carga_w": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "exclusiveMinimum": 0
-            }
-          }
-        },
-        "volts": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "enum": [
-                120,
-                240,
-                null
-              ]
-            }
-          }
-        },
-        "con_neutro": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/dato"
-            }
-          ],
-          "properties": {
-            "valor": {
-              "type": [
-                "boolean",
-                "null"
-              ]
-            }
-          }
-        }
-      }
-    },
-    "resultados_circuito": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [],
-      "properties": {
-        "corriente_a": {
-          "$ref": "#/$defs/resultado"
-        },
-        "interruptor_a": {
-          "$ref": "#/$defs/resultado"
-        },
-        "calibre_fase": {
-          "$ref": "#/$defs/resultado"
-        },
-        "calibre_neutro": {
-          "$ref": "#/$defs/resultado"
-        },
-        "calibre_tierra": {
-          "$ref": "#/$defs/resultado"
-        },
-        "conductores_totales": {
-          "$ref": "#/$defs/resultado"
-        },
-        "tubo": {
-          "$ref": "#/$defs/resultado"
-        },
-        "caida_pct": {
-          "$ref": "#/$defs/resultado"
-        },
-        "fase_aumentada": {
-          "$ref": "#/$defs/resultado"
-        }
-      }
-    },
-    "resultados_tablero": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [],
-      "properties": {
-        "demanda_w": {
-          "$ref": "#/$defs/resultado"
-        },
-        "corriente_a": {
-          "$ref": "#/$defs/resultado"
-        },
-        "interruptor_a": {
-          "$ref": "#/$defs/resultado"
-        },
-        "calibre_fase": {
-          "$ref": "#/$defs/resultado"
-        },
-        "calibre_neutro": {
-          "$ref": "#/$defs/resultado"
-        },
-        "calibre_tierra": {
-          "$ref": "#/$defs/resultado"
-        },
-        "caida_pct": {
-          "$ref": "#/$defs/resultado"
-        },
-        "capacidad_interruptiva_a": {
-          "$ref": "#/$defs/resultado"
-        },
-        "supresor_sobretensiones": {
-          "$ref": "#/$defs/resultado"
-        }
-      }
-    },
-    "validacion": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "regla_id",
-        "regla_version",
-        "objeto_id",
-        "resultado",
-        "motivo"
-      ],
-      "properties": {
-        "regla_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "regla_version": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "objeto_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "resultado": {
-          "enum": [
-            "cumple",
-            "no_cumple",
-            "revisar"
-          ]
-        },
-        "motivo": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    }
-  }
+  "title": "Proyecto",
+  "type": "object"
 }

@@ -4,18 +4,26 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "electricos"
-version = "0.0.1"
+version = "0.1.0"
 description = "Borradores de planos eléctricos en DXF para revisión de un ingeniero"
 requires-python = ">=3.12"
-dependencies = ["ezdxf>=1.4.5,<2"]
+dependencies = ["ezdxf>=1.4.5,<2", "shapely>=2.1,<3", "numpy>=2", "pydantic>=2.12,<3"]
+
+[project.scripts]
+electricos = "electricos.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "jsonschema>=4.20", "shapely>=2", "matplotlib>=3.8"]
+servidor = ["fastapi>=0.121,<1", "uvicorn>=0.38", "psycopg[binary,pool]>=3.2,<4", "argon2-cffi>=25", "boto3>=1.40",
+            "python-multipart>=0.0.20"]
+dev = ["electricos[servidor]", "pytest>=8", "jsonschema>=4.20", "httpx>=0.28", "moto[s3]>=5", "matplotlib>=3.8"]
 
-[tool.setuptools]
-packages = []
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+electricos = ["flujo/migraciones/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "prototipos/tests"]
-pythonpath = ["prototipos", "tests"]
+pythonpath = ["src", "prototipos", "tests"]
 addopts = "-ra"

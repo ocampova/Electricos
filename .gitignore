@@ -9,3 +9,5 @@ __pycache__/
 *.dxf
 *.bak
 .env
+/web/node_modules/
+/web/dist/
