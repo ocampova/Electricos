@@ -2,9 +2,11 @@
 import hmac
 import os
 import socket
+from contextlib import contextmanager
 from uuid import UUID
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from psycopg_pool import ConnectionPool
@@ -24,16 +26,24 @@ def crear_app(url: str, clave: str):
     pool = ConnectionPool(url, min_size=0, max_size=4, open=True, kwargs=CONEXION, check=ConnectionPool.check_connection)
     servidor = MCPServer("electricos")
 
+    @contextmanager
+    def conexion():
+        try:
+            with pool.connection() as con:
+                yield con
+        except pedidos.PedidoCerrado as e:
+            raise ToolError(str(e)) from e
+
     @servidor.tool(annotations=ToolAnnotations(read_only_hint=True), structured_output=False)
     def leer_instalacion(pedido: UUID) -> dict:
         """Los cuartos, muebles, circuitos y dispositivos de la casa del pedido, con los avisos que tiene ahora."""
-        with pool.connection() as con:
+        with conexion() as con:
             return pedidos.leer(con, str(pedido))
 
     @servidor.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False), structured_output=False)
     def proponer_cambios(pedido: UUID, operaciones: list[Operacion]) -> dict:
         """Comprueba y anota todos los cambios del pedido. Reemplaza lo anotado antes. Una persona los revisa después."""
-        with pool.connection() as con:
+        with conexion() as con:
             return pedidos.proponer(con, str(pedido), operaciones)
 
     app = servidor.streamable_http_app(json_response=True, stateless_http=True, max_request_body_size=500_000,

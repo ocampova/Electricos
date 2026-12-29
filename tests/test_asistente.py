@@ -238,7 +238,7 @@ def test_solo_sus_herramientas(mcp, listo):  # noqa: F811
     url, _ = mcp
     nombres, [r] = con_herramientas(url, ("leer_instalacion", {"pedido": "00000000-0000-4000-8000-000000000000"}))
     assert tuple(nombres) == HERRAMIENTAS == ("leer_instalacion", "proponer_cambios"), "una herramienta más hay que decidirla, no solo agregarla"
-    assert r.is_error, "un pedido que no existe o ya se cerró no se puede leer"
+    assert r.is_error and "no está abierto" in r.content[0].text, "un pedido que no existe o ya se cerró no se puede leer, y el asistente sabe por qué"
     assert httpx.post(url, json={}).status_code == 401
     assert httpx.post(url, json={}, headers={"Authorization": "Bearer otra"}).status_code == 401
 

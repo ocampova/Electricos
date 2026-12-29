@@ -37,6 +37,10 @@ Las coordenadas están en metros. No calcule calibres ni protecciones: eso lo ha
 Si lo pedido no trata de ubicar, cambiar o quitar dispositivos eléctricos, o no se entiende, no cambie nada y dígalo."""
 
 
+class PedidoCerrado(ValueError):
+    """El asistente puede leer este motivo; los demás errores no salen del servidor."""
+
+
 def crear(con: psycopg.Connection, proyecto_id, numero: int, texto: str, usuario_id) -> dict:
     r = diseno.vigente(con, proyecto_id, numero)
     if not diseno.tiene(r["proyecto"]):
@@ -78,7 +82,7 @@ def _abierto(con: psycopg.Connection, pedido_id: str) -> tuple[dict, Proyecto]:
     fila = con.execute("UPDATE pedidos SET llamadas = llamadas + 1 WHERE id = %s AND estado = 'en_curso' AND llamadas < %s RETURNING id, revision_id",
                        [pedido_id, MAX_LLAMADAS]).fetchone()
     if fila is None:
-        raise ValueError("Ese pedido no está abierto o ya usó todas sus consultas")
+        raise PedidoCerrado("Ese pedido no está abierto o ya usó todas sus consultas")
     return fila, Proyecto.desde_json(con.execute("SELECT contenido FROM revisiones WHERE id = %s", [fila["revision_id"]]).fetchone()["contenido"])
 
 

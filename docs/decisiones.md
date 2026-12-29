@@ -95,4 +95,4 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | Valores de la norma contra el libro oficial | No es de acceso abierto | Antes de aprobar reglas |
 | Licencia de ODA File Converter para uso en servidor | El sitio está bloqueado en este entorno | Antes de instalarlo en Railway |
 | Que XDATA sobreviva la conversión a DWG y la edición en AutoCAD | Requiere ODA y un archivo real | Al agregar DWG |
-| Un modelo de verdad a través de Hermes en Railway | Falta la clave del proveedor | Al agregarla |
+| Un pedido completo con el modelo real | La conexión ya funciona: el modelo real leyó el rechazo de un pedido inexistente | Con el primer pedido desde la web |
