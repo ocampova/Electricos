@@ -77,4 +77,16 @@ simbolos:
 # Lo que está en estas capas es de la instalación, no de la casa.
 capas_electricas: ['electri', '^e-', '^i\.?e\b', '\btomas?\b', '\btomacorr', '\bluces\b', '\bluminaria', '\biluminacion', '\balumbrado', '\bapagador', '\bpower\b', '\blighting', '\btelecom', '\bcanalizacion', '\bcircuitos?\b']
 
+# Cómo se llama cada planta, de la más baja a la más alta. El orden importa: el tablero y la entrada van en la primera.
+plantas:
+  Sótano: ['\bsotano\b', '\bsemisotano\b', '\bbasement\b']
+  Planta baja: ['\bplanta baja\b', '\bground floor\b']
+  Primer nivel: ['\bprimer[ao]? (nivel|planta|piso)\b', '\b(1er|1ra|1°|1) (nivel|planta|piso)\b', '\b(nivel|planta|piso) (1|01|i|uno)$', '\b(nivel|planta|piso) (1|01|i|uno) ', '\bfirst floor\b']
+  Mezanine: ['\bmezz?anin']
+  Planta alta: ['\bplanta alta\b', '\bupper floor\b']
+  Segundo nivel: ['\bsegund[ao] (nivel|planta|piso)\b', '\b(2do|2da|2) (nivel|planta|piso)\b', '\b(nivel|planta|piso) (2|02|ii|dos)$', '\b(nivel|planta|piso) (2|02|ii|dos) ', '\bsecond floor\b']
+  Tercer nivel: ['\btercer[ao]? (nivel|planta|piso)\b', '\b(3er|3ra|3) (nivel|planta|piso)\b', '\b(nivel|planta|piso) (3|03|iii|tres)$', '\b(nivel|planta|piso) (3|03|iii|tres) ', '\bthird floor\b']
+  Cuarto nivel: ['\bcuart[ao] (nivel|planta|piso)\b', '\b(4to|4ta|4) (nivel|planta|piso)\b']
+  Azotea: ['\bazotea\b', '\brooftop\b']
+
 exteriores: [terraza, balcon, corredor, patio, jardin]

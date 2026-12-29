@@ -89,6 +89,8 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 78 | Un proyecto nuevo se crea soltando el plano. «Reservado» queda dentro de «Opciones» | Es lo que se hace casi siempre; reservar es para la evaluación |
 | 79 | En teléfono el menú va abajo con nombres, y se oculta sobre los planos | Los íconos solos no se entendían y el plano necesita el espacio |
 | 80 | El logo es una casa cuyas ventanas y puerta forman un tomacorriente. Está en `web/src/logo.svg` | Se reconoce hasta en 16 px |
+| 81 | El nombre de cada planta sale del título escrito junto a ella, y las plantas se ordenan de abajo hacia arriba. Sin títulos se avisa y la persona las nombra | El tablero, el medidor y las salidas de afuera van en la más baja. Antes se ordenaban por cantidad de líneas y el tablero podía quedar arriba |
+| 82 | Por lo menos un circuito de iluminación por planta | Una avería no deja a oscuras toda la casa. Es costumbre y no norma: falta que lo confirmen los ingenieros |
 
 ## Verificado en documentación o código oficial
 

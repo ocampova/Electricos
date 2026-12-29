@@ -141,13 +141,14 @@ def agregar_extraccion(con: psycopg.Connection, proyecto_id, archivo: dict, e: E
     campos["archivos"] = [a for a in campos["archivos"] if a.id != id_] + [
         Archivo(id=id_, rol="arquitectonico", formato=archivo["formato"], sha256=archivo["sha256"])]
     campos["niveles"] = [n for n in campos["niveles"] if n.id not in viejos]
-    usados = {n.nombre for n in campos["niveles"]}
+    usados, mapeo = {n.nombre for n in campos["niveles"]}, cargar()
     for n in e.niveles:
-        k = 1
-        while f"Planta {k}" in usados:
-            k += 1
-        usados.add(f"Planta {k}")
-        campos["niveles"].append(n.model_copy(update={"nombre": f"Planta {k}"}))
+        nombre, k = n.nombre, 1
+        while nombre in usados or (k == 1 and mapeo.altura(nombre) is None):
+            nombre, k = f"Planta {k}", k + 1
+        usados.add(nombre)
+        campos["niveles"].append(n.model_copy(update={"nombre": nombre}))
+    campos["niveles"] = mapeo.de_abajo_arriba(campos["niveles"])
     for campo in ("recintos", "aberturas", "muebles"):
         campos[campo] = [x for x in campos[campo] if x.nivel_id not in viejos] + getattr(e, campo)
     # Los ids se repiten al leer de nuevo: un equipo podría quedar en otro cuarto sin que nadie lo note.
@@ -274,6 +275,7 @@ def guardar_cambios(con: psycopg.Connection, proyecto_id, c: Cambios, usuario_id
     if anterior is None or anterior["numero"] != c.base:
         raise Desactualizada
     campos = editar(anterior["proyecto"], c)
+    campos["niveles"] = cargar().de_abajo_arriba(campos["niveles"])  # al nombrar una planta se sabe su lugar
     if campos == campos_de(anterior["proyecto"]):
         return anterior
     formas = [(r.nivel_id, Polygon(r.poligono)) for r in campos["recintos"]]

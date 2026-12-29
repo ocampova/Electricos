@@ -1,7 +1,7 @@
 import { CircleCheck, CircleX, Gauge, Lightbulb, MousePointer2, Plug, Plus, RotateCw, SendHorizontal, ToggleRight, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Diseno, ErrorApi, pedir, type Pedido, type Proyecto, type Punto, type TipoDispositivo, type Zona } from "./api";
-import { Alerta, contar, fecha, mensaje } from "./comun";
+import { Plantas, Alerta, contar, fecha, mensaje } from "./comun";
 import { type Encima, Lienzo } from "./Lienzo";
 import { contiene, distancia, marco, nombreTipo, pegar } from "./plano";
 import { Aprobar, nuevoId, useDibujo } from "./Recintos";
@@ -417,6 +417,17 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
     if (x) elegir(x.id);
   };
   const lleva = (h: Diseno["hallazgos"][0]) => ["sin-medidor", "sin-tablero"].includes(h.codigo) || ed.some((x) => x.id === h.objetos[0]);
+  // «Tomacorrientes generales 3» no dice nada; los cuartos que alimenta, sí.
+  const donde: Record<string, string> = {};
+  for (const c of r.circuitos) {
+    const suyas = ed.filter((x) => x.circuito_id === c.id && conCircuito(x.tipo));
+    donde[c.id] = r.niveles.flatMap((n) => {
+      const cuartos = [...new Set(suyas.filter((x) => x.nivel_id === n.id).map((x) => r.recintos.find((y) => y.nivel_id === n.id && contiene(y.poligono, cuerpo(x)))?.tipo.valor ?? null))]
+        .map((t) => (t ? nombreTipo(t).toLowerCase().replace(" tv", " TV") : "exterior"));
+      const lista = cuartos.length > 4 ? `${cuartos.slice(0, 3).join(", ")} y más` : cuartos.join(", ");
+      return !lista ? [] : r.niveles.length > 1 ? [`${n.nombre}: ${lista}`] : [lista[0].toUpperCase() + lista.slice(1)];
+    }).join(". ");
+  }
   const conversa = r.asistente && r.recintos_aprobados;
   const faltan = r.hallazgos.filter((h) => h.bloquea);
   const avisos = r.hallazgos.filter((h) => !h.bloquea);
@@ -478,6 +489,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
         ) : (
         <>
         <div className="contenido" {...(conversa && { id: "panel", role: "tabpanel", "aria-labelledby": "tab-revisar" })}>
+          <Plantas niveles={r.niveles} actual={nivel.id} cambiar={(id) => { setNivelId(id); elegir(null); usar(null); }} />
           <fieldset className="segmentos">
             <legend>Ver</legend>
             {Object.entries(VISTAS).map(([k, [nombre]]) => (
@@ -487,14 +499,6 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
               </label>
             ))}
           </fieldset>
-          {r.niveles.length > 1 && (
-            <label>
-              Planta
-              <select value={nivel.id} onChange={(e) => { setNivelId(e.target.value); elegir(null); usar(null); }}>
-                {r.niveles.map((n) => <option key={n.id} value={n.id}>{n.nombre}</option>)}
-              </select>
-            </label>
-          )}
           {pieza ? (
             <section className="ficha-recinto">
               <h2>{tipoDe(pieza).nombre}</h2>
@@ -555,8 +559,13 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                 <ul className="lista-recintos">
                   {r.circuitos.map((c) => (
                     <li key={c.id}>
-                      <button aria-pressed={circuito === c.id} onClick={() => setCircuito(circuito === c.id ? null : c.id)}>
-                        <span>{c.id}. {c.descripcion}</span>
+                      <button aria-pressed={circuito === c.id} onClick={() => {
+                        setCircuito(circuito === c.id ? null : c.id);
+                        // Si todo el circuito está en otra planta, se muestra esa.
+                        const suyas = ed.filter((x) => x.circuito_id === c.id);
+                        if (circuito !== c.id && suyas.length && !suyas.some((x) => x.nivel_id === nivel.id)) setNivelId(suyas[0].nivel_id);
+                      }}>
+                        <span>{c.id}. {c.descripcion}{donde[c.id] && <small>{donde[c.id]}</small>}</span>
                         <span className="menor">{c.interruptor_a === null ? "Falta" : `${c.interruptor_a} A`}</span>
                       </button>
                       {circuito === c.id && (

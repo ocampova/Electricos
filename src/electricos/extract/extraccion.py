@@ -2,10 +2,12 @@
 from pathlib import Path
 
 import shapely
+from ezdxf import bbox
 from ezdxf.document import Drawing
 from pydantic import Field
 from shapely import Polygon
 
+from electricos.extract.mapeo import cargar
 from electricos.extract.planta import PlantaMuyGrande, Vista, leer_planta, recintos_de
 from electricos.ingest import geometria as geo
 from electricos.ingest.diagnostico import MAX_ENTIDADES_GEOMETRIA, unidades
@@ -32,6 +34,34 @@ class Extraccion(Modelo):
 
 def _punto(p) -> Punto:
     return round(float(p[0]), 3), round(float(p[1]), 3)
+
+
+TITULO_A_M = 4  # un título puede quedar separado de su planta
+
+
+def _titular(doc: Drawing, niveles: list[Nivel], metros: float) -> list[Nivel]:
+    """Nombra cada planta con el título escrito junto a ella y las ordena de abajo hacia arriba."""
+    m, mejor = cargar(), {}
+    for e in doc.modelspace().query("TEXT MTEXT"):
+        if not (nombre := m.planta(e.plain_text())):
+            continue
+        caja = bbox.extents([e], fast=True)
+        p = caja.center if caja.has_data else e.dxf.insert
+
+        def lejos(n: Nivel, p=p) -> float:
+            (x0, y0), (x1, y1) = n.region
+            return max(x0 - p.x, p.x - x1, 0) + max(y0 - p.y, p.y - y1, 0)
+        n = min(niveles, key=lejos)
+        alto = e.dxf.char_height if e.dxftype() == "MTEXT" else e.dxf.height
+        if lejos(n) * metros <= TITULO_A_M and alto > mejor.get(n.id, (0, ""))[0]:  # el título es el texto más grande
+            mejor[n.id] = alto, nombre
+    veces: dict[str, int] = {}
+    salida = []
+    for i, n in enumerate(sorted(niveles, key=lambda n: n.region[0][0]), 1):  # sin título, de izquierda a derecha
+        nombre = mejor[n.id][1] if n.id in mejor else f"Planta {i}"
+        veces[nombre] = veces.get(nombre, 0) + 1
+        salida.append(n.model_copy(update={"nombre": nombre if veces[nombre] == 1 else f"{nombre} ({veces[nombre]})"}))
+    return m.de_abajo_arriba(salida)
 
 
 def _escala(doc: Drawing, indicada: float | None) -> Dato[Positivo]:
@@ -115,6 +145,8 @@ def reconocer(doc: Drawing, archivo_id: str, metros_por_unidad: float | None = N
         nivel, avisos = vacios[0]
         total.niveles.append(nivel)
         total.avisos += avisos or [Aviso(nivel_id=nivel.id, codigo="sin_recintos" if escala.valor else "sin_escala")]
+    elif escala.valor:
+        total.niveles = _titular(doc, total.niveles, escala.valor)
     return total
 
 

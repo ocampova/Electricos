@@ -77,7 +77,8 @@ def circuitos_base(p: Proyecto, reglas: Reglas | None = None) -> Base:
     # La carga por área es de luces y tomacorrientes juntos: se reparte igual entre todos sus circuitos.
     va = area * general["va_por_m2"]
     cuantos = max(minimos["cantidad"]["iluminacion"] + minimos["cantidad"]["general"], math.ceil(va / general["va_por_circuito"] - 1e-9))
-    de_luz = max(minimos["cantidad"]["iluminacion"], cuantos // 4)
+    pisos = len({x.nivel_id for x in p.recintos if not x.exterior.valor})
+    de_luz = min(max(minimos["cantidad"]["iluminacion"], cuantos // 4, pisos), cuantos - minimos["cantidad"]["general"])
     for uso, nombre, n in (("iluminacion", "Iluminación", de_luz), ("general", "Tomacorrientes generales", cuantos - de_luz)):
         for i in range(n):
             agregar(f"{nombre} {i + 1}" if n > 1 else nombre, uso, _prop(Positivo, round(va / cuantos, 1), "área construida"), 120, con_neutro)

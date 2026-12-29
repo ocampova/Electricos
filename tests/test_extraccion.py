@@ -98,6 +98,24 @@ def test_dos_plantas(planta_dxf):
     assert por_nivel[0] == por_nivel[1]
 
 
+@pytest.mark.parametrize("izquierda, derecha, nombres", [
+    ("PLANTA ALTA", "PLANTA BAJA", ["Planta baja", "Planta alta"]),
+    ("PLANTA ARQUITECTÓNICA 1er NIVEL ESC 1:50", "PLANTA ARQUITECTÓNICA 2do NIVEL", ["Primer nivel", "Segundo nivel"]),
+    ("SEGUNDO NIVEL", None, ["Segundo nivel", "Planta 2"]),
+])
+def test_titulos_de_las_plantas(planta_dxf, izquierda, derecha, nombres):
+    doc = sinteticos.dos_plantas(ezdxf.readfile(planta_dxf[1]))
+    msp = doc.modelspace()
+    msp.add_text("Sube a segundo nivel", height=2).set_placement((3, 3))  # junto a las gradas: no es un título
+    for x, titulo in ((2, izquierda), (102, derecha)):
+        if titulo:
+            msp.add_text(titulo, height=0.3).set_placement((x, -1))
+    e = reconocer(doc, "arq")
+    assert [n.nombre for n in e.niveles] == nombres
+    en_x = [n.region[0][0] for n in e.niveles]
+    assert (en_x[0] < en_x[1]) == (izquierda != "PLANTA ALTA"), "la más baja va primero"
+
+
 def test_vacio():
     e = reconocer(sinteticos.vacio(), "arq")
     assert e.niveles == [] and e.avisos[0].codigo == "vacio"

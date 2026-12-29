@@ -66,6 +66,23 @@ def test_paredes_cortadas_por_puertas():
 
 # --- Propuesta ---
 
+def test_casa_de_dos_plantas(tmp_path):
+    """La planta alta está dibujada primero: igual el tablero va abajo y cada planta tiene su circuito de luces."""
+    import sinteticos
+    from conftest import PLANTAS, generar_planta
+    doc = sinteticos.dos_plantas(ezdxf.readfile(generar_planta(PLANTAS[0], tmp_path)[1]))
+    for x, titulo in ((2, "PLANTA ALTA"), (102, "PLANTA BAJA")):
+        doc.modelspace().add_text(titulo, height=0.3).set_placement((x, -1))
+    doc.saveas(tmp_path / "dos.dxf")
+    p = Proyecto(**proponer(campos_de_plano(tmp_path / "dos.dxf")))
+    baja, alta = p.niveles
+    assert (baja.nombre, alta.nombre) == ("Planta baja", "Planta alta") and p.tableros[0].nivel_id == baja.id
+    luces = {(d.nivel_id, d.circuito_id) for d in p.dispositivos if clase(d.tipo) == "luz"}
+    assert len(luces) == 2 and len({c for _, c in luces}) == 2, luces
+    assert {d.nivel_id for d in p.dispositivos if d.tipo == "toma-exterior"} >= {baja.id}
+    assert [h for h in revisar(p) if h["bloquea"] or h["regla"] and h["cumple"] is False] == []
+
+
 def test_propuesta_sin_pendientes(casa):
     _, p = casa
     malos = [h for h in revisar(p) if h["bloquea"] or h["regla"] and h["cumple"] is False]

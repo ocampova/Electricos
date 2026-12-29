@@ -1,7 +1,7 @@
 import { AppWindow, CircleCheck, CircleX, Combine, DoorOpen, MousePointer2, Pentagon, RectangleHorizontal, Scissors, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Diagnostico, type Dibujo, ErrorApi, pedir, type Proyecto, type Punto, type Revision, type TipoAbertura, type Zona } from "./api";
-import { Alerta, contar, enCurso, fecha, mensaje } from "./comun";
+import { Alerta, Plantas, contar, enCurso, fecha, mensaje } from "./comun";
 import { type Encima, Lienzo } from "./Lienzo";
 import { alSegmento, area, centro, contiene, distancia, extremos, marco, nombreTipo } from "./plano";
 
@@ -252,7 +252,8 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
       }
       g.lineCap = "butt";
       g.textAlign = "center";
-      for (const x of recintos) {
+      const puestos: [number, number, number][] = []; // rótulos ya escritos: ninguno tapa a otro
+      for (const x of [...recintos].sort((y, z) => area(z.poligono) - area(y.poligono))) {
         const [a, b] = [Math.min(...x.poligono.map((q) => px(q)[0])), Math.max(...x.poligono.map((q) => px(q)[0]))];
         const c = px(centro(x.poligono));
         const nombre = nombreTipo(x.tipo);
@@ -260,6 +261,8 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
         if (g.measureText(nombre).width > b - a) continue; // no cabe: se lee en la lista o al acercarse
         // Con fondo, porque el plano suele traer su propio texto en el centro.
         const ancho = Math.max(56, g.measureText(nombre).width) + 14;
+        if (puestos.some(([u, v, w]) => Math.abs(u - c[0]) < (w + ancho) / 2 && Math.abs(v - c[1]) < 40)) continue;
+        puestos.push([c[0], c[1], ancho]);
         g.fillStyle = "#0f262b";
         g.beginPath();
         g.roundRect(c[0] - ancho / 2, c[1] - 16, ancho, 38, 5);
@@ -554,15 +557,12 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
       </div>
       <aside aria-label="Cuartos">
         <div className="contenido">
-          {ed.niveles.length > 1 && (
-            <label>
-              Planta
-              <select value={nivel?.id} onChange={(e) => { setNivelId(e.target.value); setElegido(null); usar("elegir"); }}>
-                {ed.niveles.map((n) => (
-                  <option key={n.id} value={n.id}>{n.nombre}</option>
-                ))}
-              </select>
-            </label>
+          <Plantas niveles={ed.niveles} actual={nivel?.id} cambiar={(id) => { setNivelId(id); setElegido(null); usar("elegir"); }} />
+          {ed.niveles.length > 1 && ed.niveles.some((n) => /^Planta \d+$/.test(n.nombre)) && (
+            <p className="aviso">
+              <TriangleAlert className="atencion" aria-hidden />
+              <span>El plano no dice cuál planta es cuál. Escriba el nombre de cada una abajo, en «Esta planta»: el tablero va en la más baja.</span>
+            </p>
           )}
           {recinto ? (
             <section className="ficha-recinto">
@@ -678,8 +678,9 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                 <h2>Esta planta</h2>
                 <label>
                   Nombre
-                  <input value={en?.nombre ?? ""} maxLength={60} onChange={(e) => cambiarNivel({ nombre: e.target.value })} />
+                  <input value={en?.nombre ?? ""} maxLength={60} list="nombres-planta" onChange={(e) => cambiarNivel({ nombre: e.target.value })} />
                 </label>
+                <datalist id="nombres-planta">{["Sótano", "Planta baja", "Planta alta", "Segundo nivel", "Tercer nivel"].map((x) => <option key={x} value={x} />)}</datalist>
                 <div className="acciones">
                   <button onClick={() => volverALeer()}>Buscar los cuartos otra vez</button>
                   {ed.niveles.length > 1 && (
@@ -739,7 +740,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
       </aside>
       {aprobando && (
         <Aprobar titulo="Aprobar los cuartos" cerrar={() => setAprobando(false)} aprobar={aprobar}>
-          Confirma que {contar(ed.recintos.length, "cuarto", "cuartos")} están bien y que {ed.niveles.length > 1 ? ed.niveles.map((n) => `${n.nombre} mide ${medidas(n.id) ?? "lo indicado"}`).join(", ") : `la casa mide ${medidas(ed.niveles[0]?.id) ?? "lo indicado"}`} por dentro.
+          Confirma que {contar(ed.recintos.length, "cuarto", "cuartos")} están bien y que {ed.niveles.length > 1 ? ed.niveles.map((n) => `${n.nombre} mide ${medidas(n.id) ?? "lo indicado"}`).join(" y ") : `la casa mide ${medidas(ed.niveles[0]?.id) ?? "lo indicado"}`} por dentro.
         </Aprobar>
       )}
     </main>

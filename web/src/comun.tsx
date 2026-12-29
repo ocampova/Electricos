@@ -19,6 +19,31 @@ export const contar = (n: number, uno: string, varios: string) => `${n} ${n === 
 
 export const CAMPO_CLAVE = { type: "password", autoComplete: "new-password", required: true, minLength: 12, maxLength: 200 };
 
+/** Cambia de planta. Con pocas, todas quedan a la vista. */
+export function Plantas({ niveles, actual, cambiar }: { niveles: { id: string; nombre: string }[]; actual?: string; cambiar: (id: string) => void }) {
+  if (niveles.length < 2) return null;
+  if (niveles.length > 3)
+    return (
+      <label>
+        Planta
+        <select value={actual} onChange={(e) => cambiar(e.target.value)}>
+          {niveles.map((n) => <option key={n.id} value={n.id}>{n.nombre}</option>)}
+        </select>
+      </label>
+    );
+  return (
+    <fieldset className="segmentos plantas">
+      <legend>Planta</legend>
+      {niveles.map((n) => (
+        <label key={n.id}>
+          <input type="radio" name="planta" checked={actual === n.id} onChange={() => cambiar(n.id)} />
+          <span>{n.nombre}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export function Alerta({ children }: { children: ReactNode }) {
   return children ? (
     <p className="alerta" role="alert">

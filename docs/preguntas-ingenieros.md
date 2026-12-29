@@ -49,3 +49,4 @@ Nada de esto detiene el trabajo: hay un valor habitual en uso.
 16. ¿Prefieren la arquitectura copiada en el archivo eléctrico o como referencia externa?
 17. Las alturas y separaciones se tomaron de un proyecto de apartamentos. ¿Cuáles cambian en una casa?
 18. ¿Cuántas horas toma hoy un plano eléctrico de vivienda, hecho a mano?
+19. Una casa de dos plantas sale con un circuito de luces por planta. ¿Ponen más en una casa grande?

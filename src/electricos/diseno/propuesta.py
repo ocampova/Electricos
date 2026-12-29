@@ -405,7 +405,7 @@ def _circuitos(pr: Proponente, circuitos: list[Circuito]) -> None:
         if d.circuito_id or clase(d.tipo) not in ("toma", "luz", "detector"):
             continue
         if clase(d.tipo) != "toma":
-            comunes["humo" if clase(d.tipo) == "detector" else "iluminacion"][d.recinto_id].append(d.id)
+            comunes["humo" if clase(d.tipo) == "detector" else "iluminacion"][d.recinto_id or d.nivel_id].append(d.id)
             continue
         tipo = tipos.get(d.recinto_id)
         if tipo in de_cocina and por_uso["tomas-cocina"]:
@@ -416,11 +416,16 @@ def _circuitos(pr: Proponente, circuitos: list[Circuito]) -> None:
         elif (tipo == "cuarto-pilas" or d.procedencia.metodo == "lavanderia") and por_uso["lavanderia"]:
             asignado[d.id] = por_uso["lavanderia"][0]
         else:
-            comunes["general"][d.recinto_id].append(d.id)
+            comunes["general"][d.recinto_id or d.nivel_id].append(d.id)
     inicio = pr.tablero[1] if pr.tablero else (0.0, 0.0)
-    orden = [*(r.id for r in _en_orden(pr.p.recintos, [n.id for n in pr.p.niveles], inicio)), None]
+    pisos = [n.id for n in pr.p.niveles if any(d.nivel_id == n.id and clase(d.tipo) == "luz" for d in pr.salida)]
+    # Lo de afuera va con su planta, para que un circuito no salte de una a otra sin necesidad.
+    orden = [x for n in pr.p.niveles for x in (n.id, *(r.id for r in _en_orden(pr.p.recintos, [n.id], inicio)))]
     for uso, por_recinto in comunes.items():
         if not (ids := por_uso[uso]):
+            continue
+        if uso == "iluminacion" and len(ids) == len(pisos) > 1:  # una avería no deja a oscuras toda la casa
+            asignado.update({d.id: ids[pisos.index(d.nivel_id)] for d in pr.salida if clase(d.tipo) == "luz"})
             continue
         total, llevamos = sum(map(len, por_recinto.values())), 0
         for r in orden:
