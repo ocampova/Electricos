@@ -10,6 +10,7 @@ export interface Yo {
   propietario: boolean;
   correo: string | null;
   correo_activo: boolean;
+  solicitudes: number;
   equipos: { id: string; nombre: string; rol: RolEquipo }[];
 }
 
@@ -19,6 +20,7 @@ export interface Equipo {
   rol: RolEquipo;
   miembros: { id: string; usuario: string; nombre: string; rol: RolEquipo }[];
   invitaciones: { id: string; rol: RolEquipo; vence: string; creada_por: string }[];
+  solicitudes: { id: string; nombre: string; correo: string; creada: string }[];
 }
 
 export interface Resumen {

@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from electricos.config import Config, desde_entorno
 from electricos.extract.mapeo import cargar
-from electricos.flujo import aprender, calculo, diseno, equipos, pedidos, recuperar, requisitos, revisiones, trabajos, usuarios
+from electricos.flujo import aprender, calculo, diseno, equipos, pedidos, recuperar, requisitos, revisiones, solicitudes, trabajos, usuarios
 from electricos.flujo.base import CONEXION, auditar
 from electricos.modelo import Punto
 
@@ -42,6 +42,15 @@ class ClaveNueva(BaseModel):
 
 class Olvido(BaseModel):
     quien: str = Field(max_length=200)
+
+
+class Solicitud(BaseModel):
+    nombre: str = Field(min_length=1, max_length=100, pattern=r"\S")
+    correo: str = Field(max_length=200)
+
+
+class Respuesta(BaseModel):
+    invitar: bool
 
 
 class Correo(BaseModel):
@@ -275,7 +284,8 @@ def crear_app(cfg: Config) -> FastAPI:
 
     @app.get("/api/yo")
     def yo(con: Con, usuario: Usuario):
-        return {**usuario, "correo_activo": cfg.correo_clave is not None, "equipos": equipos.de_usuario(con, usuario["id"])}
+        return {**usuario, "correo_activo": cfg.correo_clave is not None,
+                "solicitudes": len(solicitudes.pendientes(con)) if usuario["propietario"] else 0, "equipos": equipos.de_usuario(con, usuario["id"])}
 
     @app.post("/api/yo/clave")
     def cambiar_clave(datos: ClaveNueva, usuario: Usuario, sesion: Annotated[str, Cookie()]):
@@ -312,6 +322,28 @@ def crear_app(cfg: Config) -> FastAPI:
             recuperar.enviar_confirmacion(cfg, direccion, token)
         except OSError as e:
             raise HTTPException(502, "No se pudo enviar el correo. Intente más tarde") from e
+        return {}
+
+    @app.post("/api/solicitudes", status_code=202)
+    def pedir_cuenta(datos: Solicitud, tareas: BackgroundTasks):
+        if cfg.correo_clave is None:
+            raise HTTPException(409, "El correo no está configurado")
+        try:
+            direccion = usuarios.limpiar_correo(datos.correo)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        tareas.add_task(solicitudes.pedir, pool, cfg, datos.nombre, direccion)
+        return {}
+
+    @app.post("/api/equipos/{equipo_id}/solicitudes/{solicitud_id}")
+    def decidir_solicitud(equipo_id: UUID, solicitud_id: UUID, datos: Respuesta, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id, admin=True)
+        if not usuario["propietario"]:
+            raise HTTPException(403, "Solo la persona propietaria del sistema puede hacer esto")
+        try:
+            solicitudes.decidir(con, cfg, solicitud_id, equipo_id, datos.invitar, usuario["id"])
+        except OSError as e:
+            raise HTTPException(502, "No se pudo enviar la invitación. Intente más tarde") from e
         return {}
 
     @app.get("/api/recuperaciones")
@@ -354,6 +386,7 @@ def crear_app(cfg: Config) -> FastAPI:
         equipo = {**equipos.ver(con, equipo_id), "rol": rol}
         if rol != "admin":
             equipo["invitaciones"] = []
+        equipo["solicitudes"] = solicitudes.pendientes(con) if rol == "admin" and usuario["propietario"] else []
         return equipo
 
     @app.patch("/api/equipos/{equipo_id}/miembros/{miembro_id}")
@@ -413,6 +446,8 @@ def crear_app(cfg: Config) -> FastAPI:
                 usuario_id = usuarios.crear(con, c.usuario, c.nombre, c.clave)
             except ValueError as e:
                 raise HTTPException(400, str(e)) from e
+            if invitacion["correo"]:  # abrió el enlace que llegó ahí
+                con.execute("UPDATE usuarios SET correo = %s WHERE id = %s", [invitacion["correo"], usuario_id])
             poner_cookie(respuesta, usuarios.abrir_sesion(con, usuario_id))
         else:
             usuario_id = usuario_actual(con, sesion)["id"]

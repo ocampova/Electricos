@@ -36,7 +36,7 @@ export function Olvide() {
     return (
       <Portada>
         <h1>Revise su correo</h1>
-        <p>Si la cuenta tiene un correo confirmado, le llegará un enlace para elegir una clave nueva. Vence en una hora.</p>
+        <p>Si la cuenta existe, le llegará un enlace para elegir una clave nueva. Vence en una hora. Si no aparece, revise el correo no deseado.</p>
         <a className="boton" href="#/">
           Volver
         </a>
@@ -45,7 +45,7 @@ export function Olvide() {
   return (
     <Portada>
       <h1>Recuperar la clave</h1>
-      <p>Le enviaremos un enlace al correo que confirmó en su cuenta.</p>
+      <p>Le enviaremos un enlace al correo de su cuenta.</p>
       <form onSubmit={enviar}>
         <label>
           Usuario o correo
@@ -56,6 +56,53 @@ export function Olvide() {
           {ocupado ? "Un momento…" : "Enviar enlace"}
         </button>
       </form>
+      <a href="#/">Volver</a>
+    </Portada>
+  );
+}
+
+/** No crea la cuenta: la persona propietaria recibe el pedido y manda la invitación. */
+export function PedirCuenta() {
+  const [enviado, setEnviado] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const enviar = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setOcupado(true);
+    setError(null);
+    try {
+      await pedir("POST", "/solicitudes", { nombre: f.get("nombre"), correo: f.get("correo") });
+      setEnviado(String(f.get("correo")));
+    } catch (e) {
+      setError(mensaje(e));
+    }
+    setOcupado(false);
+  };
+  return (
+    <Portada>
+      <h1>{enviado ? "Solicitud enviada" : "Crear cuenta"}</h1>
+      <p>
+        {enviado
+          ? `Cuando la acepten, llegará a ${enviado} un enlace para elegir su usuario y su clave.`
+          : "Los planos son privados, así que cada cuenta se aprueba antes de entrar."}
+      </p>
+      {!enviado && (
+        <form onSubmit={enviar}>
+          <label>
+            Su nombre
+            <input name="nombre" required maxLength={100} autoComplete="name" />
+          </label>
+          <label>
+            Correo
+            <input name="correo" type="email" required maxLength={200} autoComplete="email" />
+          </label>
+          <Alerta>{error}</Alerta>
+          <button className="principal" disabled={ocupado}>
+            {ocupado ? "Un momento…" : "Pedir cuenta"}
+          </button>
+        </form>
+      )}
       <a href="#/">Volver</a>
     </Portada>
   );

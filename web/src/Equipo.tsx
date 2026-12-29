@@ -43,6 +43,7 @@ function Enlace({ token, dias, equipo }: { token: string; dias: number; equipo: 
 export function VerEquipo({ id, yo, recargar, fallo }: { id: string; yo: Yo; recargar: () => unknown; fallo: (e: unknown) => void }) {
   const [equipo, setEquipo] = useState<Equipo | null>(null);
   const [enlace, setEnlace] = useState<{ token: string; dias: number } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
   const [invitando, setInvitando] = useState(false);
   const [quitar, setQuitar] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -129,6 +130,39 @@ export function VerEquipo({ id, yo, recargar, fallo }: { id: string; yo: Yo; rec
             </button>
           </div>
         </form>
+      )}
+      {equipo.solicitudes.length > 0 && (
+        <section>
+          <h2>Piden una cuenta</h2>
+          <p className="suave">Acepte solo a quien conozca. Verá todos los proyectos de {equipo.nombre}.</p>
+          <ul className="personas">
+            {equipo.solicitudes.map((s) => (
+              <li key={s.id}>
+                <div>
+                  <strong>{s.nombre}</strong>
+                  <span className="menor">{s.correo}</span>
+                </div>
+                <span className="acciones">
+                  {[true, false].map((invitar) => (
+                    <button
+                      key={String(invitar)}
+                      className={invitar ? "principal" : undefined}
+                      disabled={ocupado}
+                      onClick={async () => {
+                        setOcupado(true);
+                        await hacer("POST", `/solicitudes/${s.id}`, { invitar });
+                        setOcupado(false);
+                        recargar();
+                      }}
+                    >
+                      {invitar ? "Aceptar" : "Descartar"}
+                    </button>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {enlace && <Enlace key={enlace.token} {...enlace} equipo={equipo.nombre} />}
       <ul className="personas">

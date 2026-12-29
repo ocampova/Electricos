@@ -158,7 +158,8 @@ def test_todo_exige_sesion(anonimo):
     publicas = {("GET", "/api/salud"), ("POST", "/api/sesion"), ("DELETE", "/api/sesion"),
                 ("POST", "/api/invitaciones/ver"), ("POST", "/api/invitaciones/aceptar"),
                 ("GET", "/api/recuperaciones"), ("POST", "/api/recuperaciones"), ("POST", "/api/recuperaciones/ver"),
-                ("POST", "/api/recuperaciones/usar"), ("POST", "/api/recuperaciones/correo")}
+                ("POST", "/api/recuperaciones/usar"), ("POST", "/api/recuperaciones/correo"),
+                ("POST", "/api/solicitudes")}
     vistas = 0
     for r in anonimo.app.routes:
         for metodo in getattr(r, "methods", None) or ():

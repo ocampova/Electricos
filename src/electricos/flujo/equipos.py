@@ -70,12 +70,12 @@ def cambiar_miembro(con: psycopg.Connection, equipo_id, usuario_id, nuevo_rol: s
     auditar(con, quien, "miembro_cambiado", equipo_id, miembro=str(usuario_id), rol=nuevo_rol)
 
 
-def invitar(con: psycopg.Connection, equipo_id, rol_: str, quien) -> str:
+def invitar(con: psycopg.Connection, equipo_id, rol_: str, quien, correo: str | None = None) -> str:
     """Devuelve el token del enlace. Solo se guarda su huella: no se puede volver a mostrar."""
     token = secrets.token_urlsafe(32)
-    fila = con.execute("INSERT INTO invitaciones (equipo_id, rol, token_hash, creada_por, vence) "
-                       "VALUES (%s, %s, %s, %s, now() + make_interval(days => %s)) RETURNING id",
-                       [equipo_id, rol_, usuarios.hash_token(token), quien, DIAS_INVITACION]).fetchone()
+    fila = con.execute("INSERT INTO invitaciones (equipo_id, rol, token_hash, creada_por, correo, vence) "
+                       "VALUES (%s, %s, %s, %s, %s, now() + make_interval(days => %s)) RETURNING id",
+                       [equipo_id, rol_, usuarios.hash_token(token), quien, correo, DIAS_INVITACION]).fetchone()
     auditar(con, quien, "invitacion_creada", equipo_id, invitacion=str(fila["id"]), rol=rol_)
     return token
 
@@ -91,8 +91,8 @@ def buscar_invitacion(con: psycopg.Connection, token: str, inicial: str | None) 
     if inicial and hmac.compare_digest(token.encode(), inicial.encode()):
         con.execute("SELECT pg_advisory_xact_lock(727002)")
         if not usuarios.hay(con):
-            return {"id": None, "equipo_id": None, "equipo": None, "rol": "admin"}
-    fila = con.execute("SELECT i.id, i.equipo_id, i.rol, e.nombre AS equipo FROM invitaciones i "
+            return {"id": None, "equipo_id": None, "equipo": None, "rol": "admin", "correo": None}
+    fila = con.execute("SELECT i.id, i.equipo_id, i.rol, i.correo, e.nombre AS equipo FROM invitaciones i "
                        "JOIN equipos e ON e.id = i.equipo_id WHERE i.token_hash = %s AND i.usada_por IS NULL "
                        "AND i.vence > now() FOR UPDATE OF i", [usuarios.hash_token(token)]).fetchone()
     if fila is None:

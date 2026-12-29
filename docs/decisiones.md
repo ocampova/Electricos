@@ -73,6 +73,8 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 62 | Hermes no tiene disco permanente y su configuración se repone en cada arranque | No acumula memoria ni conserva cambios propios |
 | 63 | La clave se recupera con un enlace al correo confirmado de la cuenta, de un solo uso y una hora | Cada quien repone solo la suya; mantiene la decisión 30 |
 | 64 | Para poner o cambiar el correo se pide la clave | Quien controla el correo puede cambiar la clave y aprobar |
+| 65 | Si el usuario ya es un correo, la recuperación se envía ahí aunque no lo haya confirmado | La persona lo eligió como suyo; sin esto no recibía nada |
+| 66 | «Crear cuenta» manda una solicitud que decide la persona propietaria | Un registro abierto dejaría entrar a cualquiera a un sistema con planos confidenciales |
 
 ## Verificado en documentación o código oficial
 

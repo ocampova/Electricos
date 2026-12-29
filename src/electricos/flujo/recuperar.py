@@ -1,5 +1,4 @@
 """Recuperar la clave con un enlace de un solo uso. Nadie más que la persona dueña del correo lo recibe."""
-import re
 import secrets
 import sys
 
@@ -47,8 +46,8 @@ def pedir(pool, cfg: Config, quien: str) -> None:
     quien = quien.strip().lower()
     try:
         with pool.connection() as con:
-            cuentas = con.execute("SELECT id, usuario, nombre, correo FROM usuarios WHERE activo AND correo IS NOT NULL "
-                                  "AND (usuario = %s OR correo = %s)", [quien, quien]).fetchall()
+            cuentas = con.execute(f"SELECT * FROM (SELECT id, usuario, nombre, {usuarios.DIRECCION} AS correo FROM usuarios "
+                                  "WHERE activo) u WHERE correo IS NOT NULL AND (usuario = %s OR correo = %s)", [quien, quien]).fetchall()
             envios = []
             for c in cuentas:
                 if token := _crear(con, c["id"]):
@@ -93,9 +92,7 @@ def cambiar(con: psycopg.Connection, token: str, nueva: str) -> str:
 
 def pedir_correo(con: psycopg.Connection, usuario: dict, direccion: str) -> tuple[str, str]:
     """(dirección, token) para confirmarla. El correo anterior sigue valiendo hasta entonces."""
-    direccion = direccion.strip().lower()
-    if not re.fullmatch(r"[^\s@<>,;\"]+@[^\s@<>,;\"]+\.[^\s@<>,;\"]+", direccion):
-        raise ValueError("Ese correo no parece correcto")
+    direccion = usuarios.limpiar_correo(direccion)
     token = _crear(con, usuario["id"], direccion)
     if token is None:
         raise NoSePuede("Ya se enviaron varios correos. Espere una hora")

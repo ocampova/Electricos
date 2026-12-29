@@ -15,7 +15,7 @@ import { Invitacion } from "./Invitacion";
 import { VerProyecto } from "./Proyecto";
 import { Proyectos } from "./Proyectos";
 import { Recintos } from "./Recintos";
-import { ClaveNueva, ConfirmarCorreo, Olvide } from "./Recuperar";
+import { ClaveNueva, ConfirmarCorreo, Olvide, PedirCuenta } from "./Recuperar";
 import { Visor } from "./Visor";
 import "./estilo.css";
 
@@ -105,6 +105,7 @@ function App() {
     );
   if (seccion === "correo") return <ConfirmarCorreo key={id} token={id} listo={quien} />;
   if (yo === null && seccion === "olvide") return <Olvide />;
+  if (yo === null && seccion === "crear-cuenta") return <PedirCuenta />;
   if (yo === null) return <Entrar listo={quien} />;
   return (
     <>

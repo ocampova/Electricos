@@ -1,5 +1,6 @@
 """Usuarios y sesiones. Una cuenta se crea con una invitación o por CLI: no hay registro público."""
 import hashlib
+import re
 import secrets
 
 import psycopg
@@ -11,6 +12,8 @@ from electricos.flujo.base import auditar
 HORAS_SESION = 12
 MAX_FALLOS, MINUTOS_BLOQUEO = 10, 15
 LARGO_MINIMO = 12
+# Dónde escribirle a una cuenta: su correo confirmado o, si no tiene, el usuario cuando es un correo.
+DIRECCION = r"COALESCE(correo, CASE WHEN usuario ~ '^[^\s@<>,;\"]+@[^\s@<>,;\"]+\.[^\s@<>,;\"]+$' THEN usuario END)"
 
 _hasher = PasswordHasher()
 # Se verifica aunque el usuario no exista, para que la demora no revele qué cuentas hay.
@@ -43,6 +46,13 @@ def crear(con: psycopg.Connection, usuario: str, nombre: str, clave: str) -> str
         raise ValueError("Ese usuario ya existe. Elija otro")
     auditar(con, None, "usuario_creado", fila["id"])
     return fila["id"]
+
+
+def limpiar_correo(direccion: str) -> str:
+    direccion = direccion.strip().lower()
+    if not re.fullmatch(r"[^\s@<>,;\"]+@[^\s@<>,;\"]+\.[^\s@<>,;\"]+", direccion):
+        raise ValueError("Ese correo no parece correcto")
+    return direccion
 
 
 def hash_token(token: str) -> bytes:
@@ -108,7 +118,7 @@ def reponer_clave(con: psycopg.Connection, usuario: str, nueva: str) -> None:
 
 
 def de_sesion(con: psycopg.Connection, token: str) -> dict | None:
-    return con.execute("SELECT u.id, u.usuario, u.nombre, u.propietario, u.correo FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id "
+    return con.execute(f"SELECT u.id, u.usuario, u.nombre, u.propietario, {DIRECCION} AS correo FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id "
                        "WHERE s.token_hash = %s AND s.vence > now() AND u.activo", [hash_token(token)]).fetchone()
 
 

@@ -8,7 +8,7 @@ from test_servidor import CLAVE, cfg, filas  # noqa: F401
 
 from electricos import cli
 from electricos.api.app import crear_app
-from electricos.flujo import base, correo, recuperar
+from electricos.flujo import base, correo, recuperar, solicitudes
 
 NUEVA = "otra clave bien larga"
 
@@ -140,3 +140,61 @@ def test_el_worker_no_ve_los_enlaces(cfg):  # noqa: F811
         assert filas(cfg, "SELECT has_table_privilege(%s, 'recuperaciones', 'SELECT') AS lee, "
                           "has_column_privilege(%s, 'usuarios', 'correo', 'SELECT') AS correo", rol, rol) == [
                               {"lee": False, "correo": False}]
+
+
+def test_el_usuario_que_es_un_correo_sirve(c, con_correo, buzon):
+    with base.conectar(con_correo.base_datos) as con:
+        con.execute("UPDATE usuarios SET usuario = 'ana@ejemplo.test'")
+    c.post("/api/recuperaciones", json={"quien": "Ana@ejemplo.test"})
+    assert buzon[-1][0] == "ana@ejemplo.test" and usar(c, token(buzon)).status_code == 200
+    assert c.get("/api/yo").json()["correo"] == "ana@ejemplo.test"
+
+
+def solicitar(c, correo="eva@ejemplo.test", nombre="Eva\nPrueba"):
+    return c.post("/api/solicitudes", json={"nombre": nombre, "correo": correo}).status_code
+
+
+def test_pedir_una_cuenta(c, con_correo, buzon, monkeypatch):
+    confirmar(c, buzon)
+    buzon.clear()
+    with TestClient(crear_app(con_correo)) as eva:
+        assert solicitar(eva, "no es correo") == 400
+        assert solicitar(eva) == solicitar(eva, "EVA@ejemplo.test") == 202
+        assert [p for p, _ in buzon] == ["ana@ejemplo.test"], "un solo aviso, a la propietaria"
+        yo = c.get("/api/yo").json()
+        equipo = yo["equipos"][0]["id"]
+        [s] = c.get(f"/api/equipos/{equipo}").json()["solicitudes"]
+        assert yo["solicitudes"] == 1 and s["nombre"] == "Eva Prueba"
+        ruta = f"/api/equipos/{equipo}/solicitudes/{s['id']}"
+
+        def falla(*_):
+            raise OSError
+        with monkeypatch.context() as m:
+            m.setattr(correo, "enviar", falla)
+            assert c.post(ruta, json={"invitar": True}).status_code == 502
+        assert c.get("/api/yo").json()["solicitudes"] == 1, "sigue pendiente"
+        assert c.post(ruta, json={"invitar": True}).status_code == 200
+        assert c.post(ruta, json={"invitar": True}).status_code == 409
+        assert buzon[-1][0] == "eva@ejemplo.test"
+        cuenta = {"usuario": "eva", "nombre": "Eva", "clave": CLAVE}
+        assert eva.post("/api/invitaciones/aceptar", json={"token": token(buzon), "cuenta": cuenta}).status_code == 200
+        yo = eva.get("/api/yo").json()
+        assert yo["correo"] == "eva@ejemplo.test" and yo["equipos"][0]["rol"] == "miembro"
+        solicitar(eva, "leo@ejemplo.test")
+        [s] = c.get(f"/api/equipos/{equipo}").json()["solicitudes"]
+        c.patch(f"/api/equipos/{equipo}/miembros/{yo['id']}", json={"rol": "admin"})
+        assert eva.get(f"/api/equipos/{equipo}").json()["solicitudes"] == [], "solo las ve la propietaria"
+        ruta = f"/api/equipos/{equipo}/solicitudes/{s['id']}"
+        assert eva.post(ruta, json={"invitar": True}).status_code == 403
+        n = len(buzon)
+        assert c.post(ruta, json={"invitar": False}).status_code == 200 and len(buzon) == n
+
+
+def test_las_solicitudes_tienen_limite(c, con_correo, buzon, monkeypatch):
+    confirmar(c, buzon)
+    buzon.clear()
+    monkeypatch.setattr(solicitudes, "MAX_PENDIENTES", 4)
+    monkeypatch.setattr(solicitudes, "AVISOS_POR_DIA", 2)
+    for i in range(6):
+        assert solicitar(c, f"p{i}@ejemplo.test") == 202
+    assert len(buzon) == 2 and len(filas(con_correo, "SELECT 1 FROM solicitudes")) == 4

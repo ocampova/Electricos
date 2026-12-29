@@ -121,7 +121,7 @@ def test_otro_equipo_no_ve_nada(ana, navegador, cfg, planta_dxf):
         if not r.path.startswith("/api/") or "{" not in r.path or "{_" in r.path:
             continue
         ruta = re.sub(r"\{(id_|equipo_id)\}", str(ids[r.path.split("/")[2]]), r.path)
-        ruta = ruta.replace("{miembro_id}", str(ana_id)).replace("{invitacion_id}", str(i)).replace("{pedido_id}", str(p))
+        ruta = ruta.replace("{miembro_id}", str(ana_id)).replace("{invitacion_id}", str(i)).replace("{pedido_id}", str(p)).replace("{solicitud_id}", str(p))
         assert "{" not in ruta, "ruta nueva: agregarla a esta prueba"
         for metodo in r.methods:
             if metodo == "PUT":
@@ -132,6 +132,8 @@ def test_otro_equipo_no_ve_nada(ana, navegador, cfg, planta_dxf):
                 envio = {"json": {"base": 1, "texto": "x"}}
             elif ruta.endswith("/aprendizaje"):
                 envio = {"json": {"accion": "adoptar", "huella": "x"}}
+            elif "/solicitudes/" in ruta:
+                envio = {"json": {"invitar": True}}
             elif ruta.endswith("/volver"):
                 envio = {"json": {"numero": 0}}
             elif ruta.endswith("/formas"):

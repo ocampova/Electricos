@@ -1,4 +1,4 @@
-import { Lightbulb, Mail, Plus, Search } from "lucide-react";
+import { Lightbulb, Mail, Plus, Search, UserPlus } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { type Aprendizaje, pedir, type Resumen, type Uso, type Yo } from "./api";
 import { Alerta, contar, fecha, mensaje, Miniatura, USOS } from "./comun";
@@ -115,10 +115,19 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
       </span>
     </p>
   );
+  const solicitudes = yo.solicitudes > 0 && (
+    <p className="aviso novedad">
+      <UserPlus aria-hidden />
+      <span>
+        {contar(yo.solicitudes, "persona pide", "personas piden")} una cuenta. <a href={`#/equipo/${equipo}`}>Decidir</a>
+      </span>
+    </p>
+  );
   if (!proyectos.length)
     return (
       <main className="pagina primero">
         {yo.equipos.length > 1 && <div className="titulo">{titulo}</div>}
+        {solicitudes}
         {sinCorreo}
         <h2 className="grande">Empiece con un proyecto</h2>
         <p>
@@ -147,6 +156,7 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
         )}
       </div>
       {creando && <Nuevo equipo={equipo} cerrar={() => setCreando(false)} />}
+      {solicitudes}
       {sinCorreo}
       {sugerencias > 0 && (
         <p className="aviso novedad">

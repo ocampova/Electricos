@@ -48,7 +48,13 @@ export function Entrar({ listo }: { listo: () => unknown }) {
       <p>Del plano arquitectónico al borrador eléctrico, con revisión profesional.</p>
       <FormularioEntrar listo={listo} />
       {correo && <a href="#/olvide">Olvidé mi clave</a>}
-      <p className="menor">¿Sin cuenta? Pida un enlace de invitación a quien administra su equipo.</p>
+      {correo ? (
+        <a className="boton" href="#/crear-cuenta">
+          Crear cuenta
+        </a>
+      ) : (
+        <p className="menor">¿Sin cuenta? Pida un enlace de invitación a quien administra su equipo.</p>
+      )}
     </Portada>
   );
 }
