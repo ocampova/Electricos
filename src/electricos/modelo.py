@@ -152,6 +152,9 @@ class Tablero(Modelo):
     con_neutro: Dato[bool]
 
 
+Uso = Literal["general", "tomas-cocina", "bano", "lavanderia", "cocina", "calentador", "secadora", "fijo", "incluida", "climatizacion", "motor"]
+
+
 class Circuito(Modelo):
     model_config = ConfigDict(json_schema_extra=_si(
         {"volts": {"const": 240}},
@@ -166,6 +169,8 @@ class Circuito(Modelo):
     con_neutro: Dato[bool]
     continua: Dato[bool]
     longitud_m: Dato[Positivo]
+    uso: Uso | None = Field(default=None, description="Cómo cuenta en la demanda; null cuenta completo. 'incluida': ya está en los generales.")
+    equipo_id: Id | None = Field(default=None, description="Equipo de los requisitos que alimenta.")
 
     @model_validator(mode="after")
     def _fases_segun_tension(self) -> Self:

@@ -19,17 +19,12 @@ Marcadas por la fase que bloquean. Lo que no tenga respuesta sale como `revisar`
 19. ¿Falta algún equipo en la lista del formulario de datos eléctricos? ¿Una piscina queda fuera del piloto?
 20. ¿Prefieren escribir la carga en vatios, amperios o HP?
 
-## Antes de la fase 4
+## Para aprobar los cálculos de la fase 4
 
-7. ¿Qué edición del código rige hoy y desde cuándo? El plan supone NEC 2020 en español, sin confirmar.
-8. ¿Qué excepciones nacionales aplican a viviendas?
-9. ¿Qué método de demanda usan?
-10. ¿Qué valores usan de material, aislamiento, temperatura, canalización y caída de tensión máxima, en circuitos y en
-    alimentador?
-11. ¿De dónde obtienen la corriente de cortocircuito de la compañía eléctrica? ¿Cuándo la exigen en viviendas?
-12. ¿Cuándo exigen GFCI, AFCI y supresor de sobretensiones?
-13. Al aumentar las fases por caída de tensión, ¿cómo aumentan el conductor de tierra?
-14. ¿Quién puede aprobar reglas?
+El programa ya calcula sin estas respuestas. Lo que rige y los requisitos del plano se investigaron: están en [norma.md](norma.md).
+
+9. ¿Están de acuerdo con las reglas y valores de `src/electricos/calc/reglas.yaml`? Hay que compararlos con su libro.
+10. ¿Son correctos los valores habituales: cobre, THHN/THWN-2, PVC, 30 °C y caída máxima de 3 %?
 
 ### Casos de cálculo por aprobar
 
@@ -49,7 +44,6 @@ falla y dice qué falta.
 
 ## Antes de la fase 5
 
-15. ¿Qué debe contener el plano según el CFIA para una vivienda: tablas, unifilar, notas, escalas y simbología?
 16. ¿Prefieren la arquitectura copiada en el archivo eléctrico o como referencia externa?
-17. ¿Qué alturas y separaciones usan por costumbre y cuáles exige la norma?
+17. ¿Qué alturas y separaciones usan por costumbre?
 18. ¿Cuántas horas toma hoy un plano eléctrico de vivienda, hecho a mano?

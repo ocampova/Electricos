@@ -1,9 +1,13 @@
 """Casos con resultados que aprueba un ingeniero. Los pendientes se omiten, nunca cuentan como aprobados."""
 import copy
+import json
 
 import pytest
 from casos_util import cargar, comparar, errores
 from esquema_util import PROYECTO, validador
+
+from electricos.calc.motor import calcular
+from electricos.modelo import Circuito, Condiciones, Servicio, Tablero
 
 CASOS = cargar()
 por_id = pytest.mark.parametrize("caso", CASOS, ids=[c["id"] for c in CASOS])
@@ -13,7 +17,15 @@ por_id = pytest.mark.parametrize("caso", CASOS, ids=[c["id"] for c in CASOS])
 def test_resultado_aprobado(caso):
     if caso["aprobacion"]["estado"] != "aprobado":
         pytest.skip("pendiente de aprobación de un ingeniero")
-    pytest.fail("caso aprobado, pero el cálculo no existe hasta la fase 4")
+    e = caso["entrada"]
+    r, _ = calcular(leer(Servicio, e["servicio"]), leer(Condiciones, e["condiciones"]),
+                    [leer(Tablero, x) for x in e["tableros"]], [leer(Circuito, x) for x in e["circuitos"]])
+    obtenido = {tipo: {id_: {k: v and v["valor"] for k, v in x.items()} for id_, x in lista.items()} for tipo, lista in r.model_dump().items()}
+    comparar(obtenido, caso["esperado"])
+
+
+def leer(modelo, datos):
+    return modelo.desde_json(json.dumps(datos))
 
 
 @por_id

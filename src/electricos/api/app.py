@@ -1,4 +1,4 @@
-"""API de la interfaz. No calcula ni analiza: guarda, encola y muestra."""
+"""API de la interfaz. No abre planos: guarda, encola y muestra."""
 import hashlib
 import tempfile
 from collections.abc import Iterator
@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from electricos.config import Config, desde_entorno
 from electricos.extract.mapeo import cargar
-from electricos.flujo import equipos, requisitos, revisiones, trabajos, usuarios
+from electricos.flujo import calculo, equipos, requisitos, revisiones, trabajos, usuarios
 from electricos.flujo.base import CONEXION, auditar
 from electricos.modelo import Punto
 
@@ -399,6 +399,14 @@ def crear_app(cfg: Config) -> FastAPI:
         except ValidationError as e:
             raise HTTPException(422, "Un dato no tiene la forma o el rango esperado") from e
         return {"numero": requisitos.guardar(con, id_, c, usuario["id"])["numero"]}
+
+    @app.get("/api/proyectos/{id_}/calculo")
+    def ver_calculo(id_: UUID, con: Con, usuario: Usuario):
+        exigir_operacion(con, usuario, id_)
+        r = calculo.ver(con, id_)
+        if r is None:
+            raise HTTPException(404, "Primero hay que subir el plano y aprobar los recintos")
+        return r
 
     @app.post("/api/proyectos/{id_}/recintos/formas")
     def calcular_formas(id_: UUID, datos: Formas, con: Con, usuario: Usuario):

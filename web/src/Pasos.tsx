@@ -4,7 +4,7 @@ import type { Archivo, Proyecto } from "./api";
 import { contar, enCurso, fecha } from "./comun";
 
 const FUTUROS = {
-  operacion: ["Revisar la propuesta de diseño", "Calcular y validar", "Descargar planos y tablas"],
+  operacion: ["Revisar la propuesta de diseño", "Descargar planos y tablas"],
   patrones: ["Aprender del diseño eléctrico"],
 };
 
@@ -78,18 +78,20 @@ export function Pasos({ p, reconocer }: { p: Proyecto; reconocer: (a: Archivo) =
     <>
       <p>
         {contar(q.equipos, "equipo", "equipos")} con carga propia.{" "}
-        {q.pendientes ? `${contar(q.pendientes, "dato vacío", "datos vacíos")}: saldrán como «revisar».` : "Todos los datos están llenos."}
+        {q.pendientes ? `${contar(q.pendientes, "dato vacío", "datos vacíos")}.` : "Todos los datos están llenos."}
       </p>
       <div className="acciones">
+        <a className="boton principal" href={`#/proyecto/${p.id}/calculo`}>Ver el cuadro de cargas</a>
         <a className="boton" href={`#/proyecto/${p.id}/datos`}>Cambiar los datos</a>
       </div>
     </>
   ) : (
     actual === 2 && (
       <>
-        <p>Equipos de la casa, conductores y servicio. Puede dejar vacío lo que no sepa.</p>
+        <p>Equipos de la casa, conductores y servicio. Puede dejar vacío lo que no sepa, o ver ya el cuadro con valores habituales.</p>
         <div className="acciones">
           <a className="boton principal" href={`#/proyecto/${p.id}/datos`}>Llenar los datos</a>
+          <a className="boton" href={`#/proyecto/${p.id}/calculo`}>Ver el cuadro de cargas</a>
         </div>
       </>
     )
@@ -99,7 +101,7 @@ export function Pasos({ p, reconocer }: { p: Proyecto; reconocer: (a: Archivo) =
   const pasos: [string, ReactNode][] = [
     [p.uso === "patrones" ? "Subir los dos planos" : "Subir el plano arquitectónico", subir],
     ["Confirmar los recintos", actual > 0 && recintos],
-    ...(p.uso === "operacion" ? [["Llenar los datos eléctricos", datos] as [string, ReactNode]] : []),
+    ...(p.uso === "operacion" ? [["Datos eléctricos y cuadro de cargas", datos] as [string, ReactNode]] : []),
     ...FUTUROS[p.uso as "operacion" | "patrones"].map((n): [string, ReactNode] => [n, <p>En construcción</p>]),
   ];
   return (

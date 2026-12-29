@@ -14,7 +14,7 @@ Es la etapa 3 del flujo. Después de aprobar los recintos, una persona indica:
 | Servicio | Corriente de cortocircuito disponible |
 | Fuera de alcance | Solar o baterías, cargador de vehículo, generador, trifásico, piscina |
 
-- **Nada tiene valor por defecto.** Un dato vacío queda en `revisar` y no impide avanzar.
+- Un dato vacío queda en `revisar` y no impide avanzar. Desde la fase 4 el cuadro lo calcula con un valor habitual y lo dice.
 - Los equipos dibujados en el plano se ofrecen como sugerencia. No se agregan solos: una cocina puede ser de gas.
 - En la segunda casa se pueden traer los datos de conductores del último proyecto del mismo equipo de trabajo.
 - Guardar crea una revisión y no invalida la aprobación de los recintos.

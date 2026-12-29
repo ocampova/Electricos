@@ -19,13 +19,13 @@ interface Datos {
   fuera_de_alcance: string[];
 }
 
-const EQUIPOS: Record<string, string> = {
+export const EQUIPOS: Record<string, string> = {
   cocina: "Cocina eléctrica", horno: "Horno", extractor: "Extractor de cocina", refrigeradora: "Refrigeradora", congelador: "Congelador",
   microondas: "Microondas", lavaplatos: "Lavaplatos", triturador: "Triturador", lavadora: "Lavadora", secadora: "Secadora",
   "calentador-paso": "Calentador de agua de paso", "tanque-agua-caliente": "Tanque de agua caliente", "ducha-electrica": "Ducha eléctrica",
   "aire-acondicionado": "Aire acondicionado", "bomba-agua": "Bomba de agua", porton: "Portón eléctrico", otro: "Otro equipo",
 };
-const ALCANCE: Record<string, string> = {
+export const ALCANCE: Record<string, string> = {
   "paneles-solares": "Paneles solares o baterías", "cargador-vehiculo": "Cargador de vehículo", generador: "Generador o planta",
   trifasico: "Servicio trifásico", piscina: "Piscina o jacuzzi",
 };
@@ -114,7 +114,7 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
     try {
       await pedir("PUT", `/proyectos/${p.id}/requisitos`, { base: r.numero, ...d });
       await cargar();
-      location.hash = `#/proyecto/${p.id}`;
+      location.hash = `#/proyecto/${p.id}/calculo`;
     } catch (x) {
       conError(x);
       setOcupado(false);
@@ -125,7 +125,7 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
   return (
     <main className="pagina datos">
       <h1>Datos eléctricos</h1>
-      <p className="suave">Llene lo que sepa. Lo que deje vacío saldrá marcado como «revisar»: el programa no supone valores.</p>
+      <p className="suave">Llene lo que sepa. Con lo que deje vacío se calcula usando valores habituales, y el cuadro dice cuáles se supusieron.</p>
       <form onSubmit={guardar}>
         <section>
           <h2>Equipos con carga propia</h2>
@@ -281,7 +281,7 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
         <div className="guardar">
           <Alerta>{error}</Alerta>
           <div className="acciones">
-            <button className="principal" disabled={ocupado || (r.completados && !sucio)}>{r.completados && !sucio ? "Guardado" : ocupado ? "Guardando…" : "Guardar"}</button>
+            <button className="principal" disabled={ocupado || (r.completados && !sucio)}>{r.completados && !sucio ? "Guardado" : ocupado ? "Guardando…" : "Guardar y calcular"}</button>
             <a className="boton" href={`#/proyecto/${p.id}`}>Volver</a>
             <span className="menor" role="status">{vacios ? `${contar(vacios, "dato vacío", "datos vacíos")}` : "Todo lleno"}</span>
           </div>

@@ -21,7 +21,7 @@ dev = ["electricos[servidor]", "pytest>=8", "jsonschema>=4.20", "httpx>=0.28", "
 where = ["src"]
 
 [tool.setuptools.package-data]
-electricos = ["flujo/migraciones/*.sql", "extract/*.yaml"]
+electricos = ["flujo/migraciones/*.sql", "extract/*.yaml", "calc/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "prototipos/tests"]

@@ -18,7 +18,7 @@ abiertas en [preguntas-ingenieros.md](preguntas-ingenieros.md).
 
 | Servicio | Hace | No puede |
 |---|---|---|
-| `web` | Interfaz, usuarios, aprobaciones, subida y descarga | Calcular ni dibujar |
+| `web` | Interfaz, usuarios, aprobaciones, subida y descarga | Dibujar |
 | `worker` | Ejecuta las etapas en orden, calcula, valida y dibuja | Aprobar |
 | `mcp` | Da al agente datos sin identificar y recibe propuestas | Leer archivos, usuarios o aprobaciones |
 | `hermes` | Propone dispositivos y circuitos | Acceder a la base, el bucket, la terminal o la CLI |
@@ -36,7 +36,6 @@ src/electricos/          (desde la fase 1)
   mcp_server/ api/ cli/
 web/                     interfaz
 config/mapeos/           YAML de capas y bloques, uno por oficina
-config/reglas/           una regla por archivo
 deploy/                  Dockerfiles y configuración de Hermes
 tests/                   casos de ingenieros y plantas sintéticas
 prototipos/              código previo al plan, no es producción

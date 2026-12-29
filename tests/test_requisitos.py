@@ -117,3 +117,22 @@ def test_sugerencias(web, cfg, listo, planta_dxf):  # noqa: F811
         con.execute("UPDATE proyectos SET equipo_id = %s WHERE id = %s", [ajeno, otra])
         assert requisitos.del_equipo(con, otra) is None, "nunca de otro equipo"
         assert revisiones.ultima(con, otra)["numero"] == 1
+
+
+def test_calculo(web, leido, listo):  # noqa: F811
+    p, _, r = listo
+    ruta = f"/api/proyectos/{p}/calculo"
+    d = web.get(ruta).json()
+    assert d["aprobados"] and len(d["supuestos"]) == 6 and d["norma"] == "NFPA 70, 2020"
+    assert d["tableros"][0]["resultados"]["interruptor_a"]["valor"] >= 100
+    assert {v["estado"] for c in d["circuitos"] for v in c["resultados"].values()} == {"revisar"}
+    usadas = {x for c in d["circuitos"] for v in c["resultados"].values() for x in v["reglas"]}
+    assert usadas <= {x["id"] for x in d["reglas"]}
+    web.put(f"/api/proyectos/{p}/requisitos", json=datos(r["numero"], condiciones={**LLENAS, "aislamiento": "THHN"}, corriente_cortocircuito_a=10000))
+    d = web.get(ruta).json()
+    assert d["supuestos"] == {} and d["tableros"][0]["resultados"]["capacidad_interruptiva_a"]["valor"] == 10000
+    # Sin la aprobación de los recintos no hay cálculo.
+    c = cambios({**r, "numero": d["numero"]})
+    c["recintos"] = c["recintos"][1:]
+    web.put(f"/api/proyectos/{p}/recintos", json=c)
+    assert web.get(ruta).json() == {"numero": d["numero"] + 1, "aprobados": False}

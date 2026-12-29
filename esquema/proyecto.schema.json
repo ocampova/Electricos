@@ -207,6 +207,46 @@
         },
         "longitud_m": {
           "$ref": "#/$defs/Dato_positivo"
+        },
+        "uso": {
+          "anyOf": [
+            {
+              "enum": [
+                "general",
+                "tomas-cocina",
+                "bano",
+                "lavanderia",
+                "cocina",
+                "calentador",
+                "secadora",
+                "fijo",
+                "incluida",
+                "climatizacion",
+                "motor"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cómo cuenta en la demanda; null cuenta completo. 'incluida': ya está en los generales.",
+          "title": "Uso"
+        },
+        "equipo_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipo de los requisitos que alimenta.",
+          "title": "Equipo Id"
         }
       },
       "required": [

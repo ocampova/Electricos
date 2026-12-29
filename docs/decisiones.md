@@ -49,6 +49,11 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 38 | Los datos eléctricos se construyen antes que la biblioteca de patrones | Los patrones necesitan los pares reales; los datos no |
 | 39 | Los datos eléctricos no tienen valores por defecto ni piden aprobación | Un valor supuesto pasaría por confirmado. Lo vacío queda en `revisar` |
 | 40 | Al leer de nuevo un plano, sus equipos quedan sin ubicación | Los ids se repiten y un equipo podría quedar en otro cuarto |
+| 41 | La norma es NFPA 70, edición 2020 | Oficializada en La Gaceta 126 del 10 de julio de 2024. Ver [norma.md](norma.md) |
+| 42 | Lo vacío se calcula con valores habituales visibles, marcados como supuestos | Da un primer cuadro sin preguntar nada. Cambia el 39: el dato sigue vacío y el resultado nunca es firme |
+| 43 | El cuadro inicial lleva siempre los circuitos mínimos del reglamento | Son obligatorios aunque el dueño no haya elegido equipos |
+| 44 | El cuadro preliminar se calcula en `web` al abrirlo y no se guarda | Es inmediato y con los mismos datos da lo mismo. Desde la fase 5 se guarda en la revisión |
+| 45 | Los valores de la norma viven en las reglas, no en el código | Se aprueban y cambian de edición sin tocar el motor |
 
 ## Verificado en documentación o código oficial
 
@@ -65,8 +70,7 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 
 | Tema | Por qué | Cuándo hace falta |
 |---|---|---|
+| Valores de la norma contra el libro oficial | No es de acceso abierto | Antes de aprobar reglas |
 | Licencia de ODA File Converter para uso en servidor | El sitio está bloqueado en este entorno | Antes de instalarlo en Railway |
-| Texto del Decreto 36979-MEIC y sus reformas | Igual | Fase 4 |
-| Reglamento de planos eléctricos del CFIA | Igual | Fase 5 |
 | Que XDATA sobreviva la conversión a DWG y la edición en AutoCAD | Requiere ODA y un archivo real | Fase 5 |
 | Que la lista de herramientas de Hermes quede solo con las del MCP | Requiere ejecutarlo | Fase 6 |

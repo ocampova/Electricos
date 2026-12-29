@@ -53,6 +53,24 @@ def _control(a: argparse.Namespace) -> int:
     return 0
 
 
+def _calcular(a: argparse.Namespace) -> int:
+    from electricos.flujo.calculo import de_proyecto
+    from electricos.modelo import Proyecto
+    r = de_proyecto(Proyecto.desde_json(a.proyecto.read_bytes()))
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0
+    print(f"BORRADOR - REQUIERE REVISIÓN PROFESIONAL\nNorma {r['norma']}, {r['area_m2']} m2. Supuestos: {r['supuestos'] or 'ninguno'}")
+    for x in (*r["tableros"], *r["circuitos"]):
+        print(f"{x['id']} {x.get('descripcion', 'Tablero')}")
+        for k, v in x["resultados"].items():
+            if v:
+                print(f"  {k}: {'-' if v['valor'] is None else v['valor']} [{v['estado']}] {v['motivo'] or ''}")
+    for v in r["validaciones"]:
+        print(f"[{v['resultado']}] {v['objeto_id']} {v['regla_id']}: {v['motivo']}")
+    return 0
+
+
 def _esquema(a: argparse.Namespace) -> int:
     from electricos.modelo import esquemas
     for nombre, esquema in esquemas().items():
@@ -137,6 +155,10 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("salida", type=Path)
     c.add_argument("--limite-mb", type=int)
     c.set_defaults(f=_control)
+    c = sub.add_parser("calcular", help="cuadro de cargas y validaciones de una revisión")
+    c.add_argument("proyecto", type=Path, help="JSON de la revisión")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(f=_calcular)
     c = sub.add_parser("esquema", help="genera los esquemas JSON desde los modelos")
     c.add_argument("carpeta", type=Path, nargs="?", default=Path("esquema"))
     c.set_defaults(f=_esquema)

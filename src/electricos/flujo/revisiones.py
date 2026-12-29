@@ -11,12 +11,13 @@ from pydantic import Field
 from shapely import LineString, Point, Polygon
 from shapely.ops import split
 
+from electricos.calc.reglas import NORMA
 from electricos.extract.extraccion import Aviso, Extraccion
 from electricos.extract.mapeo import cargar
 from electricos.extract.medir import medir
 from electricos.extract.planta import AREA, ESPESOR, recintos_de
 from electricos.flujo.base import auditar
-from electricos.modelo import (Abertura, Archivo, Condiciones, Dato, Id, Modelo, Norma, Positivo, Procedencia, Proporcion,
+from electricos.modelo import (Abertura, Archivo, Condiciones, Dato, Id, Modelo, Positivo, Procedencia, Proporcion,
                                Proyecto, Punto, Recinto, Requisitos, Resultados, Servicio)
 
 ETAPA = "recintos"
@@ -71,7 +72,7 @@ def _nuevo(proyecto_id: str) -> dict:
         return Dato[t](valor=None, estado="revisar", origen="sin definir")
     return dict(
         version_esquema="1.0.0", proyecto_id=proyecto_id, revision=1, revision_anterior=None,
-        norma=Norma(id="codigo-electrico-cr", edicion="por confirmar"),
+        norma=NORMA,
         archivos=[], niveles=[], recintos=[], aberturas=[], muebles=[],
         requisitos=Requisitos(
             servicio=Servicio(volts_fase_neutro=120, volts_fase_fase=240, fases=1, hilos=3,
@@ -103,7 +104,7 @@ def ultima(con: psycopg.Connection, proyecto_id) -> dict | None:
 
 def guardar(con: psycopg.Connection, proyecto_id, campos: dict, anterior: dict | None, avisos: list[dict], **autor) -> dict:
     numero = anterior["numero"] + 1 if anterior else 1
-    p = Proyecto(**{**campos, "revision": numero, "revision_anterior": anterior and anterior["numero"]})
+    p = Proyecto(**{**campos, "norma": NORMA, "revision": numero, "revision_anterior": anterior and anterior["numero"]})
     contenido = p.model_dump_json()
     fila = con.execute(
         "INSERT INTO revisiones (proyecto_id, numero, contenido, sha256, avisos, archivo_id, creada_por) "

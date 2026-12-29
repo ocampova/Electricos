@@ -1,0 +1,184 @@
+# Reglas de cálculo para viviendas en Costa Rica. Descripciones en palabras propias: aquí no va texto de la norma.
+# Todas están en borrador hasta que un ingeniero las apruebe, así que ningún resultado puede salir como "aprobado".
+# De dónde salió cada valor: docs/norma.md. Calibres en AWG o kcmil, corrientes en amperios.
+
+- id: carga-general
+  articulo: 220.14(J)
+  descripcion: Carga mínima de iluminación y tomacorrientes generales, por área construida. No cuentan cocheras ni espacios abiertos.
+  parametros: {va_por_m2: 33, va_por_circuito: 1800, excluidos: [cochera]}
+
+- id: circuitos-minimos
+  norma: Reglamento para el trámite de planos y la conexión de los servicios eléctricos, CFIA
+  edicion: "2020"
+  articulo: "15"
+  descripcion: Circuitos que toda vivienda unifamiliar debe tener, aunque el dueño no haya elegido los equipos.
+  parametros:
+    cantidad: {general: 2, tomas-cocina: 2, bano: 1, lavanderia: 1, cocina: 1, calentador: 1}
+    carga_va: {tomas-cocina: 1500, lavanderia: 1500, cocina: 8000, calentador: 6000}
+    interruptor_min_a: {tomas-cocina: 20, bano: 20, lavanderia: 20}
+
+- id: corriente
+  articulo: 220.5(A)
+  descripcion: La corriente se calcula con la tensión nominal, 120 o 240 V.
+  parametros: {}
+
+- id: demanda-suma
+  articulo: "220.40"
+  descripcion: La carga de un tablero es la suma de sus circuitos, después de aplicar las reducciones permitidas. Manda la fase más cargada.
+  parametros: {}
+
+- id: carga-continua
+  articulo: 210.19(A)(1), 210.20(A), 422.13
+  descripcion: Una carga continua, como un tanque de agua caliente, se dimensiona con un margen sobre su corriente.
+  parametros: {factor: 1.25}
+
+- id: motores
+  articulo: 220.50, 430.22, 440.32
+  descripcion: El conductor de un motor o aire acondicionado lleva margen, y el mayor de ellos suma margen a la demanda. Su protección sale de la placa del equipo.
+  parametros: {factor: 1.25}
+
+- id: demanda-general
+  articulo: 220.42, 220.52
+  descripcion: La iluminación, los tomacorrientes de cocina y la lavandería no se usan todos a la vez.
+  parametros: {tramos: [[3000, 1.0], [120000, 0.35], [null, 0.25]]}
+
+- id: demanda-fijos
+  articulo: "220.53"
+  descripcion: Con varios aparatos fijos en el mismo tablero se reduce su suma. No cuentan cocina, secadora ni climatización.
+  parametros: {desde: 4, factor: 0.75}
+
+- id: demanda-cocina
+  articulo: "220.55"
+  descripcion: Demanda de una sola cocina u horno según su potencia de placa. Si hay varios, cada uno se cuenta aparte, que es conservador.
+  parametros: {minimo_w: 1750, menor_w: 8750, factor_menor: 0.8, demanda_w: 8000, hasta_w: 12000, aumento_por_kw: 0.05, maximo_w: 27000}
+
+- id: demanda-secadora
+  articulo: "220.54"
+  descripcion: La secadora cuenta por su placa, con un mínimo.
+  parametros: {minimo_w: 5000}
+
+- id: protecciones-normalizadas
+  articulo: 240.4, 240.6(A)
+  descripcion: Se elige el interruptor normalizado que sigue a la corriente de diseño, y el conductor debe soportarlo.
+  parametros: {valores: [15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 225, 250, 300, 350, 400]}
+
+- id: conductores-pequenos
+  articulo: 240.4(D)
+  descripcion: Protección máxima de los calibres pequeños de cobre.
+  parametros: {maximo_a: {"14": 15, "12": 20, "10": 30}}
+
+- id: ampacidad-cobre
+  articulo: Tabla 310.16
+  descripcion: Corriente que soporta el cobre en tubo, con hasta tres conductores activos y 30 °C de ambiente.
+  parametros:
+    columnas: [60, 75, 90]
+    calibres:
+      "14": [15, 20, 25]
+      "12": [20, 25, 30]
+      "10": [30, 35, 40]
+      "8": [40, 50, 55]
+      "6": [55, 65, 75]
+      "4": [70, 85, 95]
+      "3": [85, 100, 115]
+      "2": [95, 115, 130]
+      "1": [110, 130, 145]
+      "1/0": [125, 150, 170]
+      "2/0": [145, 175, 195]
+      "3/0": [165, 200, 225]
+      "4/0": [195, 230, 260]
+      "250": [215, 255, 290]
+      "300": [240, 285, 320]
+      "350": [260, 310, 350]
+      "400": [280, 335, 380]
+      "500": [320, 380, 430]
+
+- id: temperatura-ambiente
+  articulo: 310.15(B)(1)
+  descripcion: Factor por temperatura ambiente. Cada fila vale hasta la temperatura indicada. Por debajo de 26 °C no se aprovecha el aumento.
+  parametros: {columnas: [60, 75, 90], hasta_c: [[30, [1.0, 1.0, 1.0]], [35, [0.91, 0.94, 0.96]], [40, [0.82, 0.88, 0.91]], [45, [0.71, 0.82, 0.87]], [50, [0.58, 0.75, 0.82]]]}
+
+- id: temperatura-terminales
+  articulo: 110.14(C)
+  descripcion: Los terminales limitan la corriente del conductor, aunque su aislamiento soporte más.
+  parametros: {hasta_a: 100, columna_menor: 60, columna_mayor: 75}
+
+- id: servicio-minimo
+  articulo: 230.79(C)
+  descripcion: Capacidad mínima del medio de desconexión de una vivienda unifamiliar.
+  parametros: {minimo_a: 100}
+
+- id: servicio-vivienda
+  articulo: "310.12"
+  descripcion: El conductor que alimenta toda la vivienda puede ser menor que el principal, dentro de un rango.
+  parametros: {factor: 0.83, desde_a: 100, hasta_a: 400}
+
+- id: caida-tension
+  articulo: Notas informativas de 210.19(A) y 215.2(A)
+  descripcion: La caída máxima es un criterio de diseño que fija el ingeniero. El reglamento del CFIA exige mostrarla por circuito.
+  parametros: {}
+
+- id: resistencia-cobre
+  articulo: Capítulo 9, Tabla 8
+  descripcion: Resistencia en corriente continua del cobre trenzado a 75 °C, en ohmios por cada mil pies, y área en milésimas circulares.
+  parametros:
+    calibres:
+      "14": [3.14, 4110]
+      "12": [1.98, 6530]
+      "10": [1.24, 10380]
+      "8": [0.778, 16510]
+      "6": [0.491, 26240]
+      "4": [0.308, 41740]
+      "3": [0.245, 52620]
+      "2": [0.194, 66360]
+      "1": [0.154, 83690]
+      "1/0": [0.122, 105600]
+      "2/0": [0.0967, 133100]
+      "3/0": [0.0766, 167800]
+      "4/0": [0.0608, 211600]
+      "250": [0.0515, 250000]
+      "300": [0.0429, 300000]
+      "350": [0.0367, 350000]
+      "400": [0.0321, 400000]
+      "500": [0.0258, 500000]
+
+- id: tierra-equipos
+  articulo: 250.122(A) y (B)
+  descripcion: La tierra sale de la protección. Si las fases crecen por caída de tensión, crece en la misma proporción de área, sin pasar del calibre de las fases.
+  parametros: {cobre: [[15, "14"], [20, "12"], [60, "10"], [100, "8"], [200, "6"], [300, "4"], [400, "3"]]}
+
+- id: electrodo-tierra
+  articulo: "250.66"
+  descripcion: Conductor al electrodo de tierra según el calibre de la acometida.
+  parametros: {cobre: [["2", "8"], ["1/0", "6"], ["3/0", "4"], ["350", "2"], ["500", "1/0"]]}
+
+- id: llenado-tubo
+  articulo: Capítulo 9, Tablas 1, 4 y 5
+  descripcion: Los conductores solo pueden ocupar una parte del tubo. Áreas en pulgadas cuadradas.
+  parametros:
+    aislamientos: [THHN, THWN, THWN-2]
+    maximo: {"1": 0.53, "2": 0.31, "3": 0.40}
+    conductores: {"14": 0.0097, "12": 0.0133, "10": 0.0211, "8": 0.0366, "6": 0.0507, "4": 0.0824, "3": 0.0973, "2": 0.1158, "1": 0.1562,
+                  "1/0": 0.1855, "2/0": 0.2223, "3/0": 0.2679, "4/0": 0.3237, "250": 0.3970, "300": 0.4608, "350": 0.5242, "400": 0.5863, "500": 0.7073}
+    tubos:
+      PVC: {'1/2"': 0.285, '3/4"': 0.508, '1"': 0.832, '1 1/4"': 1.453, '1 1/2"': 1.986, '2"': 3.291, '2 1/2"': 4.695, '3"': 7.268}
+      EMT: {'1/2"': 0.304, '3/4"': 0.533, '1"': 0.864, '1 1/4"': 1.496, '1 1/2"': 2.036, '2"': 3.356, '2 1/2"': 5.858, '3"': 8.846}
+
+- id: poder-corte
+  articulo: "110.9"
+  descripcion: El equipo debe poder interrumpir la corriente de cortocircuito disponible donde se instala.
+  parametros: {}
+
+- id: supresor
+  articulo: "230.67"
+  descripcion: El servicio de una vivienda lleva protección contra sobretensiones.
+  parametros: {}
+
+- id: falla-tierra
+  articulo: 210.8(A)
+  descripcion: Tomacorrientes que necesitan protección de falla a tierra según el lugar. Se evalúa al ubicarlos.
+  parametros: {}
+
+- id: falla-arco
+  articulo: 210.12(A)
+  descripcion: Salidas que necesitan protección de falla por arco según el recinto. Se evalúa al ubicarlas. Desde 2022 no hay excepción nacional.
+  parametros: {}

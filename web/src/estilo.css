@@ -358,3 +358,24 @@ dialog form { display: grid; gap: 1.1rem; }
   .hueso, .planta .circuitos path { animation: none; }
   .girando svg { animation-duration: 4s; }
 }
+
+/* Cuadro de cargas */
+.calculo section, .calculo details { margin-top: 2.25rem; }
+.calculo > .acciones { margin-top: 2rem; }
+.calculo > .suave { max-width: 70ch; }
+.totales { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem 1.5rem; margin-top: 1.5rem; padding-block: 1.25rem; border-block: 1px solid var(--linea); }
+.totales dt { color: var(--suave); font-size: 0.875rem; }
+.totales dd { font-size: 1.375rem; font-weight: 620; font-variant-numeric: tabular-nums; }
+.supuestos { margin-top: 1.25rem; max-width: 70ch; }
+.tabla { margin-top: 0.75rem; overflow-x: auto; }
+.tabla table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.tabla :is(th, td) { padding: 0.55rem 1rem 0.55rem 0; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--linea); }
+.tabla thead th { color: var(--suave); font-size: 0.8125rem; font-weight: 560; vertical-align: bottom; }
+.tabla tbody th { font-weight: 560; }
+.tabla .num { text-align: right; }
+.faltas { display: grid; gap: 0.75rem; margin-top: 0.75rem; max-width: 70ch; }
+.faltas li { display: grid; }
+.faltas span { color: var(--suave); }
+summary { cursor: pointer; font-weight: 560; }
+.totales > div { display: block; padding: 0; border: 0; }
+.totales > div > dd { text-align: left; white-space: nowrap; }

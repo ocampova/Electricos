@@ -1,0 +1,120 @@
+"""Primer cuadro de circuitos de una vivienda, antes de ubicar dispositivos.
+
+Sale de los recintos, los equipos y los circuitos mínimos del reglamento. Lo que falta se supone de forma visible: un
+supuesto queda como "propuesto" y su resultado nunca es firme.
+"""
+import math
+from dataclasses import dataclass, field
+
+import shapely
+from shapely import Polygon
+
+from electricos.calc.reglas import Reglas, cargar
+from electricos.modelo import Circuito, Condiciones, Dato, Equipo, Positivo, Proporcion, Proyecto, Tablero
+
+HABITUALES = {"material_conductor": (str, "cobre"), "aislamiento": (str, "THHN/THWN-2"), "temperatura_ambiente_c": (float, 30.0),
+              "canalizacion": (str, "PVC"), "caida_maxima_pct": (Positivo, 3.0), "factor_potencia": (Proporcion, 1.0)}
+MURO = 0.15  # m: cierra el hueco entre recintos y agrega el espesor exterior
+USOS = {"cocina": "cocina", "horno": "cocina", "secadora": "secadora", "aire-acondicionado": "climatizacion", "bomba-agua": "motor",
+        "porton": "motor", "refrigeradora": "incluida", "calentador-paso": "calentador", "tanque-agua-caliente": "calentador",
+        "ducha-electrica": "calentador"}
+NOMBRES = {"bomba-agua": "Bomba de agua", "porton": "Portón eléctrico", "calentador-paso": "Calentador de paso", "tanque-agua-caliente":
+           "Tanque de agua caliente", "ducha-electrica": "Ducha eléctrica", "otro": "Otro equipo"}
+CONTINUOS = ("tanque-agua-caliente",)
+
+
+@dataclass
+class Base:
+    condiciones: Condiciones
+    tableros: list[Tablero]
+    circuitos: list[Circuito]
+    area_m2: float
+    supuestos: list[str]  # campos de las condiciones
+    avisos: list[dict] = field(default_factory=list)
+
+
+def con_supuestos(c: Condiciones) -> tuple[Condiciones, list[str]]:
+    vacios = [k for k in HABITUALES if getattr(c, k).valor is None]
+    return c.model_copy(update={k: Dato[t](valor=v, estado="propuesto", origen="supuesto habitual")
+                                for k, (t, v) in HABITUALES.items() if k in vacios}), vacios
+
+
+def area_construida(p: Proyecto, excluidos: list[str]) -> float:
+    """Por fuera de los muros, sin cocheras ni espacios abiertos."""
+    total = 0.0
+    for n in p.niveles:
+        formas = [Polygon(r.poligono) for r in p.recintos
+                  if r.nivel_id == n.id and not r.exterior.valor and r.tipo.valor not in excluidos]
+        total += shapely.union_all(formas).buffer(2 * MURO, join_style="mitre").buffer(-MURO, join_style="mitre").area if formas else 0
+    return total
+
+
+def _prop[T](t: type[T], valor, origen: str) -> Dato:
+    return Dato[t](valor=valor, estado="propuesto" if valor is not None else "revisar", origen=origen)
+
+
+def circuitos_base(p: Proyecto, reglas: Reglas | None = None) -> Base:
+    r = reglas or cargar()
+    minimos, general = r.por_id["circuitos-minimos"].parametros, r.por_id["carga-general"].parametros
+    condiciones, supuestos = con_supuestos(p.requisitos.condiciones)
+    area = area_construida(p, general["excluidos"])
+    b = Base(condiciones, [], [], area, supuestos)
+    if not area:
+        b.avisos.append({"codigo": "sin-area", "equipo": None})
+        return b
+    b.tableros.append(Tablero(id="T1", nivel_id=p.niveles[0].id, posicion=None, alimentado_por=None,
+                              longitud_alimentador_m=_prop(Positivo, None, "se conoce al ubicar el tablero"),
+                              con_neutro=_prop(bool, True, "servicio de tres hilos")))
+    nuevos: list[dict] = []
+
+    def agregar(descripcion: str, uso: str, carga: Dato, volts: int, neutro: Dato, continua: bool = False, equipo: str | None = None):
+        nuevos.append(dict(tablero_id="T1", descripcion=descripcion, uso=uso, carga_w=carga, volts=volts, con_neutro=neutro, equipo_id=equipo,
+                           continua=_prop(bool, continua, "según el tipo de carga"),
+                           longitud_m=_prop(Positivo, None, "se conoce al ubicar los dispositivos")))
+    con_neutro, sin_neutro = _prop(bool, True, "120 V siempre usa neutro"), _prop(bool, False, "carga de 240 V")
+    reglamento = "circuitos mínimos del reglamento"
+
+    va = area * general["va_por_m2"]
+    cuantos = max(minimos["cantidad"]["general"], math.ceil(va / general["va_por_circuito"] - 1e-9))
+    for i in range(cuantos):
+        agregar(f"Iluminación y tomacorrientes {i + 1}", "general", _prop(Positivo, round(va / cuantos, 1), "área construida"), 120, con_neutro)
+    for uso, nombre in (("tomas-cocina", "Tomacorrientes de cocina"), ("lavanderia", "Lavandería"), ("bano", "Baños")):
+        n = minimos["cantidad"][uso]
+        for i in range(n):
+            agregar(f"{nombre} {i + 1}" if n > 1 else nombre, uso, _prop(Positivo, minimos["carga_va"].get(uso), reglamento), 120, con_neutro)
+
+    # Cocina y calentador van siempre. Si la persona indicó el equipo, manda su placa cuando supera el mínimo.
+    equipos = list(p.requisitos.equipos)
+    for uso, tipos, nombre, neutro in (("cocina", ("cocina",), "Cocina eléctrica", _prop(bool, True, "uso habitual")),
+                                       ("calentador", ("calentador-paso", "tanque-agua-caliente", "ducha-electrica"), "Calentador de agua", sin_neutro)):
+        piso = minimos["carga_va"][uso]
+        propio = max((e for e in equipos if e.tipo in tipos and e.volts.valor != 120), key=lambda e: e.carga_w.valor or 0, default=None)
+        if propio:
+            equipos.remove(propio)
+        cumple = propio is not None and (propio.carga_w.valor or 0) >= piso
+        agregar(nombre, uso, propio.carga_w if cumple else _prop(Positivo, piso, reglamento), 240,
+                propio.con_neutro if propio and propio.con_neutro.valor is not None else neutro,
+                propio is not None and propio.tipo in CONTINUOS, propio and propio.id)
+    for e in equipos:
+        _equipo(e, b, agregar)
+
+    # Primero las de 240 V; las de 120 V se reparten de mayor a menor en la fase menos cargada.
+    suma, fases = {"A": 0.0, "B": 0.0}, {}
+    for i in sorted((i for i, c in enumerate(nuevos) if c["volts"] == 120), key=lambda i: -(nuevos[i]["carga_w"].valor or 0)):
+        fase = min(suma, key=suma.get)
+        fases[i] = [fase]
+        suma[fase] += nuevos[i]["carga_w"].valor or 0
+    b.circuitos = [Circuito(id=f"C{i + 1}", fases=fases.get(i, ["A", "B"]), **c) for i, c in enumerate(nuevos)]
+    return b
+
+
+def _equipo(e: Equipo, b: Base, agregar) -> None:
+    if e.tipo == "lavadora" and e.volts.valor != 240:
+        return  # usa el circuito de lavandería
+    if e.volts.valor is None:
+        b.avisos.append({"codigo": "sin-tension", "equipo": e.tipo})
+        return
+    uso = USOS.get(e.tipo, "fijo")
+    if uso == "incluida" and e.volts.valor == 240:
+        uso = "fijo"
+    agregar(NOMBRES.get(e.tipo) or e.tipo.replace("-", " ").capitalize(), uso, e.carga_w, e.volts.valor, e.con_neutro, e.tipo in CONTINUOS, e.id)

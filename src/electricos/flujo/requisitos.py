@@ -1,6 +1,6 @@
 """Los datos eléctricos que completa una persona: equipos, conductores y servicio.
 
-Nada tiene valor por defecto. Lo que la persona deja vacío queda en "revisar" hasta el final.
+Lo que la persona deja vacío se guarda vacío. El cálculo usa entonces un valor habitual y lo dice.
 """
 from typing import Annotated, Literal
 
