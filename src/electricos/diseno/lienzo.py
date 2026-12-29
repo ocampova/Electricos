@@ -41,8 +41,8 @@ class Lienzo:
         h = self.msp.add_hatch(color=256, dxfattribs=self._a(capa))
         h.paths.add_polyline_path([self.t(q) for q in puntos], is_closed=True)
 
-    def texto(self, s: str, q: Punto, alto: float, capa: str, al: TA = TA.MIDDLE_LEFT, color: int = 256, ancho: float = 1) -> None:
-        self.msp.add_text(s, height=alto / self.f, rotation=math.degrees(self.giro),
+    def texto(self, s: str, q: Punto, alto: float, capa: str, al: TA = TA.MIDDLE_LEFT, color: int = 256, ancho: float = 1, giro: float = 0) -> None:
+        self.msp.add_text(s, height=alto / self.f, rotation=math.degrees(self.giro) + giro,
                           dxfattribs=self._a(capa, style=self.estilo, color=color, width=ancho)).set_placement(self.t(q), align=al)
 
     def simbolo(self, bloque: str, q: Punto, giro: float, capa: str, datos: dict[str, str] | None = None) -> None:

@@ -67,16 +67,22 @@ class Motor:
         filas = self.r.valor("temperatura-ambiente", "hasta_c")
         return next((f[col] for hasta, f in filas if self.cond.temperatura_ambiente_c.valor <= hasta), None)
 
+    def terminal(self, amperios: float) -> int:
+        """La columna que permiten los terminales de una protección."""
+        t = self.r.por_id["temperatura-terminales"].parametros
+        return t["columna_menor"] if amperios <= t["hasta_a"] else t["columna_mayor"]
+
+    def capacidad(self, x: Cable, calibre: str, terminal: int) -> float:
+        """Lo que soporta ese calibre, por su aislamiento a la temperatura del lugar y por los terminales."""
+        columnas, tabla = (self.r.valor(f"ampacidad-{x.tabla}", k) for k in ("columnas", "calibres"))
+        aislamiento, fila = AISLAMIENTO[x.nombre], tabla[calibre]
+        return min(fila[columnas.index(aislamiento)] * self._factor_temperatura(x), fila[columnas.index(min(aislamiento, terminal))])
+
     def calibre(self, x: Cable, necesita_a: float, interruptor_a: float | None, terminal: int | None = None) -> str | None:
         """El menor calibre que soporta la corriente por aislamiento, por terminales y por protección."""
-        columnas, tabla = (self.r.valor(f"ampacidad-{x.tabla}", k) for k in ("columnas", "calibres"))
-        aislamiento, factor = AISLAMIENTO[x.nombre], self._factor_temperatura(x)
-        t = self.r.por_id["temperatura-terminales"].parametros
-        terminal = min(aislamiento, terminal or (t["columna_menor"] if (interruptor_a or necesita_a) <= t["hasta_a"] else t["columna_mayor"]))
+        terminal = terminal or self.terminal(interruptor_a or necesita_a)
         limites = self.r.valor("conductores-pequenos", x.tabla)
-        return next((c for c, fila in tabla.items()
-                     if fila[columnas.index(aislamiento)] * factor >= necesita_a - 1e-9
-                     and fila[columnas.index(terminal)] >= necesita_a - 1e-9
+        return next((c for c in self.calibres(x) if self.capacidad(x, c, terminal) >= necesita_a - 1e-9
                      and (interruptor_a or necesita_a) <= limites.get(c, math.inf)), None)
 
     def caida(self, x: Cable, calibre: str, amperios: float, metros: float, volts: float) -> float:
@@ -238,6 +244,18 @@ class Motor:
 
     # --- Tableros ---
 
+    def ohmios_en_frio(self, x: Cable, calibre: str, metros: float) -> float:
+        """Ida y vuelta por las dos fases. En frío resiste menos, así que la falla es mayor."""
+        c = self.r.por_id["cortocircuito"].parametros
+        ohm_km = self.r.valor(f"resistencia-{x.tabla}", "calibres")[calibre][0] * PIES_POR_KM / 1000
+        return 2 * ohm_km * metros / 1000 * (1 + c["coeficiente"][x.tabla] * (c["ambiente_c"] - c["referencia_c"]))
+
+    def cortocircuito(self, disponible_a: float, ohmios: float) -> float:
+        """Falla entre fases después de esa resistencia. Sumar al cuadrado es el menor valor posible de la impedancia total,
+        sea cual sea el ángulo de la fuente: la corriente nunca queda corta."""
+        volts = self.servicio.volts_fase_fase
+        return volts / math.hypot(volts / disponible_a, ohmios)
+
     def tablero(self, t: Tablero, circuitos: list[Circuito]) -> ResultadosTablero:
         """`circuitos` incluye los de los tableros que cuelgan de este."""
         r, cond, fp, x = self.r, self.cond, self.cond.factor_potencia.valor, self.acometida
@@ -295,18 +313,23 @@ class Motor:
             supresor_sobretensiones=r.resultado(True, ["supresor"]) if principal else None)
 
 
-def calcular(servicio: Servicio, condiciones: Condiciones, tableros: list[Tablero], circuitos: list[Circuito],
-             reglas: Reglas | None = None) -> tuple[Resultados, list[Validacion]]:
-    m = Motor(servicio, condiciones, reglas)
+def ramas(tableros: list[Tablero]) -> dict[str, set[str]]:
+    """Cada tablero con los que cuelgan de él."""
     hijos: dict[str | None, list[str]] = {}
     for t in tableros:
         hijos.setdefault(t.alimentado_por, []).append(t.id)
 
     def rama(id_: str) -> set[str]:
         return {id_}.union(*(rama(h) for h in hijos.get(id_, [])))
-    ramas = {t.id: rama(t.id) for t in tableros}
+    return {t.id: rama(t.id) for t in tableros}
+
+
+def calcular(servicio: Servicio, condiciones: Condiciones, tableros: list[Tablero], circuitos: list[Circuito],
+             reglas: Reglas | None = None) -> tuple[Resultados, list[Validacion]]:
+    m = Motor(servicio, condiciones, reglas)
+    suyos = ramas(tableros)
     res = Resultados(circuitos={c.id: m.circuito(c) for c in circuitos},
-                     tableros={t.id: m.tablero(t, [c for c in circuitos if c.tablero_id in ramas[t.id]]) for t in tableros})
+                     tableros={t.id: m.tablero(t, [c for c in circuitos if c.tablero_id in suyos[t.id]]) for t in tableros})
     return res, list(_validar(m, tableros, circuitos, res))
 
 

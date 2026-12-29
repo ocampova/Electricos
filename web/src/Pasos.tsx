@@ -1,4 +1,4 @@
-import { Check, Download, Upload } from "lucide-react";
+import { Check, Download, MapPin, Upload } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Archivo, pedir, type Proyecto, subirArchivo } from "./api";
 import { Alerta, contar, enCurso, fecha, mensaje } from "./comun";
@@ -169,7 +169,10 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
   );
   const planos_: ReactNode = actual < 4 ? null : (
     <>
-      <p>El plano original intacto, con la instalación, los cuadros y el diagrama unifilar en capas nuevas. Es un borrador que un ingeniero debe revisar.</p>
+      <p>
+        El DXF es el plano original intacto, con la instalación, los cuadros{p.ubicacion ? ", el unifilar y la ubicación" : " y el unifilar"} en capas nuevas. La memoria de cálculo es un Word para que el ingeniero la complete y la firme. Los dos son borradores.
+      </p>
+      {!p.ubicacion && !p.entrega && <p>Sin lámina de ubicación. El CFIA la pide si el plano arquitectónico no la trae.</p>}
       <div className="acciones">
       {z!.planos.map((a) =>
         a.estado === "listo" ? (
@@ -182,6 +185,14 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
         ) : (
           <p key={a.id} role="status">Generando el plano…</p>
         ))}
+        <a className="boton" href={`/api/proyectos/${p.id}/memoria`} download>
+          <Download aria-hidden />
+          Memoria de cálculo
+        </a>
+        <a className="boton" href={`#/proyecto/${p.id}/ubicacion`}>
+          <MapPin aria-hidden />
+          {p.ubicacion ? "Ver la ubicación" : "Agregar la ubicación"}
+        </a>
       </div>
     </>
   );
@@ -192,7 +203,7 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
   const pasos: [string, ReactNode][] = [
     [p.uso === "patrones" ? "Subir los dos planos" : "Subir el plano arquitectónico", subir],
     ["Confirmar los cuartos", actual > 0 && recintos],
-    ...(p.uso === "operacion" ? ([["Equipos y datos eléctricos", datos], ["Revisar la instalación", instalacion], ["Descargar el plano eléctrico", planos_], ["Dar por entregado", actual >= 4 && <Entrega p={p} admin={admin} cargar={cargar} />]] as [string, ReactNode][]) : []),
+    ...(p.uso === "operacion" ? ([["Equipos y datos eléctricos", datos], ["Revisar la instalación", instalacion], ["Descargar el plano y la memoria", planos_], ["Dar por entregado", actual >= 4 && <Entrega p={p} admin={admin} cargar={cargar} />]] as [string, ReactNode][]) : []),
     ...(p.uso === "patrones" ? ([["Aprender del diseño eléctrico", <p>El plano eléctrico ya está en la <a href={`#/equipo/${p.equipo_id}/conocimiento`}>base de conocimiento</a>.</p>]] as [string, ReactNode][]) : []),
   ];
   return (

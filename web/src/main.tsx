@@ -17,6 +17,7 @@ import { VerProyecto } from "./Proyecto";
 import { Proyectos } from "./Proyectos";
 import { Recintos } from "./Recintos";
 import { ClaveNueva, ConfirmarCorreo, Olvide, PedirCuenta } from "./Recuperar";
+import { Ubicacion } from "./Ubicacion";
 import { Visor } from "./Visor";
 import logo from "./logo.svg";
 import "./estilo.css";
@@ -96,7 +97,7 @@ function App() {
   const enBase = seccion === "equipo" && (parte === "conocimiento" || parte === "aprendizaje");
   const error = conError?.donde === location.hash ? conError.texto : null; // el de otra página ya no importa
   const abierto = p?.archivos.find((a) => a.id === archivo);
-  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Cuartos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : parte === "diseno" ? "Instalación" : undefined);
+  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Cuartos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : parte === "ubicacion" ? "Ubicación" : parte === "diseno" ? "Instalación" : undefined);
   useEffect(() => {
     document.title = [pagina ?? (enBase ? "Base de conocimiento" : seccion === "ayuda" ? "Ayuda" : undefined), p?.nombre, "Eléctricos"].filter(Boolean).join(" · ");
   }, [pagina, p, enBase, seccion]);
@@ -175,7 +176,7 @@ function App() {
           Hay una versión nueva del programa. Guarde lo que esté haciendo y <button className="enlace" onClick={() => location.reload()}>recargue la página</button>
         </p>
       )}
-      {p?.entrega && ["recintos", "datos", "diseno"].includes(parte ?? "") && (
+      {p?.entrega && ["recintos", "datos", "diseno", "ubicacion"].includes(parte ?? "") && (
         <p className="cerrado" role="status">
           Este proyecto está entregado: puede verlo, pero los cambios no se guardan. <a href={`#/proyecto/${p.id}`}>Ir al proyecto para reabrirlo</a>
         </p>
@@ -208,6 +209,8 @@ function App() {
         <Visor key={abierto.id} a={abierto} p={p} cargar={cargar} fallo={fallo} />
       ) : parte === "datos" ? (
         <DatosElectricos key={p.id} p={p} cargar={cargar} fallo={fallo} />
+      ) : parte === "ubicacion" ? (
+        <Ubicacion key={p.id} p={p} cargar={cargar} fallo={fallo} />
       ) : parte === "diseno" ? (
         <Instalacion key={p.id} p={p} admin={yo.equipos.find((e) => e.id === p.equipo_id)?.rol === "admin"} cargar={cargar} fallo={fallo} />
       ) : parte === "calculo" ? (

@@ -1,6 +1,7 @@
 """CLI: ejecuta cada etapa sin agente y sin base de datos, y administra el servidor."""
 import argparse
 import getpass
+import io
 import json
 import os
 import resource
@@ -71,7 +72,24 @@ def _control(a: argparse.Namespace) -> int:
 def _electrico(a: argparse.Namespace) -> int:
     from electricos.diseno.plano import escribir_electrico
     from electricos.modelo import Proyecto
-    escribir_electrico(a.original, Proyecto.desde_json(a.proyecto.read_bytes()), a.archivo_id, a.salida)
+    from electricos.ubicacion import Ubicacion
+    u = Ubicacion.desde_json(a.ubicacion.read_bytes()) if a.ubicacion else None
+    escribir_electrico(a.original, Proyecto.desde_json(a.proyecto.read_bytes()), a.archivo_id, a.salida, u)
+    return 0
+
+
+def _memoria(a) -> int:
+    from electricos.memoria import Desfasada, escribir
+    from electricos.modelo import Proyecto
+    from electricos.ubicacion import Ubicacion
+    u = Ubicacion.desde_json(a.ubicacion.read_bytes()) if a.ubicacion else None
+    try:
+        escribir(Proyecto.desde_json(a.proyecto.read_bytes()), contenido := io.BytesIO(), a.nombre, u)
+    except Desfasada:
+        print("El proyecto se calculó con otras reglas. Calcúlelo de nuevo antes de escribir la memoria.", file=sys.stderr)
+        return 1
+    a.salida.write_bytes(contenido.getvalue())
+    print(f"Memoria de cálculo en {a.salida}")
     return 0
 
 
@@ -208,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:
         c.add_argument("proyecto", type=Path, help="JSON de la revisión")
         c.add_argument("archivo_id")
         c.add_argument("salida", type=Path)
+        c.add_argument("--ubicacion", type=Path, help="JSON con la ubicación, para agregar esa lámina")
         c.add_argument("--limite-mb", type=int)
         c.set_defaults(f={"control": _control, "electrico": _electrico}[orden])
     c = sub.add_parser("proponer", help="ubica tomacorrientes, luces, equipos y tablero en una revisión")
@@ -218,6 +237,12 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("proyecto", type=Path, help="JSON de la revisión")
     c.add_argument("--json", action="store_true")
     c.set_defaults(f=_calcular)
+    c = sub.add_parser("memoria", help="memoria de cálculo en Word de una revisión ya diseñada")
+    c.add_argument("proyecto", type=Path)
+    c.add_argument("salida", type=Path)
+    c.add_argument("--nombre", default="Vivienda", help="nombre del proyecto en la portada")
+    c.add_argument("--ubicacion", type=Path, help="JSON con la ubicación")
+    c.set_defaults(f=_memoria)
     c = sub.add_parser("esquema", help="genera los esquemas JSON desde los modelos")
     c.add_argument("carpeta", type=Path, nargs="?", default=Path("esquema"))
     c.set_defaults(f=_esquema)

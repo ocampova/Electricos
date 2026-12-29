@@ -495,3 +495,26 @@ aside .lista-recintos + h3, aside h2 + h3 { margin: 1rem 0 0.25rem; font-size: 0
 .cuantos small { display: block; color: var(--suave); }
 .cuantos strong { min-width: 1.5rem; text-align: center; font-variant-numeric: tabular-nums; }
 .cuantos button { padding: 0.5rem; }
+
+/* Ubicación */
+.campos .ancho { grid-column: 1 / -1; }
+.croquis { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 1.5rem; align-items: start; }
+.croquis > div { display: grid; gap: 0.75rem; }
+.croquis > div > svg { width: 100%; height: auto; aspect-ratio: 1; background: #fff; border: 1px solid var(--linea); border-radius: var(--radio); cursor: crosshair; touch-action: manipulation; user-select: none; }
+.croquis .indicacion { min-height: 2.6em; }
+.croquis polyline { fill: none; stroke-linejoin: round; }
+.croquis .borde { stroke: #142a2e; }
+.croquis .dentro { stroke: #fff; }
+.croquis .lote, .croquis svg text, .croquis .norte { fill: #142a2e; }
+.croquis svg text { font-weight: 560; paint-order: stroke; stroke: #fff; stroke-width: 0.15em; }
+.croquis svg circle { fill: #fff; stroke: #142a2e; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.croquis svg .punto { fill: #c2410c; stroke: none; }
+.croquis .trazo, .croquis .cruz { stroke: #c2410c; stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
+.croquis .medida { align-items: end; }
+.croquis .medida label { flex: 1 1 14rem; max-width: 18rem; }
+.croquis ul { display: grid; gap: 0.5rem; }
+.croquis li { display: flex; gap: 0.5rem; align-items: center; }
+.croquis li > :first-child { flex: 1; min-width: 0; }
+.croquis li > span { display: flex; gap: 0.4rem; align-items: center; }
+.lugar .final { display: grid; gap: 0.75rem; }
+@media (max-width: 52rem) { .croquis { grid-template-columns: minmax(0, 1fr); } }

@@ -56,6 +56,17 @@ Salen de un solo proyecto real, un edificio de apartamentos. Son valores en `cal
 - Los recorridos siguen líneas paralelas a los ejes del plano, por el cielo.
 - Las alturas de montaje son las habituales y se pueden cambiar.
 
+## Memoria de cálculo y ubicación
+
+| Qué | Dónde |
+|---|---|
+| Memoria en Word, con las operaciones y sus números | `memoria.py`; orden `electricos memoria` |
+| Coordenadas de Google Maps, grados o CRTM05 | `ubicacion.py` |
+| Lámina de ubicación | `diseno/croquis.py`; opción `--ubicacion` de `electricos electrico` |
+
+La memoria se descarga junto al plano, con la instalación aprobada. Al cambiar la ubicación el plano se genera otra vez; no hace
+falta aprobar de nuevo.
+
 ## Limitaciones
 
 - El medidor lo ubica la persona. Sin él, la longitud y la caída de la acometida quedan en `REVISAR`.
@@ -63,5 +74,5 @@ Salen de un solo proyecto real, un edificio de apartamentos. Son valores en `cal
 - Las rayas de conductores no cuentan los retornos de los apagadores.
 - Las instalaciones hechas antes de separar la iluminación deben proponerse de nuevo y aprobarse otra vez.
 - Solo DXF. El DWG necesita ODA, que no está instalado.
-- No produce la memoria de cálculo que pide el art. 32.
+- La memoria de cálculo no compara curvas de protección y calcula el cortocircuito solo entre fases.
 - No comprueba el espacio de trabajo frente al tablero. Solo que no quede en un lugar prohibido.

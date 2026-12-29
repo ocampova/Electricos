@@ -99,6 +99,14 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 88 | En un plano ya hecho, los circuitos de luces salen del cuadro del tablero o de los rótulos junto a las luces. Si se contradicen, o si menos de la mitad de las luces tiene rótulo y no hay cuadro, no se cuenta nada | Es mejor no aprender que aprender un número mal leído |
 | 89 | En la instalación se cambia cuántos circuitos de luces tiene cada planta con − y +, y se reparten por cuartos vecinos | Sin eso no había forma de corregirlo, ni de aprender de las casas entregadas |
 | 90 | Cada respuesta dice qué versión de la página corresponde. Una pestaña abierta desde antes avisa y se recarga al cambiar de página | Una pestaña vieja intentó guardar en un formato que ya no existía y el cambio se perdió |
+| 91 | La memoria de cálculo es un Word que se arma al descargarlo, solo con la instalación aprobada | El ingeniero la completa y la firma. Nunca queda una vieja guardada |
+| 92 | Si las reglas de hoy dan otro número que el aprobado, la memoria no sale | Mostraría operaciones que no llegan a los valores del plano |
+| 93 | El cortocircuito se calcula entre fases, con la resistencia en frío y sin la reactancia del cable | Da el valor más alto posible con esos datos |
+| 94 | La selectividad queda siempre en `REVISAR`; solo se compara el tamaño de las protecciones | Depende de las curvas de la marca que se instale |
+| 95 | La ubicación se guarda aparte del JSON del proyecto y el asistente no puede leerla | El modelo no recibe direcciones |
+| 96 | Las calles se calcan sobre una captura que nunca sale del navegador. El programa no consulta mapas | Los planos son confidenciales y pedir un mapa revelaría dónde está la casa |
+| 97 | Las coordenadas se pasan a CRTM05 sin el corrimiento entre WGS84 y el marco nacional | La diferencia es de centímetros y el punto se marca a mano |
+| 98 | La lámina de ubicación va de última y es opcional | El reglamento solo la pide si los otros planos no traen esa información (art. 14) |
 
 ## Verificado en documentación o código oficial
 

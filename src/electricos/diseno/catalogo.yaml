@@ -20,6 +20,7 @@ capas:
   cuadros: {nombre: E-CUADROS, color: 7}
   detalles: {nombre: E-DETALLES, color: 7}
   unifilar: {nombre: E-UNIFILAR, color: 7}
+  ubicacion: {nombre: E-UBICACION, color: 7}
   borrador: {nombre: E-BORRADOR, color: 1}
 
 tipos:

@@ -294,7 +294,7 @@ def test_arquitectura_intacta(dibujado):
     for x in original.modelspace():
         copia = nuevos.pop(x.dxf.handle)
         assert (copia.dxftype(), copia.dxfattribs()) == (x.dxftype(), x.dxfattribs())
-    assert {x.dxf.layer for x in nuevos.values()} == {c.nombre for k, c in catalogo().capas.items() if k != "detectores"}, "una casa no los lleva"
+    assert {x.dxf.layer for x in nuevos.values()} == {c.nombre for k, c in catalogo().capas.items() if k not in ("detectores", "ubicacion")}, "una casa no lleva detectores"
     assert {b.name for b in original.blocks} <= {b.name for b in plano.blocks}
     assert {c.dxf.name for c in original.layers} <= {c.dxf.name for c in plano.layers}
 

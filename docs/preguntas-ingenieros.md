@@ -52,3 +52,6 @@ Nada de esto detiene el trabajo: hay un valor habitual en uso.
 19. ¿Cuántas salidas de luces ponen como máximo en un circuito? Hoy sale un circuito por cada 60 m² de cada planta, unas 15 salidas, hasta que el programa lo aprenda de sus planos.
 20. ¿Desde qué tamaño ponen un tablero en la planta alta, y con qué interruptor lo alimentan? Hoy es desde 60 m² y con 60 A como mínimo.
 21. ¿Suman la caída de tensión del alimentador del segundo tablero con la de sus circuitos? Hoy cada tramo se compara por aparte con el máximo.
+22. ¿Usan una plantilla propia de memoria de cálculo? La del programa sigue el orden del art. 32 del reglamento.
+23. Cerca del transformador la falla entre fase y neutro puede ser mayor que entre fases. ¿Qué valor les da la compañía eléctrica, y cómo lo usan?
+24. ¿Qué marca de interruptores instalan normalmente? Con sus curvas se podría completar la coordinación.

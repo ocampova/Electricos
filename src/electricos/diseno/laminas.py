@@ -38,14 +38,15 @@ def _de_planta(p: Proyecto, n: Nivel) -> Zona:
     return Zona(min(xs) - 2 / f, min(ys) - 2 / f, max(xs) + 2 / f, max(ys) + 2 / f, f)
 
 
-def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict[str, str], estilo: str, cuadros: Zona | None, resumen: Zona | None) -> None:
+def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict[str, str], estilo: str, cuadros: Zona | None, resumen: Zona | None,
+                    ubicacion: Zona | None = None) -> None:
     if doc.dxfversion <= "AC1009":  # el formato R12 no admite varias láminas
         return
     ventanas = _libre(doc.layers.has_entry, "E-VENTANAS")
     doc.layers.add(ventanas, color=8).dxf.plot = 0
     numero = 0
 
-    def lamina(titulo: str, zona: Zona, ocultas: tuple[str, ...] = (), al_lado: Zona | None = None) -> None:
+    def lamina(titulo: str, zona: Zona, ocultas: tuple[str, ...] = (), al_lado: Zona | None = None, indicada: bool = False) -> None:
         nonlocal numero
         numero += 1
         ancho, alto = PAPEL[0] - 2 * MARGEN, PAPEL[1] - 2 * MARGEN - CABEZA
@@ -61,7 +62,7 @@ def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict
         def texto(s: str, x: float, y: float, h: float, capa: str, al: TA = TA.MIDDLE_LEFT) -> None:
             hoja.add_text(s, height=h, dxfattribs={"layer": capas[capa], "style": estilo}).set_placement((x, y), align=al)
         texto(f"E{numero}  {titulo}", MARGEN + 6, arriba - 9, 6, "cuadros")
-        texto(f"ESCALA 1:{escala}", MARGEN + 6, arriba - 19, 4, "cuadros")
+        texto("ESCALA INDICADA" if indicada else f"ESCALA 1:{escala}", MARGEN + 6, arriba - 19, 4, "cuadros")
         texto(MARCA, PAPEL[0] - MARGEN - 6, arriba - 9, 6, "borrador", TA.MIDDLE_RIGHT)
 
         def ventana(z: Zona, e: int, x: float, y: float, sin: tuple[str, ...] = ()) -> None:
@@ -80,3 +81,5 @@ def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict
             lamina(nombre, _de_planta(p, n), ocultas, resumen if i == 0 and numero == 0 else None)
     if cuadros:
         lamina("CUADROS Y UNIFILAR", cuadros)
+    if ubicacion:
+        lamina("UBICACIÓN", ubicacion, indicada=True)

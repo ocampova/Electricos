@@ -1,5 +1,6 @@
 """API de la interfaz. No abre planos: guarda, encola y muestra."""
 import hashlib
+import io
 import re
 import tempfile
 from collections.abc import Iterator
@@ -19,13 +20,15 @@ from pydantic import BaseModel, Field, ValidationError
 
 from electricos.config import Config, desde_entorno
 from electricos.extract.mapeo import cargar
-from electricos.flujo import aprender, calculo, conocimiento, diseno, equipos, pedidos, recuperar, requisitos, revisiones, solicitudes, trabajos, usuarios
+from electricos.flujo import aprender, calculo, conocimiento, diseno, equipos, pedidos, recuperar, requisitos, revisiones, solicitudes, trabajos, ubicaciones, usuarios
 from electricos.flujo.base import CONEXION, auditar
+from electricos.memoria import Desfasada, escribir as escribir_memoria
 from electricos.modelo import Punto
+from electricos.ubicacion import Ubicacion
 
 COOKIE = "sesion"
 CABECERAS = {
-    "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
 }
@@ -205,7 +208,7 @@ def crear_app(cfg: Config) -> FastAPI:
             # Se revisa antes de recibir el contenido: sin sesión no se aceptan archivos grandes.
             if es_subida and not await run_in_threadpool(sesion_valida, request.cookies.get(COOKIE)):
                 return JSONResponse({"detail": "Hay que iniciar sesión"}, 401)
-            limite = cfg.max_mb * 1024 * 1024 + 10_000 if es_subida else 2_000_000 if request.url.path.endswith(("/recintos", "/formas", "/requisitos", "/diseno")) else 10_000
+            limite = cfg.max_mb * 1024 * 1024 + 10_000 if es_subida else 2_000_000 if request.url.path.endswith(("/recintos", "/formas", "/requisitos", "/diseno", "/ubicacion")) else 10_000
             if int(largo or 0) > limite:
                 return JSONResponse({"detail": f"El envío pasa del límite de {cfg.max_mb} MB" if es_subida else "Envío muy grande"}, 413)
         respuesta: Response = await siguiente(request)
@@ -564,6 +567,7 @@ def crear_app(cfg: Config) -> FastAPI:
             "completados": requisitos.completados(r["proyecto"]), "equipos": len(r["proyecto"].requisitos.equipos),
             "pendientes": len(requisitos.pendientes(r["proyecto"]))}
         proyecto["entrega"] = conocimiento.entrega(con, id_)
+        proyecto["ubicacion"] = ubicaciones.hay(con, id_)
         proyecto["diseno"] = r and proyecto["uso"] == "operacion" and diseno.resumen(con, id_, r["proyecto"]) or None
         return proyecto
 
@@ -619,6 +623,40 @@ def crear_app(cfg: Config) -> FastAPI:
         if r is None:
             raise HTTPException(404, "Primero hay que subir el plano y aprobar los cuartos")
         return r
+
+    @app.get("/api/proyectos/{id_}/memoria")
+    def descargar_memoria(id_: UUID, con: Con, usuario: Usuario):
+        """Se arma al pedirla, con lo aprobado: así nunca queda una vieja guardada."""
+        exigir_operacion(con, usuario, id_)
+        r = revisiones.ultima(con, id_)
+        aprobada = r and revisiones.aprobacion(con, id_, r["proyecto"], revisiones.DISENO)
+        if not aprobada:
+            raise HTTPException(404, "La memoria se genera al aprobar la instalación")
+        nombre, archivo = exigir_proyecto(con, usuario, id_)["nombre"], io.BytesIO()
+        try:
+            escribir_memoria(r["proyecto"], archivo, nombre, ubicaciones.ultima(con, id_)[1], aprobada)
+        except Desfasada:
+            raise HTTPException(409, "Las reglas de cálculo cambiaron después de aprobar esta instalación. Haga un cambio en ella, guárdela y apruébela de nuevo") from None
+        auditar(con, usuario["id"], "memoria_descargada", id_, revision=r["numero"])
+        archivo_nombre = f"{nombre} - memoria de cálculo BORRADOR rev {r['numero']}.docx"
+        return Response(archivo.getvalue(), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(archivo_nombre, safe='')}"})
+
+    @app.get("/api/proyectos/{id_}/ubicacion")
+    def ver_ubicacion(id_: UUID, con: Con, usuario: Usuario):
+        exigir_operacion(con, usuario, id_)
+        return ubicaciones.ver(con, id_)
+
+    @app.put("/api/proyectos/{id_}/ubicacion")
+    def guardar_ubicacion(id_: UUID, datos: Annotated[bytes, Depends(cuerpo)], con: Con, usuario: Usuario):
+        exigir_operacion(con, usuario, id_)
+        conocimiento.exigir_abierto(con, id_)
+        try:
+            u = Ubicacion.desde_json(datos)
+        except ValidationError as e:
+            raise HTTPException(422, "Un dato de la ubicación es muy largo o no tiene la forma esperada") from e
+        ubicaciones.guardar(con, id_, u, usuario["id"])
+        return ubicaciones.ver(con, id_)
 
     @app.get("/api/proyectos/{id_}/diseno")
     def ver_diseno(id_: UUID, con: Con, usuario: Usuario):

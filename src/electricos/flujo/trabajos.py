@@ -13,7 +13,7 @@ from psycopg.types.json import Jsonb
 from electricos.config import Config
 from electricos.extract.electrico import LecturaElectrica
 from electricos.extract.extraccion import Extraccion
-from electricos.flujo import pedidos, revisiones
+from electricos.flujo import pedidos, revisiones, ubicaciones
 from electricos.flujo.base import conectar, esperar_base
 from electricos.ingest.diagnostico import Diagnostico
 from electricos.ingest.lectura import sha256
@@ -139,14 +139,25 @@ def _reconocer(_: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
 
 def _plano(cfg: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
     """El plano de control o el eléctrico: la orden de consola se llama como el tipo de trabajo."""
-    contrato, salida = carpeta / "proyecto.json", carpeta / "salida.dxf"
+    contrato, salida, lugar, extra = carpeta / "proyecto.json", carpeta / "salida.dxf", carpeta / "ubicacion.json", []
     with conectar(cfg.base_datos) as con:
         fila = con.execute("SELECT contenido FROM revisiones WHERE id = %s", [t["revision_id"]]).fetchone()
+        usada, u = ubicaciones.ultima(con, t["proyecto_id"]) if t["tipo"] == "electrico" else (None, None)
     contrato.write_text(fila["contenido"], encoding="utf-8")
-    _aislado(carpeta, t["tipo"], original, contrato, t["archivo_id"], salida)
+    if u:
+        lugar.write_text(u.model_dump_json(), encoding="utf-8")
+        extra = ["--ubicacion", lugar]
+    _aislado(carpeta, t["tipo"], original, contrato, t["archivo_id"], salida, *extra)
     cfg.almacen.guardar(sha := sha256(salida), salida)
-    return lambda con: con.execute("INSERT INTO salidas (revision_id, archivo_id, tipo, sha256) VALUES (%s, %s, %s, %s)",
-                                   [t["revision_id"], t["archivo_id"], t["tipo"], sha])
+
+    def guardar(con: psycopg.Connection) -> None:
+        con.execute("INSERT INTO salidas (revision_id, archivo_id, tipo, sha256) VALUES (%s, %s, %s, %s)",
+                    [t["revision_id"], t["archivo_id"], t["tipo"], sha])
+        if t["tipo"] == "electrico":  # si la cambiaron mientras se dibujaba, su trabajo chocó con este y no entró en la cola
+            revisiones.bloquear(con, t["proyecto_id"])
+            if ubicaciones.ultima(con, t["proyecto_id"])[0] != usada:
+                ubicaciones.repetir_plano(con, t["archivo_id"], t["revision_id"])
+    return guardar
 
 
 ETAPAS = {"diagnosticar": _diagnosticar, "reconocer": _reconocer, "control": _plano, "electrico": _plano, "leer": _leer}

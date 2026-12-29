@@ -220,6 +220,18 @@
   descripcion: El equipo debe poder interrumpir la corriente de cortocircuito disponible donde se instala.
   parametros: {}
 
+- id: cortocircuito
+  articulo: "110.9"
+  descripcion: Corriente de falla entre fases en cada tablero, desde el valor que da la compañía eléctrica y la resistencia en frío de los conductores hasta ahí. No cuenta la reactancia del cable, así que da un poco más que la real.
+  parametros: {ambiente_c: 20, referencia_c: 75, coeficiente: {cobre: 0.00323, aluminio: 0.0033}}
+
+- id: coordinacion
+  norma: Reglamento para el trámite de planos y la conexión de los servicios eléctricos, CFIA
+  edicion: "2020"
+  articulo: "32"
+  descripcion: Cada interruptor debe ser mayor que los que protege. La selectividad completa se comprueba con las curvas del fabricante.
+  parametros: {}
+
 - id: supresor
   articulo: "230.67"
   descripcion: El servicio de una vivienda lleva protección contra sobretensiones.

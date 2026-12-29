@@ -128,6 +128,8 @@ def test_otro_equipo_no_ve_nada(ana, navegador, cfg, planta_dxf):
                 envio = {"json": {"clave": "x", "tipo": "toma"}}
             elif "/conocimiento/" in ruta and metodo == "PATCH":
                 envio = {"json": {"usar": False}}
+            elif ruta.endswith("/ubicacion") and metodo == "PUT":
+                envio = {"json": {}}
             elif metodo == "PUT":
                 envio = {"json": {"base": 1}}
             elif ruta.endswith("/propuesta"):
@@ -153,7 +155,7 @@ def test_otro_equipo_no_ve_nada(ana, navegador, cfg, planta_dxf):
                          if ruta.endswith("/archivos") else {"json": {"rol": "miembro"}})
             assert luis.request(metodo, ruta, **envio).status_code == 404, (metodo, ruta)
             vistas += 1
-    assert vistas >= 34
+    assert vistas >= 37
     assert luis.get(f"/api/proyectos?equipo={ana.equipo}").status_code == 404
     assert luis.post("/api/proyectos", json={"equipo": str(ana.equipo), "nombre": "x"}).status_code == 404
     assert luis.get(f"/api/proyectos?equipo={dos}").json() == []

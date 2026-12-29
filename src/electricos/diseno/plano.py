@@ -9,7 +9,7 @@ from electricos.calc.base import con_supuestos
 from electricos.diseno import cuadros
 from electricos.diseno.asentar import TABLERO, rutas
 from electricos.diseno.catalogo import catalogo, clase
-from electricos.diseno import detalles
+from electricos.diseno import croquis, detalles
 from electricos.diseno.laminas import Zona, agregar_laminas
 from electricos.diseno.lienzo import (Lienzo, al_archivo, cajas, crear_bloques, crear_capas, crear_estilo, espacio_libre)
 from electricos.diseno.unifilar import ANCHO as ANCHO_UNIFILAR
@@ -18,6 +18,7 @@ from electricos.diseno.unifilar import dibujar as dibujar_unifilar
 from electricos.extract.control import MARCA
 from electricos.ingest.lectura import abrir
 from electricos.modelo import Dispositivo, Nivel, Proyecto, Punto
+from electricos.ubicacion import Ubicacion
 
 LETRA = 0.1  # m: 2 mm en papel a escala 1:50
 FILA = 0.24
@@ -214,7 +215,7 @@ def _notas(z: Lienzo, x: float, y: float, notas: list[str], ancho: float) -> flo
     return y
 
 
-def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str) -> None:
+def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str, u: Ubicacion | None = None) -> None:
     """Solo agrega: capas, bloques y entidades nuevas. Lo que ya estaba no se toca."""
     niveles = [n for n in p.niveles if n.archivo_id == archivo_id and n.metros_por_unidad.valor]
     if not niveles or not p.tableros:
@@ -242,12 +243,19 @@ def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str) -> None:
     dibujar_unifilar(Lienzo(doc, capas, estilo, lambda q: (dx + q[0] / f, y1 + q[1] / f), f), p)
     dy = y1 - (alto_unifilar(p) + 0.5) / f
     detalles.puesta_a_tierra(Lienzo(doc, capas, estilo, lambda q: (dx + q[0] / f, dy + q[1] / f), f), p)
-    arriba = y1 - (ALTO_MARCA - 0.1) / f
+    arriba, lugar = y1 - (ALTO_MARCA - 0.1) / f, None
+    if u and not u.vacia:
+        ux = espacio_libre(ocupado, x + (ancho + 2) / f, y1 - croquis.ALTO / f, y1, croquis.ANCHO / f, 1 / f)
+        z = Lienzo(doc, capas, estilo, lambda q: (ux + q[0] / f, y1 + q[1] / f), f)
+        croquis.dibujar(z, u)
+        abajo = _tabla(z, croquis.LADO + 1.6, -0.5, "LOCALIZACIÓN", croquis.cuadro(u), [2.2, 5.2])
+        _notas(z, croquis.LADO + 1.6, abajo - 0.4, croquis.notas(u), 7.4)
+        lugar = Zona(ux - 0.2 / f, y1 - croquis.ALTO / f, ux + croquis.ANCHO / f, y1, f)
     agregar_laminas(doc, p, niveles, capas, estilo, Zona(x, y1 - alto / f, x + ancho / f, y1 + 0.2 / f, f),
-                    Zona(x + (ANCHO - 6.1) / f, arriba - (0.5 + 14 * FILA) / f, x + (ANCHO + 0.1) / f, arriba, f))
+                    Zona(x + (ANCHO - 6.1) / f, arriba - (0.5 + 14 * FILA) / f, x + (ANCHO + 0.1) / f, arriba, f), lugar)
 
 
-def escribir_electrico(original: Path, p: Proyecto, archivo_id: str, salida: Path) -> None:
+def escribir_electrico(original: Path, p: Proyecto, archivo_id: str, salida: Path, u: Ubicacion | None = None) -> None:
     with abrir(original) as lectura:
-        agregar_electrico(lectura.doc, p, archivo_id)
+        agregar_electrico(lectura.doc, p, archivo_id, u)
         lectura.doc.saveas(salida)
