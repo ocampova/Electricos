@@ -62,6 +62,6 @@ HERMES_BIN=/ruta/a/hermes pytest tests/test_hermes.py
 
 - La mejora se mide en las mismas casas de donde salió la sugerencia. La evaluación independiente es la de los reservados, en la fase 7.
 - El asistente no se ha probado con un modelo de verdad: falta la clave del proveedor. No se sabe todavía qué tan bien entiende los pedidos.
-- La imagen oficial de Docker no se ha ejecutado. Se probó el mismo código, versión 1.1.2, instalado desde su repositorio.
+- La imagen oficial ya corre en Railway con `HERMES_SKIP_CONFIG_MIGRATION=1`: sin eso reescribe la configuración al arrancar. Las pruebas usan el mismo código, instalado desde su repositorio.
 - Hermes acepta además el nombre reservado `video_read`, que no se ofrece al modelo. Solo lee videos de la misma conversación y aquí no hay ninguno.
 - Solo aprende de proyectos hechos en el sistema, no de los planos históricos.

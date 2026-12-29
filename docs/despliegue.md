@@ -32,7 +32,7 @@ Son dos servicios más, sin dominio público. Sin ellos todo lo demás funciona 
 | `mcp` | La misma imagen, con el comando `electricos mcp` | `DATABASE_URL` con el usuario `electricos_mcp`, `ELECTRICOS_CLAVE_MCP` (32 caracteres o más), `PORT` |
 | `hermes` | `deploy/hermes/` | `API_SERVER_KEY`, `ELECTRICOS_CLAVE_MCP`, `ELECTRICOS_MCP_URL` (`http://mcp.railway.internal:PUERTO/mcp`), `ELECTRICOS_LLM_MODELO` y la clave del proveedor, como `ANTHROPIC_API_KEY`. `ELECTRICOS_LLM_PROVEEDOR` es `anthropic` si no se indica |
 
-En `web`, `ELECTRICOS_CLAVE_BASE_MCP` activa el rol `electricos_mcp`. En `web` y `worker`, `ELECTRICOS_HERMES_URL` (`http://hermes.railway.internal:8642`) y `ELECTRICOS_HERMES_CLAVE`, igual a `API_SERVER_KEY`. No hay que ponerle volumen a `hermes`.
+En `web`, `ELECTRICOS_CLAVE_BASE_MCP` activa el rol `electricos_mcp`. En `web` y `worker`, `ELECTRICOS_HERMES_URL` (`http://hermes.railway.internal:8642`) y `ELECTRICOS_HERMES_CLAVE`, igual a `API_SERVER_KEY`. No hay que ponerle volumen a `hermes`. `ELECTRICOS_HERMES_URL` va de última: el asistente aparece en la web en cuanto existe.
 
 Conviene referenciarlas desde cada recurso, no copiarlas. `ELECTRICOS_COOKIE_INSEGURA` es solo para uso local.
 
