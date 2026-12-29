@@ -14,6 +14,7 @@ from pydantic import Field
 from electricos import __version__
 from electricos.ingest import geometria as geo
 from electricos.ingest.convertidor import ConversionFallida, ConversionNoDisponible, Convertidor
+from electricos.ingest.dibujo import Dibujo, dibujar
 from electricos.ingest.lectura import ArchivoIlegible, Lectura, abrir, sha256
 from electricos.modelo import Modelo
 
@@ -229,7 +230,7 @@ def _calidad(hallazgos: list[Hallazgo]) -> str:
     return "baja" if "bloquea" in gravedades else "media" if "atencion" in gravedades else "alta"
 
 
-def _describir(d: Diagnostico, lectura: Lectura) -> None:
+def _describir(d: Diagnostico, lectura: Lectura) -> Dibujo | None:
     doc = lectura.doc
     msp = doc.modelspace()
     d.version_dxf = doc.acad_release
@@ -242,6 +243,7 @@ def _describir(d: Diagnostico, lectura: Lectura) -> None:
                         ventanas=sum(v.dxf.get("id", 0) != 1 for v in p.query("VIEWPORT")))
                  for p in doc.layouts if not p.is_modelspace]
     d.textos = _textos(doc)
+    dibujo = None
     if d.entidades <= MAX_ENTIDADES_GEOMETRIA:
         con_caja = geo.cajas(msp)
         d.explotados = Explotados(formas_repetidas=0, grupos=0, entidades=0, puertas_sueltas=0)
@@ -253,27 +255,38 @@ def _describir(d: Diagnostico, lectura: Lectura) -> None:
             # Sin unidad conocida se usa una proporción del dibujo.
             metro = 1 / geo.METROS_POR_UNIDAD[unidad] if unidad else max(d.ancho, d.alto) / 30
             grupos = geo.agrupar(solo_cajas, SEPARACION_PLANTAS_M * metro)
+            marcas = {"plantas": []}
             for g in sorted(grupos, key=len, reverse=True):
                 if len(g) >= PROPORCION_PLANTA * len(solo_cajas):
-                    a0, b0, a1, b1 = geo.union(solo_cajas[i] for i in g)
+                    a0, b0, a1, b1 = caja = geo.union(solo_cajas[i] for i in g)
+                    marcas["plantas"].append(caja)
                     d.plantas.append(Planta(entidades=len(g), ancho=round(a1 - a0, 4), alto=round(b1 - b0, 4)))
             repetidos = geo.grupos_repetidos(con_caja, TAMANO_MUEBLE_M * metro)
             sueltas = [e.dxf.radius for e in msp.query("ARC") if geo.es_abatimiento(e)]
-            d.explotados = Explotados(formas_repetidas=len(repetidos), grupos=sum(n for n, _ in repetidos),
-                                      entidades=sum(n * k for n, k in repetidos),
+            d.explotados = Explotados(formas_repetidas=len(repetidos), grupos=sum(len(c) for _, c in repetidos),
+                                      entidades=sum(n * len(c) for n, c in repetidos),
                                       puertas_sueltas=geo.unidad_por_puertas(sueltas)[1])
+            marcas["explotados"] = [c for _, lugares in repetidos for c in lugares]
+            marcas["unidades"] = geo.cajas_de_puertas(doc, con_caja)
+            dibujo = dibujar(doc, (x0, y0, x1, y1), marcas)
     d.hallazgos = _hallazgos(d, lectura)
     d.calidad = _calidad(d.hallazgos)
+    return dibujo
 
 
 def diagnosticar(ruta: Path, convertidor: Convertidor | None = None) -> Diagnostico:
+    return analizar(ruta, convertidor)[0]
+
+
+def analizar(ruta: Path, convertidor: Convertidor | None = None) -> tuple[Diagnostico, Dibujo | None]:
     """Nunca falla por el contenido del archivo: si no se puede leer, el reporte lo dice."""
     ruta = Path(ruta)
     d = Diagnostico(version_programa=__version__, sha256=sha256(ruta), formato=ruta.suffix.lower().lstrip("."),
                     estado="leido", calidad="baja", hallazgos=[])
+    dibujo = None
     try:
         with abrir(ruta, convertidor) as lectura:
-            _describir(d, lectura)
+            dibujo = _describir(d, lectura)
     except ConversionNoDisponible:
         d.estado = "necesita_dxf"
         d.hallazgos = [Hallazgo(codigo="dwg_sin_convertidor", gravedad="bloquea",
@@ -288,4 +301,4 @@ def diagnosticar(ruta: Path, convertidor: Convertidor | None = None) -> Diagnost
         d.estado = "ilegible"
         d.hallazgos = [Hallazgo(codigo="ilegible", gravedad="bloquea", mensaje=str(e),
                                 accion="Abrirlo en AutoCAD, ejecutar RECOVER y volver a exportar.")]
-    return d
+    return d, dibujo

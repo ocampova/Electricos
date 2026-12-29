@@ -1,4 +1,4 @@
-"""Archivos guardados por su SHA-256. Un original nunca se sobrescribe."""
+"""Originales y vistas previas, guardados por su SHA-256. Nunca se sobrescriben."""
 import os
 import shutil
 import tempfile

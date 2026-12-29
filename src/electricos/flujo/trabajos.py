@@ -48,12 +48,12 @@ def tomar(con: psycopg.Connection) -> dict | None:
         [ESPERA_REINTENTO_S, HUERFANO_S]).fetchone()
 
 
-def _diagnosticar_aislado(ruta: Path) -> Diagnostico:
+def _diagnosticar_aislado(ruta: Path, dibujo: Path) -> Diagnostico:
     """Un archivo dañado o malicioso no puede tumbar al worker ni leer sus credenciales."""
     entorno = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "PYTHONPATH", "TMPDIR")}
     entorno["HOME"] = str(ruta.parent)
     try:
-        p = subprocess.run([sys.executable, "-m", "electricos.cli", "diagnosticar", str(ruta), "--json",
+        p = subprocess.run([sys.executable, "-m", "electricos.cli", "diagnosticar", str(ruta), "--json", "--dibujo", str(dibujo),
                             "--limite-mb", str(LIMITE_MB)],
                            env=entorno, cwd=ruta.parent, capture_output=True, timeout=LIMITE_S, check=False)
     except subprocess.TimeoutExpired as e:
@@ -70,14 +70,17 @@ def procesar_uno(cfg: Config) -> bool:
         t = tomar(con)
     if t is None:
         return False
-    error = diagnostico = None
+    error = diagnostico = dibujo_sha = miniatura = None
     try:
         with tempfile.TemporaryDirectory(prefix="electricos_") as carpeta:
             ruta = Path(carpeta) / f"original.{t['formato']}"
             cfg.almacen.descargar(t["sha256"], ruta)
             if sha256(ruta) != t["sha256"]:
                 raise ErrorDeTrabajo("El archivo guardado no coincide con el original")
-            diagnostico = _diagnosticar_aislado(ruta)
+            diagnostico = _diagnosticar_aislado(ruta, vista := Path(carpeta) / "vista.gz")
+            if vista.exists():
+                miniatura = vista.with_suffix(".mini").read_text() or None
+                cfg.almacen.guardar(dibujo_sha := sha256(vista), vista)
     except (SystemExit, KeyboardInterrupt):  # apagado: el trabajo vuelve a la cola sin gastar un intento
         with conectar(cfg.base_datos) as con:
             con.execute("UPDATE trabajos SET estado = 'pendiente', intentos = intentos - 1, tomado = NULL "
@@ -87,6 +90,7 @@ def procesar_uno(cfg: Config) -> bool:
         error, reintentar = str(e), False  # el mismo archivo daría el mismo resultado
     except Exception as e:  # red o almacenamiento: vale la pena reintentar
         print(f"trabajo {t['id']}: {type(e).__name__}: {e}", file=sys.stderr)
+        diagnostico = None
         error, reintentar = "No se pudo leer el archivo guardado", t["intentos"] < MAX_INTENTOS
     with conectar(cfg.base_datos) as con:
         # Si otro worker lo retomó, `intentos` cambió y este resultado se descarta.
@@ -96,8 +100,9 @@ def procesar_uno(cfg: Config) -> bool:
             ["listo" if diagnostico else "pendiente" if reintentar else "fallido", error, t["id"], t["intentos"]],
         ).rowcount
         if vigente and diagnostico:
-            con.execute("INSERT INTO diagnosticos (archivo_id, resultado) VALUES (%s, %s)",
-                        [t["archivo_id"], Jsonb(diagnostico.model_dump(mode="json"))])
+            con.execute("INSERT INTO diagnosticos (archivo_id, resultado, dibujo_sha256, miniatura) "
+                        "VALUES (%s, %s, %s, %s)",
+                        [t["archivo_id"], Jsonb(diagnostico.model_dump(mode="json")), dibujo_sha, miniatura])
     return True
 
 

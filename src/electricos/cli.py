@@ -11,8 +11,12 @@ from pathlib import Path
 def _diagnosticar(a: argparse.Namespace) -> int:
     if a.limite_mb:
         resource.setrlimit(resource.RLIMIT_AS, (a.limite_mb * 1024 * 1024,) * 2)
-    from electricos.ingest.diagnostico import diagnosticar
-    d = diagnosticar(a.archivo)
+    from electricos.ingest.diagnostico import analizar
+    from electricos.ingest.dibujo import miniatura
+    d, dibujo = analizar(a.archivo)
+    if a.dibujo and dibujo:
+        a.dibujo.write_bytes(dibujo.comprimir())
+        a.dibujo.with_suffix(".mini").write_text(miniatura(dibujo) or "")
     if a.json:
         print(d.model_dump_json(indent=2))
         return 0
@@ -70,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("diagnosticar", help="reporte de un DWG o DXF")
     c.add_argument("archivo", type=Path)
     c.add_argument("--json", action="store_true")
+    c.add_argument("--dibujo", type=Path, help="guarda también la vista previa (JSON comprimido)")
     c.add_argument("--limite-mb", type=int)
     c.set_defaults(f=_diagnosticar)
     c = sub.add_parser("esquema", help="genera los esquemas JSON desde los modelos")

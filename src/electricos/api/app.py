@@ -50,6 +50,13 @@ def _formato(nombre: str, inicio: bytes) -> str:
     raise HTTPException(415, "El archivo no es un DWG o DXF válido")
 
 
+# El último trabajo (t) y el último diagnóstico (d) de cada archivo (a).
+ULTIMO = """
+LEFT JOIN LATERAL (SELECT estado, error FROM trabajos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) t ON true
+LEFT JOIN LATERAL (SELECT resultado, miniatura, resultado->>'calidad' AS calidad FROM diagnosticos
+                   WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) d ON true"""
+
+
 def crear_app(cfg: Config) -> FastAPI:
     pool = ConnectionPool(cfg.base_datos, min_size=1, max_size=8, open=False, kwargs=CONEXION,
                           check=ConnectionPool.check_connection)
@@ -145,8 +152,11 @@ def crear_app(cfg: Config) -> FastAPI:
     @app.get("/api/proyectos")
     def listar(con: Con, _: Usuario):
         return con.execute(
-            "SELECT p.id, p.nombre, p.uso, p.creado, count(a.id) AS archivos FROM proyectos p "
-            "LEFT JOIN archivos a ON a.proyecto_id = p.id GROUP BY p.id ORDER BY p.creado DESC").fetchall()
+            "SELECT p.id, p.nombre, p.uso, p.creado, r.* FROM proyectos p CROSS JOIN LATERAL ("
+            "SELECT count(*) AS archivos, count(*) FILTER (WHERE t.estado IN ('pendiente', 'en_curso')) AS analizando, "
+            "count(*) FILTER (WHERE t.estado = 'fallido' OR d.calidad IN ('baja', 'media')) AS por_revisar, "
+            "(array_agg(d.miniatura ORDER BY a.rol, a.subido) FILTER (WHERE d.miniatura IS NOT NULL))[1] AS miniatura "
+            f"FROM archivos a {ULTIMO} WHERE a.proyecto_id = p.id) r ORDER BY p.creado DESC").fetchall()
 
     @app.post("/api/proyectos", status_code=201)
     def crear_proyecto(datos: ProyectoNuevo, con: Con, usuario: Usuario):
@@ -160,11 +170,8 @@ def crear_app(cfg: Config) -> FastAPI:
         proyecto = buscar(con, "SELECT id, nombre, uso, creado FROM proyectos WHERE id = %s", id_)
         proyecto["archivos"] = con.execute(
             "SELECT a.id, a.rol, a.nombre_original, a.formato, a.sha256, a.bytes, a.subido, t.estado, t.error, "
-            "d.resultado->>'calidad' AS calidad, d.resultado->>'estado' AS lectura FROM archivos a "
-            "LEFT JOIN LATERAL (SELECT estado, error FROM trabajos WHERE archivo_id = a.id "
-            "ORDER BY id DESC LIMIT 1) t ON true "
-            "LEFT JOIN LATERAL (SELECT resultado FROM diagnosticos WHERE archivo_id = a.id "
-            "ORDER BY id DESC LIMIT 1) d ON true "
+            "d.calidad, d.resultado->>'estado' AS lectura, d.resultado->'hallazgos' AS hallazgos, d.miniatura "
+            f"FROM archivos a {ULTIMO} "
             "WHERE a.proyecto_id = %s ORDER BY a.subido, a.id", [id_]).fetchall()
         return proyecto
 
@@ -197,6 +204,16 @@ def crear_app(cfg: Config) -> FastAPI:
     def ver_diagnostico(id_: UUID, con: Con, _: Usuario):
         return buscar(con, "SELECT resultado FROM diagnosticos WHERE archivo_id = %s ORDER BY id DESC LIMIT 1",
                       id_)["resultado"]
+
+    @app.get("/api/archivos/{id_}/dibujo")
+    def ver_dibujo(id_: UUID, con: Con, _: Usuario):
+        sha = buscar(con, "SELECT dibujo_sha256 FROM diagnosticos WHERE archivo_id = %s ORDER BY id DESC LIMIT 1",
+                     id_)["dibujo_sha256"]
+        if sha is None:
+            raise HTTPException(404, "Este archivo no tiene vista previa")
+        contenido = cfg.almacen.abrir(sha)
+        return StreamingResponse(iter(lambda: contenido.read(1024 * 256), b""), media_type="application/json",
+                                 headers={"Content-Encoding": "gzip"})
 
     @app.post("/api/archivos/{id_}/diagnostico", status_code=202)
     def repetir(id_: UUID, con: Con, usuario: Usuario):

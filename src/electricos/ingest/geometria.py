@@ -114,18 +114,25 @@ def _firma(e: DXFEntity) -> tuple | None:
     return None
 
 
-def grupos_repetidos(con_caja: list[tuple[DXFEntity, Caja]], tamano_max: float) -> list[tuple[int, int]]:
-    """Grupos de geometría suelta idénticos entre sí: (repeticiones, entidades por grupo).
+def cajas_de_puertas(doc: Drawing, con_caja: list[tuple[DXFEntity, Caja]]) -> list[Caja]:
+    """Dónde están las puertas: arcos sueltos y bloques que contienen uno directamente."""
+    bloques = {b.name.lower() for b in doc.blocks if any(es_abatimiento(e) for e in b)}
+    return [c for e, c in con_caja
+            if es_abatimiento(e) or (isinstance(e, Insert) and e.dxf.name.lower() in bloques)]
+
+
+def grupos_repetidos(con_caja: list[tuple[DXFEntity, Caja]], tamano_max: float) -> list[tuple[int, list[Caja]]]:
+    """Formas sueltas repetidas: (entidades por grupo, dónde está cada repetición).
 
     Un bloque explotado deja la misma forma repetida. Es un indicio, no una certeza.
     """
     piezas = [(f, c) for e, c in con_caja
               if max(c[2] - c[0], c[3] - c[1]) <= tamano_max and (f := _firma(e)) is not None]
-    formas: Counter[tuple] = Counter()
+    formas: dict[tuple, list[Caja]] = defaultdict(list)
     for grupo in agrupar([c for _, c in piezas], tamano_max / 1000):
         firmas = tuple(sorted(piezas[i][0] for i in grupo))
         x0, y0, x1, y1 = union(piezas[i][1] for i in grupo)
         reconocible = len(firmas) >= 3 or (len(firmas) == 2 and any(f[0] == "ARC" for f in firmas))
         if reconocible and len(firmas) <= 60 and max(x1 - x0, y1 - y0) <= tamano_max:
-            formas[firmas] += 1
-    return sorted(((n, len(f)) for f, n in formas.items() if n >= 2), reverse=True)
+            formas[firmas].append((x0, y0, x1, y1))
+    return [(len(firmas), lugares) for firmas, lugares in formas.items() if len(lugares) >= 2]

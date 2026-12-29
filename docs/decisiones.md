@@ -34,6 +34,8 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 23 | La auditoría rechaza cambios y borrados desde la base | Un registro editable no sirve como prueba |
 | 24 | Los reportes muestran el nombre de una referencia externa, no su carpeta | La carpeta puede llevar el nombre del cliente |
 | 25 | Los roles de base de datos separados (7 y 8) se crean en la fase 2 | Llegan junto con las aprobaciones que protegen |
+| 26 | El worker genera el dibujo por capas con ezdxf y la web lo pinta en un lienzo | Ver el plano sin AutoCAD y sin enviarlo a otro servicio |
+| 27 | La interfaz usa un fondo oscuro para el plano, como el espacio modelo | Los colores de las capas se ven como en AutoCAD |
 
 ## Verificado en documentación o código oficial
 

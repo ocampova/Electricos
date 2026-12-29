@@ -105,6 +105,13 @@ def test_flujo_completo(web, cfg, planta_dxf):
     d = web.get(f"/api/archivos/{a}/diagnostico").json()
     assert d["sha256"] == hashlib.sha256(datos).hexdigest() and d["unidades"]["estado"] == "coincide"
 
+    dibujo = web.get(f"/api/archivos/{a}/dibujo").json()
+    assert dibujo["completo"] and dibujo["marcas"]["unidades"]
+    assert ficha["miniatura"].startswith("M") and ficha["hallazgos"] == []
+    [resumen] = web.get("/api/proyectos").json()
+    assert (resumen["archivos"], resumen["analizando"], resumen["por_revisar"]) == (1, 0, 0)
+    assert resumen["miniatura"] == ficha["miniatura"]
+
     r = web.get(f"/api/archivos/{a}/original")
     assert r.content == datos, "el original se conserva byte por byte"
     assert "pla%C3%B1ta.dxf" in r.headers["content-disposition"]
@@ -135,7 +142,7 @@ def test_todo_exige_sesion(anonimo):
     x = "00000000-0000-0000-0000-000000000000"
     for metodo, ruta in [("GET", "yo"), ("GET", "proyectos"), ("GET", f"proyectos/{x}"),
                          ("GET", f"archivos/{x}/diagnostico"), ("POST", f"archivos/{x}/diagnostico"),
-                         ("GET", f"archivos/{x}/original")]:
+                         ("GET", f"archivos/{x}/original"), ("GET", f"archivos/{x}/dibujo")]:
         assert anonimo.request(metodo, f"/api/{ruta}").status_code == 401, ruta
     assert anonimo.post("/api/proyectos", json={"nombre": "x"}).status_code == 401
     assert subir(anonimo, x, b"0\nSECTION").status_code == 401
@@ -252,12 +259,12 @@ def test_analisis_lento_o_sin_memoria(tmp_path, monkeypatch):
     monkeypatch.setattr(trabajos, "LIMITE_S", 0.05)
     inicio = time.monotonic()
     with pytest.raises(trabajos.ErrorDeTrabajo, match="minutos"):
-        trabajos._diagnosticar_aislado(ruta)
+        trabajos._diagnosticar_aislado(ruta, tmp_path / "v.gz")
     assert time.monotonic() - inicio < 5
     monkeypatch.setattr(trabajos, "LIMITE_S", 60)
     monkeypatch.setattr(trabajos, "LIMITE_MB", 60)
     with pytest.raises(trabajos.ErrorDeTrabajo, match="memoria"):
-        trabajos._diagnosticar_aislado(ruta)
+        trabajos._diagnosticar_aislado(ruta, tmp_path / "v.gz")
 
 
 def test_analisis_no_recibe_credenciales(tmp_path, monkeypatch):
@@ -270,7 +277,7 @@ def test_analisis_no_recibe_credenciales(tmp_path, monkeypatch):
         raise trabajos.subprocess.TimeoutExpired("x", 1)
     monkeypatch.setattr(trabajos.subprocess, "run", espia)
     with pytest.raises(trabajos.ErrorDeTrabajo):
-        trabajos._diagnosticar_aislado(tmp_path / "original.dxf")
+        trabajos._diagnosticar_aislado(tmp_path / "original.dxf", tmp_path / "v.gz")
     assert visto and "secreto" not in visto.values()
 
 
