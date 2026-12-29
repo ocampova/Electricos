@@ -301,6 +301,9 @@ class Motor:
             tierra = next((e for hasta, e in r.valor("electrodo-tierra", x.tabla) if orden(fase) <= orden(hasta)), None)
         else:
             tierra = self.tierra(x, interruptor, minimo, fase)
+        tubo, sin_tubo = None, problema or ("Falta saber si lleva neutro" if lleva is None else "Falta la tierra")
+        if fase and lleva is not None and (principal or tierra):  # la tierra de la acometida va al electrodo, por fuera
+            tubo, sin_tubo = self.tubo(x, [fase] * (2 + lleva) + ([] if principal else [tierra]))
         icc = self.servicio.corriente_cortocircuito_a
         return ResultadosTablero(
             demanda_w=res_d, corriente_a=res_a, interruptor_a=res_i, calibre_fase=res_f,
@@ -310,7 +313,8 @@ class Motor:
             caida_pct=r.resultado(pct, caida, [res_f, *por_caida],
                                   "Falta la longitud del alimentador, que se conoce al ubicar el tablero" if metros is None else "Falta la caída máxima" if tope is None else problema),
             capacidad_interruptiva_a=r.resultado(icc.valor, ["poder-corte"], [icc], "Falta la corriente de cortocircuito de la compañía eléctrica"),
-            supresor_sobretensiones=r.resultado(True, ["supresor"]) if principal else None)
+            supresor_sobretensiones=r.resultado(True, ["supresor"]) if principal else None,
+            tubo=r.resultado(tubo, ["llenado-tubo"], [res_f, t.con_neutro, cond.canalizacion], sin_tubo))
 
 
 def ramas(tableros: list[Tablero]) -> dict[str, set[str]]:

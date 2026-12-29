@@ -55,3 +55,8 @@ Nada de esto detiene el trabajo: hay un valor habitual en uso.
 22. ¿Usan una plantilla propia de memoria de cálculo? La del programa sigue el orden del art. 32 del reglamento.
 23. Cerca del transformador la falla entre fase y neutro puede ser mayor que entre fases. ¿Qué valor les da la compañía eléctrica, y cómo lo usan?
 24. ¿Qué marca de interruptores instalan normalmente? Con sus curvas se podría completar la coordinación.
+25. ¿Qué diámetro mínimo de tubo de acometida les pide cada compañía eléctrica? Hoy sale el menor donde caben los conductores.
+26. ¿Qué tamaños de tablero usan y cuántos espacios dejan libres? Hoy es el menor de 12, 16, 20, 24, 30, 32, 40 o 42 que deje un 20 % libre.
+27. ¿Está bien el supresor con interruptor de 2 polos y 30 A, y cable calibre 8?
+28. ¿Qué cables y tubos ponen en cada salida de telecomunicaciones? Hoy son dos UTP categoría 6, y un coaxial si hay televisor, en tubo de 3/4".
+29. ¿Ponen un interruptor o medio de desconexión exterior junto al medidor? La guía de Coopeguanacaste lo muestra. Hoy el principal va solo en el tablero y el detalle dice `REVISAR`.

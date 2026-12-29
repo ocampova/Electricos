@@ -17,6 +17,7 @@ from electricos.calc.motor import Motor
 from electricos.cli import main
 from electricos.diseno.asentar import asentar
 from electricos.diseno.croquis import LADO, escala
+from electricos.diseno.cuadros import REVISAR
 from electricos.diseno.plano import escribir_electrico
 from electricos.extract.control import MARCA
 from electricos.flujo import base, trabajos
@@ -132,7 +133,7 @@ def test_lamina_de_ubicacion(casa, tmp_path):  # noqa: F811
     doc = ezdxf.readfile(salida)
     assert not doc.audit().errors
     hoja = [doc.layout(n) for n in doc.layouts.names() if n.startswith("E")][-1]
-    assert hoja.name == "E4 UBICACIÓN" and MARCA in [t.dxf.text for t in hoja.query("TEXT")]
+    assert hoja.name == "E5 UBICACIÓN" and MARCA in [t.dxf.text for t in hoja.query("TEXT")]
     [v] = [x for x in hoja.query("VIEWPORT") if x.dxf.id != 1 and "E-UBICACION" not in x.frozen_layers]
     textos = {t.dxf.text for t in doc.modelspace().query("TEXT")}
     assert {"CALLE 5", "ESCUELA", "PROYECTO"} <= textos and any("490 866" in t for t in textos)
@@ -143,7 +144,7 @@ def test_lamina_de_ubicacion(casa, tmp_path):  # noqa: F811
     [calle] = [t for t in doc.modelspace().query("TEXT[layer=='E-UBICACION']") if t.dxf.text == "CALLE 5"]
     assert (calle.dxf.align_point - r.dxf.align_point).magnitude * p.niveles[0].metros_por_unidad.valor > 1
     escribir_electrico(ruta, p, "arq", salida, Ubicacion())
-    assert "E4 UBICACIÓN" not in ezdxf.readfile(salida).layouts.names(), "vacía no sale"
+    assert "E5 UBICACIÓN" not in ezdxf.readfile(salida).layouts.names(), "vacía no sale"
 
 
 # --- Servidor ---
@@ -170,13 +171,13 @@ def test_de_la_ubicacion_al_plano(web, cfg, listo):  # noqa: F811
     ruta, datos = f"/api/proyectos/{p}/ubicacion", LUGAR.model_dump(mode="json")
     assert web.get(ruta).json()["crtm05"] is None and web.get(f"/api/proyectos/{p}/memoria").status_code == 404
     p, a = aprobada(web, cfg, listo)
-    assert "E4 UBICACIÓN" not in laminas(web, a) and web.get(f"/api/proyectos/{p}").json()["ubicacion"] is False
+    assert "E5 UBICACIÓN" not in laminas(web, a) and web.get(f"/api/proyectos/{p}").json()["ubicacion"] == {"cajetin": False, "lamina": False}
 
     assert web.put(ruta, json=datos).json()["crtm05"] == pytest.approx([490_866.10, 1_098_368.61], abs=0.02)
     procesar(cfg)
-    assert "E4 UBICACIÓN" in laminas(web, a), "el plano sale otra vez, sin aprobar de nuevo"
+    assert "E5 UBICACIÓN" in laminas(web, a), "el plano sale otra vez, sin aprobar de nuevo"
     d = web.get(f"/api/proyectos/{p}").json()
-    assert d["ubicacion"] and d["diseno"]["aprobacion"]
+    assert d["ubicacion"] == {"cajetin": False, "lamina": True} and d["diseno"]["aprobacion"]
     cuantos = len(filas(cfg, "SELECT id FROM trabajos"))
     assert web.put(ruta, json=datos).status_code == 200 and len(filas(cfg, "SELECT id FROM trabajos")) == cuantos, "sin cambios no se repite"
 
@@ -223,3 +224,76 @@ def test_quien_lee_la_ubicacion(base_datos):
 def test_ubicacion_estricta():
     with pytest.raises(ValidationError):
         Ubicacion.desde_json(json.dumps({"vias": [{"nombre": "x", "puntos": [[0, 0]]}]}))
+
+
+# --- Cajetín ---
+
+DUENO = Ubicacion(obra="Casa de prueba", propietario="Persona de Prueba", cedula="0-0000-0000", finca="0-000000-000", profesional="Ingeniera de Prueba", carne="IE-0000")
+
+
+def test_cajetin(casa, tmp_path):  # noqa: F811
+    ruta, p = casa
+    escribir_electrico(ruta, p, "arq", salida := tmp_path / "e.dxf", DUENO)
+    doc = ezdxf.readfile(salida)
+    hojas = [doc.layout(n) for n in doc.layouts.names() if n.startswith("E")]
+    assert len(hojas) == 4, "sin datos de lugar no hay lámina de ubicación"
+    for h in hojas:
+        textos = [t.dxf.text for t in h.query("TEXT")]
+        assert {"CASA DE PRUEBA", "PERSONA DE PRUEBA", "0-0000-0000", "0-000000-000", "INGENIERA DE PRUEBA", "IE-0000"} <= {*textos}
+        assert textos.count(REVISAR) == 2, "faltan el catastro y la dirección"
+        assert all(t.dxf.color == 1 for t in h.query("TEXT") if t.dxf.text == REVISAR)
+        assert all(15 < t.dxf.insert.y < 579 and t.dxf.insert.x > 15 for t in h.query("TEXT"))
+    assert not any("PERSONA DE PRUEBA" in t.dxf.text for t in doc.modelspace().query("TEXT"))
+
+
+def test_cajetin_con_textos_largos(casa, tmp_path):  # noqa: F811
+    """El dato más largo que se acepta no tapa la firma ni el número de lámina."""
+    ruta, p = casa
+    u = Ubicacion(obra="W" * 200, propietario="W" * 120, profesional="W " * 60, cedula="W" * 60, carne="W" * 60, catastro="W" * 60, finca="W" * 60, senas="W" * 200, distrito="W" * 60, canton="W" * 60, provincia="W" * 60)
+    escribir_electrico(ruta, p, "arq", salida := tmp_path / "e.dxf", u)
+    h = ezdxf.readfile(salida).layout("E1 ILUMINACIÓN")
+    y = {t.dxf.text: t.dxf.insert.y for t in h.query("TEXT")}
+    assert y["FIRMA"] - 32 > y["CONTENIDO"] + 5
+
+
+def test_del_cajetin_al_plano(web, cfg, listo):  # noqa: F811
+    p, a = aprobada(web, cfg, listo)
+    ruta = f"/api/proyectos/{p}/ubicacion"
+    assert web.put(ruta, json=DUENO.model_dump(mode="json")).status_code == 200
+    procesar(cfg)
+    assert "PERSONA DE PRUEBA" in web.get(f"/api/archivos/{a}/electrico").text
+    assert web.get(f"/api/proyectos/{p}").json()["ubicacion"] == {"cajetin": True, "lamina": False}
+    textos = [c.text for f in Document(io.BytesIO(web.get(f"/api/proyectos/{p}/memoria").content)).tables[0].rows for c in f.cells]
+    assert {"Persona de Prueba", "0-0000-0000", "Ingeniera de Prueba"} <= {*textos}
+    guardado = filas(cfg, "SELECT contenido FROM revisiones") + filas(cfg, "SELECT detalle::text AS contenido FROM auditoria")
+    assert not any("Persona de Prueba" in (x["contenido"] or "") for x in guardado), "el nombre no sale de su tabla"
+    # Otro proyecto del mismo equipo empieza con el profesional, y con nada más.
+    equipo = web.get(f"/api/proyectos/{p}").json()["equipo_id"]
+    otro = web.post("/api/proyectos", json={"nombre": "Otra", "uso": "operacion", "equipo": equipo}).json()["id"]
+    d = web.get(f"/api/proyectos/{otro}/ubicacion").json()
+    assert (d["obra"], d["profesional"], d["carne"], d["propietario"], d["finca"]) == ("Otra", "Ingeniera de Prueba", "IE-0000", None, None)
+
+
+def test_revision_de_antes_sin_tubo(casa):  # noqa: F811
+    """Lo aprobado cuando no se calculaba el tubo de la acometida sigue dando su memoria."""
+    _, p = casa
+    r = p.resultados
+    vieja = p.model_copy(update={"resultados": r.model_copy(update={"tableros": {k: t.model_copy(update={"tubo": None}) for k, t in r.tableros.items()}})})
+    escribir(vieja, b := io.BytesIO(), "Vieja")
+    tabla = next(t for t in Document(b).tables if t.rows[0].cells[0].text == "Tramo")
+    assert REVISAR in [c.text for c in tabla.rows[1].cells]
+
+
+def test_laminas_de_dos_archivos(casa, tmp_path):  # noqa: F811
+    """Cada planta en su archivo: las láminas se numeran seguidas."""
+    ruta, p = casa
+    n = p.niveles[0]
+    p = p.model_copy(update={"niveles": [n, n.model_copy(update={"id": "alta", "nombre": "Planta alta", "archivo_id": "arq2"})]})
+    nombres = []
+    for a in ("arq", "arq2"):
+        escribir_electrico(ruta, p, a, salida := tmp_path / f"{a}.dxf")
+        doc = ezdxf.readfile(salida)
+        suyas = [x for x in doc.layouts.names() if x.startswith("E")]
+        assert all(any(t.dxf.text.endswith(" DE 6") for t in doc.layout(x).query("TEXT")) for x in suyas)
+        nombres += suyas
+    assert [x.split()[0] for x in nombres] == [f"E{i}" for i in range(1, 7)]

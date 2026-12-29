@@ -13,7 +13,11 @@ El plano trae tres láminas A1 listas para imprimir (con dos plantas, son más):
 
 - **E1, iluminación:** luces, apagadores y sus circuitos, con la tabla B arriba a la derecha.
 - **E2, tomacorrientes:** tomacorrientes, equipos, telecomunicaciones y detectores.
-- **E3, cuadros:** tablero, simbología con alturas, notas, unifilar y detalle de puesta a tierra.
+- **E3, cuadros:** circuitos, datos del tablero (espacios, barras, libres), simbología con alturas, notas y unifilar.
+- **E4, detalles:** acometida con alturas y tubos, puesta a tierra y unifilar de telecomunicaciones.
+
+Todas llevan a la derecha el cajetín con proyecto, propietario, cédula, catastro, folio real, dirección, profesional, contenido, escala,
+fecha y número de lámina. Se llena en «Cajetín y ubicación».
 
 Son vistas del mismo modelo. Cada tramo lleva una raya por conductor.
 Todo va en capas `E-*` nuevas y con la marca de borrador.
@@ -26,7 +30,7 @@ Todo va en capas `E-*` nuevas y con la marca de borrador.
 | Circuitos, recorridos y resultados | `diseno/asentar.py` |
 | Avisos y reglas de ubicación | `diseno/revisar.py` |
 | Símbolos, capas y alturas | `diseno/catalogo.yaml` |
-| Plano, láminas, cuadros y unifilar | `diseno/plano.py`, `diseno/laminas.py`, `diseno/detalles.py`, `diseno/cuadros.py`, `diseno/unifilar.py` |
+| Plano, láminas, cuadros y unifilar | `diseno/plano.py`, `diseno/laminas.py`, `diseno/cajetin.py`, `diseno/detalles.py`, `diseno/telecom.py`, `diseno/cuadros.py`, `diseno/unifilar.py` |
 | Editor | `web/src/Diseno.tsx` |
 
 Por consola: `electricos proponer` y `electricos electrico`.

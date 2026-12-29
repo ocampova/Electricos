@@ -5,6 +5,11 @@ import { Alerta, mensaje } from "./comun";
 
 type Punto = [number, number]; // metros desde el centro, con el norte hacia arriba
 interface Datos {
+  obra: string | null;
+  propietario: string | null;
+  cedula: string | null;
+  profesional: string | null;
+  carne: string | null;
   provincia: string | null;
   canton: string | null;
   distrito: string | null;
@@ -97,7 +102,7 @@ export function Ubicacion({ p, cargar, fallo }: { p: Proyecto; cargar: () => Pro
       </main>
     );
   const poner = (c: Partial<Datos>) => setD({ ...d, ...c });
-  const texto = (k: "canton" | "distrito" | "senas" | "catastro" | "finca", nombre: string, max: number, ejemplo?: string) => (
+  const texto = (k: "obra" | "canton" | "distrito" | "senas" | "catastro" | "finca" | "propietario" | "cedula" | "profesional" | "carne", nombre: string, max: number, ejemplo?: string) => (
     <label className={k === "senas" ? "ancho" : undefined}>
       {nombre}
       <input value={d[k] ?? ""} maxLength={max} placeholder={ejemplo} onChange={(e) => poner({ [k]: e.target.value.trim() ? e.target.value : null })} />
@@ -177,11 +182,26 @@ export function Ubicacion({ p, cargar, fallo }: { p: Proyecto; cargar: () => Pro
   const ajustando = modo === "regla" || modo === "casa";
   return (
     <main className="pagina datos lugar">
-      <h1>Ubicación</h1>
-      <p className="suave">Sale como una lámina más del plano eléctrico. Si el plano arquitectónico ya trae la ubicación con sus coordenadas, no hace falta llenarla.</p>
+      <h1>Cajetín y ubicación</h1>
+      <p className="suave">Solo salen en el plano y en la memoria de cálculo. El asistente nunca los ve.</p>
       <form onSubmit={guardar}>
         <section>
+          <h2>Cajetín</h2>
+          <p className="menor">Va a la derecha de todas las láminas. Lo que deje vacío sale como REVISAR; el profesional sale en blanco.</p>
+          <div className="campos">
+            {texto("obra", "Proyecto", 200)}
+            {texto("propietario", "Propietario", 120)}
+            {texto("cedula", "Cédula", 60)}
+            {texto("catastro", "Plano catastrado", 60)}
+            {texto("finca", "Folio real (finca)", 60)}
+            {texto("profesional", "Profesional responsable", 120)}
+            {texto("carne", "Carné del CFIA", 60)}
+          </div>
+        </section>
+
+        <section>
           <h2>Dónde queda</h2>
+          <p className="menor">La dirección va en el cajetín. Con esto y el croquis se hace la lámina de ubicación, que no hace falta si el plano arquitectónico ya la trae.</p>
           <div className="campos">
             <label className="ancho">
               Coordenadas
@@ -202,8 +222,6 @@ export function Ubicacion({ p, cargar, fallo }: { p: Proyecto; cargar: () => Pro
             {texto("canton", "Cantón", 60)}
             {texto("distrito", "Distrito", 60)}
             {texto("senas", "Dirección", 200, "100 m norte de la escuela")}
-            {texto("catastro", "Plano catastrado", 60)}
-            {texto("finca", "Finca", 60)}
           </div>
         </section>
 
@@ -301,7 +319,7 @@ export function Ubicacion({ p, cargar, fallo }: { p: Proyecto; cargar: () => Pro
         <div className="final">
           <Alerta>{error}</Alerta>
           <div className="acciones">
-            <button className="principal" disabled={ocupado || !!p.entrega}>{ocupado ? "Guardando…" : "Guardar la ubicación"}</button>
+            <button className="principal" disabled={ocupado || !!p.entrega}>{ocupado ? "Guardando…" : "Guardar"}</button>
             <a className="boton" href={`#/proyecto/${p.id}`}>Volver al proyecto</a>
           </div>
         </div>

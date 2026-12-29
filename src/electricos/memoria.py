@@ -134,11 +134,13 @@ class Hoja:
 
 
 def comprobar(p: Proyecto, condiciones) -> None:
-    """El plano aprobado guarda sus resultados. Si hoy darían distinto, no se explica un número con otra cuenta."""
+    """El plano aprobado guarda sus resultados. Si hoy darían distinto, no se explica un número con otra cuenta.
+    Lo que entonces no se calculaba no está guardado, y sale en REVISAR."""
     hoy, _ = calcular(p.requisitos.servicio, condiciones, p.tableros, p.circuitos)
     for antes, ahora in ((p.resultados.tableros, hoy.tableros), (p.resultados.circuitos, hoy.circuitos)):
         for id_, r in ahora.items():
-            if id_ not in antes or any(_v(x) != _v(getattr(antes[id_], k)) for k, x in r if k != "falla_arco"):
+            if id_ not in antes or any(
+                    (v := getattr(antes[id_], k)) is not None and _v(x) != v.valor for k, x in r if k != "falla_arco"):
                 raise Desfasada
 
 
@@ -161,10 +163,11 @@ def escribir(p: Proyecto, destino: BinaryIO, nombre: str, u: Ubicacion | None = 
 
 
 def _identificacion(h: Hoja, p: Proyecto, nombre: str, u: Ubicacion | None, aprobacion: dict | None) -> None:
-    filas = [["Proyecto", nombre]]
-    filas += [[a.capitalize().replace("crtm05", "CRTM05"), b or REVISAR] for a, b in filas_de_ubicacion(u)] if u and not u.vacia else [["Ubicación", REVISAR]]
+    u = u or Ubicacion()
+    filas = [["Proyecto", nombre], ["Propietario", u.propietario or REVISAR], ["Cédula", u.cedula or REVISAR]]
+    filas += [[a.capitalize().replace("crtm05", "CRTM05"), b or REVISAR] for a, b in filas_de_ubicacion(u)]
     filas += [["Diseño", f"Revisión {p.revision}" + (f", aprobada en el programa por {aprobacion['nombre']} el {aprobacion['cuando'].astimezone(HORA):%d/%m/%Y}" if aprobacion else "")],
-              ["Documento generado", f"{datetime.now(HORA):%d/%m/%Y}"], ["Profesional responsable", ""], ["Carné del CFIA", ""], ["Firma", ""]]
+              ["Documento generado", f"{datetime.now(HORA):%d/%m/%Y}"], ["Profesional responsable", u.profesional or ""], ["Carné del CFIA", u.carne or ""], ["Firma", ""]]
     h.tabla([], filas, [5, 12.7], 10)
     h.parrafo("Este documento es un borrador hecho por un programa a partir del diseño. Lo revisa, lo completa y lo firma el profesional responsable. "
               f"Donde dice {REVISAR} falta un dato o el programa no puede decidir.")
@@ -303,14 +306,14 @@ def _alimentadores(h: Hoja, p: Proyecto, m: Motor) -> None:
     for t in p.tableros:
         s = p.resultados.tableros[t.id]
         filas.append([_nombre(t), numero(_v(s.corriente_a), 1), f"2P-{numero(_v(s.interruptor_a))} A" if _v(s.interruptor_a) else REVISAR, calibre(_v(s.calibre_fase)),
-                      calibre(_v(s.calibre_neutro)), calibre(_v(s.calibre_tierra)), numero(t.longitud_alimentador_m.valor, 1), numero(_v(s.caida_pct), 2)])
-    h.tabla(["Tramo", "I (A)", "Protección", "Fases", "Neutro", "Tierra", "L (m)", "Caída %"], filas, [3.4, 1.6, 2.4, 2.4, 2.4, 2.4, 1.5, 1.6])
+                      calibre(_v(s.calibre_neutro)), calibre(_v(s.calibre_tierra)), _v(s.tubo) or REVISAR, numero(t.longitud_alimentador_m.valor, 1), numero(_v(s.caida_pct), 2)])
+    h.tabla(["Tramo", "I (A)", "Protección", "Fases", "Neutro", "Tierra", "Tubo", "L (m)", "Caída %"], filas, [3, 1.4, 2.2, 2.1, 2.1, 2.1, 1.7, 1.5, 1.6])
     v, a = m.r.por_id["servicio-vivienda"], _v(p.resultados.tableros[p.tableros[0].id].interruptor_a)
     if a and v.parametros["desde_a"] <= a <= v.parametros["hasta_a"]:
         h.parrafo(f"El conductor principal de una vivienda puede dimensionarse al {_pct(v.parametros['factor'])} de su protección (art. {v.articulo}): "
                   f"{a} A × {numero(v.parametros['factor'], 2)} = {numero(a * v.parametros['factor'], 1)} A.")
-    h.parrafo("La tierra de la acometida es el conductor al electrodo. La tubería de la acometida y de los alimentadores la define el profesional: "
-              f"{REVISAR}.")
+    h.parrafo("La tierra de la acometida es el conductor al electrodo y va fuera de su tubo. El tubo es el menor donde caben los conductores; "
+              f"la compañía eléctrica puede pedir uno mayor: {REVISAR}.")
 
 
 def _cortocircuito(h: Hoja, p: Proyecto, m: Motor) -> None:

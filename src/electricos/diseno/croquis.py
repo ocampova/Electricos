@@ -24,7 +24,7 @@ def escala(u: Ubicacion) -> int:
 def filas(u: Ubicacion) -> list[list[str]]:
     c = u.crtm05
     return [["PROVINCIA", u.provincia], ["CANTÓN", u.canton], ["DISTRITO", u.distrito], ["DIRECCIÓN", u.senas], ["PLANO CATASTRADO", u.catastro],
-            ["FINCA", u.finca], ["ESTE, CRTM05", c and f"{numero(c[0], 2)} m"], ["NORTE, CRTM05", c and f"{numero(c[1], 2)} m"]]
+            ["FOLIO REAL", u.finca], ["ESTE, CRTM05", c and f"{numero(c[0], 2)} m"], ["NORTE, CRTM05", c and f"{numero(c[1], 2)} m"]]
 
 
 def cuadro(u: Ubicacion) -> list[list[str]]:

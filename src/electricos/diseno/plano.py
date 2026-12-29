@@ -7,10 +7,11 @@ from ezdxf.enums import TextEntityAlignment as TA
 
 from electricos.calc.base import con_supuestos
 from electricos.diseno import cuadros
-from electricos.diseno.asentar import TABLERO, rutas
+from electricos.diseno.asentar import TABLERO, espacios, rutas
 from electricos.diseno.catalogo import catalogo, clase
-from electricos.diseno import croquis, detalles
-from electricos.diseno.laminas import Zona, agregar_laminas
+from electricos.diseno import croquis, detalles, telecom
+from electricos.diseno.cajetin import Cajetin
+from electricos.diseno.laminas import OCULTAS, Zona, agregar_laminas
 from electricos.diseno.lienzo import (Lienzo, al_archivo, cajas, crear_bloques, crear_capas, crear_estilo, espacio_libre)
 from electricos.diseno.unifilar import ANCHO as ANCHO_UNIFILAR
 from electricos.diseno.unifilar import alto as alto_unifilar
@@ -171,17 +172,22 @@ def _tabla(z: Lienzo, x: float, y: float, titulo: str, filas: list[list[str]], a
                 continue
             # Un texto largo se estrecha para no salir de su columna.
             cabe = (anchos[k] - 0.1) / (len(s) * LETRA * 0.95) if s else 1
-            z.texto(s, (cx + 0.05, cy), LETRA, "cuadros", color=ROJO if s == cuadros.REVISAR else 256, ancho=round(min(1, cabe), 2))
+            z.texto(s, (cx + 0.05, cy), LETRA, "cuadros", color=ROJO if cuadros.REVISAR in s else 256, ancho=round(min(1, cabe), 2))
     return y - len(filas) * alto
 
 
 ANCHOS = [0.55, 0.55, 3.2, 1.2, 0.45, 0.55, 0.65, 0.95, 1.05, 1.25, 1.05, 1.5, 1.05, 0.65, 0.85, 1.35]
 ANCHO = sum(ANCHOS)
 ALTO_MARCA = 0.8
+ANCHO_DETALLES = 28.0
 
 
 def _alto(p: Proyecto) -> float:
-    return ALTO_MARCA + 0.6 + 14 * FILA + (len(p.circuitos) + 7 * len(p.tableros)) * FILA + 1.3 * len(p.tableros) + 0.3 + (len(cuadros.simbologia(p)) + 1) * FILA * 1.6 + 0.8 + 8 * FILA
+    """Lo mismo que dibuja `_cuadros`: si se pasa, la lámina baja de escala sin necesidad."""
+    condiciones = con_supuestos(p.requisitos.condiciones)[0]
+    tableros = sum(1.3 + FILA * (1 + sum(c.tablero_id == t.id for c in p.circuitos) + len(espacios(p, t)) + len(cuadros.sin_circuito(p, condiciones, t))
+                                 + len(cuadros.del_tablero(p, condiciones, t))) for t in p.tableros)
+    return ALTO_MARCA + 0.3 + 14 * FILA + tableros + 0.8 + len(cuadros.simbologia(p)) * FILA * 1.6 + 0.2
 
 
 def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
@@ -195,8 +201,8 @@ def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
     for t in p.tableros:
         titulo = f"TABLERO {t.id}, 120/240 V, 1 FASE, 3 HILOS"
         titulo += f", {plantas[t.nivel_id]}{f', VIENE DE {t.alimentado_por}' if t.alimentado_por else ''}" if len(p.tableros) > 1 else ""
-        y = _tabla(z, 0, y - 0.5, titulo, [cuadros.CIRCUITOS, *cuadros.de_circuitos(p, condiciones, t)], ANCHOS)
-        y = _tabla(z, 0, y - 0.2, "", [list(f) for f in cuadros.del_tablero(p, condiciones, t)], [4.3, 3])
+        y = _tabla(z, 0, y - 0.5, titulo, [cuadros.CIRCUITOS, *cuadros.de_circuitos(p, condiciones, t), *cuadros.sin_circuito(p, condiciones, t)], ANCHOS)
+        y = _tabla(z, 0, y - 0.2, "", [list(f) for f in cuadros.del_tablero(p, condiciones, t)], [4.3, 8.4])
     _tabla(z, 0, y - 0.5, "SIMBOLOGÍA Y ALTURA DE MONTAJE", [list(f) for f in cuadros.simbologia(p)], [0.8, 4, 1.8], bloques=bloques)
 
 
@@ -215,12 +221,21 @@ def _notas(z: Lienzo, x: float, y: float, notas: list[str], ancho: float) -> flo
     return y
 
 
+def _cajetin(p: Proyecto, archivo_id: str, u: Ubicacion) -> Cajetin:
+    """Las láminas se numeran seguidas aunque cada planta venga en su archivo. La primera planta lleva además las que no son de una planta."""
+    propias = {a: len(OCULTAS) * sum(n.archivo_id == a and bool(n.metros_por_unidad.valor) for n in p.niveles) for a in dict.fromkeys(n.archivo_id for n in p.niveles)}
+    propias[p.niveles[0].archivo_id] += 2 + (not u.vacia)
+    lista = list(propias)
+    return Cajetin(u, sum(propias[a] for a in lista[:lista.index(archivo_id)]), sum(propias.values()))
+
+
 def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str, u: Ubicacion | None = None) -> None:
     """Solo agrega: capas, bloques y entidades nuevas. Lo que ya estaba no se toca."""
     niveles = [n for n in p.niveles if n.archivo_id == archivo_id and n.metros_por_unidad.valor]
     if not niveles or not p.tableros:
         raise ValueError("La revisión no tiene un diseño para este archivo")
-    ocupado = cajas(doc)
+    u = u or Ubicacion()
+    datos, ocupado = _cajetin(p, archivo_id, u), cajas(doc)
     if not doc.linetypes.has_entry("DASHED"):
         doc.linetypes.add("DASHED", [0.75, 0.5, -0.25])
     estilo, capas = crear_estilo(doc), crear_capas(doc)
@@ -232,27 +247,31 @@ def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str, u: Ubicacion |
             (x0, _), (_, y1) = n.region
             doc.modelspace().add_text(MARCA, height=0.25 / f, dxfattribs={"layer": capas["borrador"], "style": estilo}).set_placement((x0, y1 + 0.4 / f))
     if p.niveles[0].archivo_id != archivo_id:
-        agregar_laminas(doc, p, niveles, capas, estilo, None, None)
+        agregar_laminas(doc, p, niveles, capas, estilo, datos)
         return  # los cuadros van una sola vez, con la primera planta
     n, f = niveles[0], niveles[0].metros_por_unidad.valor
     (_, _), (x1, y1) = n.region or ((0, 0), (max(c[2] for c in ocupado), max(c[3] for c in ocupado)))
-    alto, ancho = max(_alto(p), alto_unifilar(p) + detalles.ALTO), ANCHO + 1.5 + ANCHO_UNIFILAR
+    alto, ancho = max(_alto(p), alto_unifilar(p)), ANCHO + 1.5 + ANCHO_UNIFILAR
     x = espacio_libre(ocupado, x1 + 1.5 / f, y1 - alto / f, y1, ancho / f, 1 / f)
     _cuadros(Lienzo(doc, capas, estilo, lambda q: (x + q[0] / f, y1 + q[1] / f), f), p, bloques)
     dx = x + (ANCHO + 1.5) / f
     dibujar_unifilar(Lienzo(doc, capas, estilo, lambda q: (dx + q[0] / f, y1 + q[1] / f), f), p)
-    dy = y1 - (alto_unifilar(p) + 0.5) / f
-    detalles.puesta_a_tierra(Lienzo(doc, capas, estilo, lambda q: (dx + q[0] / f, dy + q[1] / f), f), p)
-    arriba, lugar = y1 - (ALTO_MARCA - 0.1) / f, None
-    if u and not u.vacia:
-        ux = espacio_libre(ocupado, x + (ancho + 2) / f, y1 - croquis.ALTO / f, y1, croquis.ANCHO / f, 1 / f)
+    arriba, propias = y1 - (ALTO_MARCA - 0.1) / f, [("CUADROS Y UNIFILAR", Zona(x, y1 - alto / f, x + ancho / f, y1 + 0.2 / f, f), False)]
+    # Los detalles van en dos columnas: la acometida y la tierra a la izquierda, telecomunicaciones a la derecha.
+    fondo = max(2 * detalles.ALTO, telecom.alto(p))
+    ex = espacio_libre(ocupado, x + (ancho + 2) / f, y1 - fondo / f, y1, ANCHO_DETALLES / f, 1 / f)
+    for dibujo, qx, qy in ((detalles.acometida, 0, 0), (detalles.puesta_a_tierra, 0, detalles.ALTO + 0.4), (telecom.dibujar, 14.2, 0)):
+        dibujo(Lienzo(doc, capas, estilo, lambda q, qx=qx, qy=qy: (ex + (q[0] + qx) / f, y1 + (q[1] - qy) / f), f), p)
+    propias.append(("DETALLES Y TELECOMUNICACIONES", Zona(ex - 0.2 / f, y1 - (fondo + 0.4) / f, ex + ANCHO_DETALLES / f, y1 + 0.2 / f, f), True))
+    if not u.vacia:
+        ux = espacio_libre(ocupado, ex + (ANCHO_DETALLES + 2) / f, y1 - croquis.ALTO / f, y1, croquis.ANCHO / f, 1 / f)
         z = Lienzo(doc, capas, estilo, lambda q: (ux + q[0] / f, y1 + q[1] / f), f)
         croquis.dibujar(z, u)
         abajo = _tabla(z, croquis.LADO + 1.6, -0.5, "LOCALIZACIÓN", croquis.cuadro(u), [2.2, 5.2])
         _notas(z, croquis.LADO + 1.6, abajo - 0.4, croquis.notas(u), 7.4)
-        lugar = Zona(ux - 0.2 / f, y1 - croquis.ALTO / f, ux + croquis.ANCHO / f, y1, f)
-    agregar_laminas(doc, p, niveles, capas, estilo, Zona(x, y1 - alto / f, x + ancho / f, y1 + 0.2 / f, f),
-                    Zona(x + (ANCHO - 6.1) / f, arriba - (0.5 + 14 * FILA) / f, x + (ANCHO + 0.1) / f, arriba, f), lugar)
+        propias.append(("UBICACIÓN", Zona(ux - 0.2 / f, y1 - croquis.ALTO / f, ux + croquis.ANCHO / f, y1, f), True))
+    agregar_laminas(doc, p, niveles, capas, estilo, datos,
+                    Zona(x + (ANCHO - 6.1) / f, arriba - (0.5 + 14 * FILA) / f, x + (ANCHO + 0.1) / f, arriba, f), propias)
 
 
 def escribir_electrico(original: Path, p: Proyecto, archivo_id: str, salida: Path, u: Ubicacion | None = None) -> None:

@@ -170,9 +170,10 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
   const planos_: ReactNode = actual < 4 ? null : (
     <>
       <p>
-        El DXF es el plano original intacto, con la instalación, los cuadros{p.ubicacion ? ", el unifilar y la ubicación" : " y el unifilar"} en capas nuevas. La memoria de cálculo es un Word para que el ingeniero la complete y la firme. Los dos son borradores.
+        El DXF es el plano original intacto, con la instalación, los cuadros, los unifilares{p.ubicacion.lamina ? ", los detalles y la ubicación" : " y los detalles"} en capas nuevas. La memoria de cálculo es un Word para que el ingeniero la complete y la firme. Los dos son borradores.
       </p>
-      {!p.ubicacion && !p.entrega && <p>Sin lámina de ubicación. El CFIA la pide si el plano arquitectónico no la trae.</p>}
+      {!p.ubicacion.cajetin && !p.entrega && <p>Falta el propietario en el cajetín de las láminas.</p>}
+      {!p.ubicacion.lamina && !p.entrega && <p>Sin lámina de ubicación. El CFIA la pide si el plano arquitectónico no la trae.</p>}
       <div className="acciones">
       {z!.planos.map((a) =>
         a.estado === "listo" ? (
@@ -191,7 +192,7 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
         </a>
         <a className="boton" href={`#/proyecto/${p.id}/ubicacion`}>
           <MapPin aria-hidden />
-          {p.ubicacion ? "Ver la ubicación" : "Agregar la ubicación"}
+          {p.ubicacion.cajetin || p.ubicacion.lamina ? "Cajetín y ubicación" : "Llenar el cajetín y la ubicación"}
         </a>
       </div>
     </>

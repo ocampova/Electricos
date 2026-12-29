@@ -1,8 +1,10 @@
 """Los cuadros que pide el reglamento del CFIA, como filas de texto. El DXF, la web y las pruebas usan los mismos."""
+import math
 import statistics
+from dataclasses import dataclass
 
 from electricos.calc.motor import SIN_NEUTRO
-from electricos.calc.reglas import NORMA
+from electricos.calc.reglas import NORMA, cargar
 from electricos.diseno.asentar import espacios
 from electricos.diseno.catalogo import catalogo
 
@@ -27,6 +29,55 @@ def acometida(condiciones) -> str:
     return f"{c.material_acometida.valor or c.material_conductor.valor or REVISAR} {c.aislamiento_acometida.valor or c.aislamiento.valor or REVISAR}".upper()
 
 
+def tubo(r, condiciones) -> str:
+    return f"{r.tubo.valor} {condiciones.canalizacion.valor}" if _v(r.tubo) else REVISAR
+
+
+@dataclass(frozen=True)
+class Panel:
+    """Los espacios de un tablero. `total` es None si no cabe en los tamaños de la regla."""
+    total: int | None
+    usados: int
+    libres: list[int]
+    supresor: list[int]
+    barras_a: int | None
+
+
+def panel(p, t) -> Panel:
+    c = cargar().por_id["criterio-espacios"].parametros
+    ocupados = {i for lugar in espacios(p, t).values() for i in lugar} | {i for x in p.circuitos if x.tablero_id == t.id for i in x.posiciones}
+    supresor = []
+    if t.alimentado_por is None:
+        i = next(i for i in range(1, 200) if not {i, i + 2} & ocupados)
+        supresor = [i, i + 2]
+        ocupados |= {*supresor}
+    total = next((n for n in c["espacios"] if n >= max(ocupados, default=0) and n - len(ocupados) >= math.ceil(n * c["libre"])), None)
+    a = _v(p.resultados.tableros[t.id].interruptor_a)
+    return Panel(total, len(ocupados), [i for i in range(1, (total or 0) + 1) if i not in ocupados], supresor, next((b for b in c["barras_a"] if a and b >= a), None))
+
+
+def _seguidos(lista: list[int]) -> str:
+    """12, 14 a 24"""
+    tramos: list[list[int]] = []
+    for i in lista:
+        if tramos and tramos[-1][-1] == i - 1:
+            tramos[-1].append(i)
+        else:
+            tramos.append([i])
+    return ", ".join(str(x[0]) if len(x) == 1 else f"{x[0]}{',' if len(x) == 2 else ' A'} {x[-1]}" for x in tramos)
+
+
+def sin_circuito(p, condiciones, t) -> list[list[str]]:
+    """Las filas del cuadro que no son circuitos: el supresor y los espacios libres."""
+    q, s, filas = panel(p, t), cargar().valor("criterio-espacios", "supresor"), []
+    if q.supresor:
+        filas.append(["-".join(map(str, q.supresor)), "SPD", "SUPRESOR DE SOBRETENSIONES", "-", "240", "AB", "2", numero(s["interruptor_a"]), *[calibre(s["calibre"])] * 3,
+                      condiciones.aislamiento.valor or REVISAR, f"{s['tubo']} {condiciones.canalizacion.valor}", "-", "-", "-"])
+    if q.libres:
+        filas.append(["-", "-", f"LIBRES: {_seguidos(q.libres)}", *["-"] * (len(CIRCUITOS) - 3)])
+    return filas
+
+
 CIRCUITOS = ["ESP.", "CIRC.", "DESCRIPCIÓN", "VA", "V", "FASE", "POLOS", "PROT. (A)", "FASES", "NEUTRO", "TIERRA", "AISLAMIENTO",
              "TUBO", "L (m)", "CAÍDA %", "PROTECCIÓN"]
 
@@ -41,7 +92,7 @@ def de_circuitos(p, condiciones, t=None) -> list[list[str]]:
         demanda = _v(r.demanda_w)
         filas.append(["-".join(map(str, lugar)), id_, f"TABLERO {id_}", numero(demanda and fp and demanda / fp), "240", "AB", "2", numero(_v(r.interruptor_a)),
                       calibre(_v(r.calibre_fase)), calibre(_v(r.calibre_neutro)), calibre(_v(r.calibre_tierra)),
-                      (condiciones.aislamiento_acometida.valor or condiciones.aislamiento.valor or REVISAR), REVISAR,
+                      (condiciones.aislamiento_acometida.valor or condiciones.aislamiento.valor or REVISAR), tubo(r, condiciones),
                       numero(h.longitud_alimentador_m.valor, 1), numero(_v(r.caida_pct), 2), "-"])
     for c in sorted((c for c in p.circuitos if c.tablero_id == t.id), key=lambda c: c.posiciones):
         r = p.resultados.circuitos[c.id]
@@ -50,7 +101,7 @@ def de_circuitos(p, condiciones, t=None) -> list[list[str]]:
         filas.append([
             "-".join(map(str, c.posiciones)), c.id, c.descripcion.upper(), "SIN CÁLCULO" if c.uso == "bano" else numero(va), str(c.volts), "".join(c.fases),
             str(len(c.fases)), numero(_v(r.interruptor_a)), calibre(_v(r.calibre_fase)), calibre(_v(r.calibre_neutro)), calibre(_v(r.calibre_tierra)),
-            condiciones.aislamiento.valor or REVISAR, f"{r.tubo.valor} {condiciones.canalizacion.valor}" if _v(r.tubo) else REVISAR,
+            condiciones.aislamiento.valor or REVISAR, tubo(r, condiciones),
             numero(c.longitud_m.valor, 1), "-" if c.uso == "bano" else numero(_v(r.caida_pct), 2), especial])
     return filas
 
@@ -80,9 +131,25 @@ def del_tablero(p, condiciones, t=None) -> list[tuple[str, str]]:
 
     def amperios(f: str) -> str:
         return numero(sum(por_fase[f]) / fp / 120 if fp and None not in por_fase[f] else None, 1)
-    return [("CORRIENTE CONECTADA FASE A / B", f"{amperios('A')} / {amperios('B')} A"), ("CORRIENTE DEMANDADA", f"{numero(_v(r.corriente_a), 1)} A"),
-            ("CORTOCIRCUITO DISPONIBLE", f"{numero(_v(r.capacidad_interruptiva_a))} A" if _v(r.capacidad_interruptiva_a) else REVISAR),
-            *([("SUPRESOR DE SOBRETENSIONES", "SÍ" if _v(r.supresor_sobretensiones) else REVISAR)] if t.alimentado_por is None else [])]
+    q, icc, a = panel(p, t), _v(r.capacidad_interruptiva_a), _v(r.interruptor_a)
+    cargas = [c.carga_w.valor for c in p.circuitos if c.tablero_id in suyos and c.uso != "bano"]
+    total, demanda = sum(cargas) if cargas and None not in cargas else None, _v(r.demanda_w)
+    metros = t.longitud_alimentador_m.valor
+    return [("TIPO", "PARA EMPOTRAR, 120/240 V, 1 FASE, 3 HILOS, CON BARRAS DE NEUTRO Y TIERRA"),
+            ("ESPACIOS", f"{q.total}: {q.usados} USADOS Y {len(q.libres)} LIBRES" if q.total else REVISAR), ("BARRAS", f"{q.barras_a} A" if q.barras_a else REVISAR),
+            ("PROTECCIÓN", (f"2P-{a} A" if a else REVISAR) + (f", EN EL TABLERO {t.alimentado_por}" if t.alimentado_por else ", PRINCIPAL")),
+            ("ALIMENTACIÓN", alimentacion(r, condiciones, t.alimentado_por is None)), ("LONGITUD", f"{numero(metros, 1)} m" if metros else REVISAR),
+            ("CARGA CONECTADA / DEMANDADA", f"{numero(total and fp and total / fp)} / {numero(demanda and fp and demanda / fp)} VA"),
+            ("FACTOR DE DEMANDA / DE POTENCIA", f"{numero(demanda / total if demanda and total else None, 2)} / {numero(fp, 2)}"),
+            ("CORRIENTE CONECTADA FASE A / B", f"{amperios('A')} / {amperios('B')} A"), ("CORRIENTE DEMANDADA", f"{numero(_v(r.corriente_a), 1)} A"),
+            ("CORTOCIRCUITO DISPONIBLE", f"{numero(icc)} A" if icc else REVISAR)]
+
+
+def alimentacion(r, condiciones, principal: bool) -> str:
+    """Los conductores que llegan a un tablero y su tubo. La tierra de la acometida va aparte, al electrodo."""
+    neutro = calibre(_v(r.calibre_neutro))
+    return (f"2 FASES {calibre(_v(r.calibre_fase))}, {neutro if neutro == 'SIN NEUTRO' else 'NEUTRO ' + neutro}{'' if principal else ', TIERRA ' + calibre(_v(r.calibre_tierra))}, "
+            f"{acometida(condiciones)}, TUBO {tubo(r, condiciones)}")
 
 
 def alturas(p) -> dict[str, float | None]:

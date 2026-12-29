@@ -1,6 +1,6 @@
-"""Dónde está la casa: lo que pide el art. 14.1 del reglamento del CFIA.
+"""Los datos del cajetín y dónde está la casa, que es lo que pide el art. 14.1 del reglamento del CFIA.
 
-Va aparte del JSON del proyecto, que no lleva direcciones ni número de plano. El asistente nunca la recibe.
+Va aparte del JSON del proyecto, que no lleva nombres, direcciones ni número de plano. El asistente nunca la recibe.
 """
 import math
 import re
@@ -34,6 +34,11 @@ class Referencia(Modelo):
 
 
 class Ubicacion(Modelo):
+    obra: Annotated[str, Field(min_length=1, max_length=200, pattern=r"\S")] | None = None  # el nombre del proyecto en el cajetín
+    propietario: Annotated[str, Field(min_length=1, max_length=120, pattern=r"\S")] | None = None
+    cedula: Corto | None = None
+    profesional: Annotated[str, Field(min_length=1, max_length=120, pattern=r"\S")] | None = None
+    carne: Corto | None = None
     provincia: Corto | None = None
     canton: Corto | None = None
     distrito: Corto | None = None
@@ -53,7 +58,8 @@ class Ubicacion(Modelo):
 
     @property
     def vacia(self) -> bool:
-        return self == Ubicacion(ancho_m=self.ancho_m)
+        """Sin nada que dibujar en la lámina de ubicación; puede tener los datos del cajetín."""
+        return not any((self.provincia, self.canton, self.distrito, self.senas, self.coordenadas, self.lote, self.vias, self.referencias))
 
 
 def a_crtm05(latitud: float, longitud: float) -> tuple[float, float]:

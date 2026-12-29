@@ -16,6 +16,7 @@ export function Ayuda({ equipo }: { equipo?: string }) {
           <li><strong>Confirme los cuartos.</strong> El programa los encuentra solo. Usted revisa que los nombres y las medidas estén bien.</li>
           <li><strong>Revise la instalación.</strong> Tomacorrientes, luces, apagadores y circuitos ya vienen puestos. Arrastre lo que quiera mover, o escriba el cambio en «Pedir cambios».</li>
           <li><strong>Descargue el plano eléctrico.</strong> Es su mismo plano, con la instalación, los cuadros y el unifilar en capas nuevas. Ahí mismo sale la memoria de cálculo en Word.</li>
+          <li><strong>Llene el cajetín</strong> con el propietario, la cédula y los datos del registro. Sale en todas las láminas.</li>
           <li><strong>Agregue la ubicación</strong> si el plano arquitectónico no la trae. Copie las coordenadas del mapa y calque las calles sobre una captura de pantalla.</li>
         </ol>
         <p className="suave">El resultado es un borrador: un ingeniero tiene que revisarlo y firmarlo.</p>

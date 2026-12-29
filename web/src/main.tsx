@@ -97,7 +97,7 @@ function App() {
   const enBase = seccion === "equipo" && (parte === "conocimiento" || parte === "aprendizaje");
   const error = conError?.donde === location.hash ? conError.texto : null; // el de otra página ya no importa
   const abierto = p?.archivos.find((a) => a.id === archivo);
-  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Cuartos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : parte === "ubicacion" ? "Ubicación" : parte === "diseno" ? "Instalación" : undefined);
+  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Cuartos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : parte === "ubicacion" ? "Cajetín y ubicación" : parte === "diseno" ? "Instalación" : undefined);
   useEffect(() => {
     document.title = [pagina ?? (enBase ? "Base de conocimiento" : seccion === "ayuda" ? "Ayuda" : undefined), p?.nombre, "Eléctricos"].filter(Boolean).join(" · ");
   }, [pagina, p, enBase, seccion]);

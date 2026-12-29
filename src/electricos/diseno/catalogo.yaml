@@ -134,7 +134,7 @@ tipos:
     volts: null
     muro: true
     capa: tablero
-    altura_m: 1.7
+    altura_m: 1.8
     simbolo: {circulos: [[0, 0.15, 0.13]], lineas: [[0, 0, 0, 0.02]], texto: M, texto_en: [0, 0.15]}
   tablero:
     nombre: Tablero principal

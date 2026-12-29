@@ -69,8 +69,8 @@ export interface Proyecto {
   archivos: Archivo[];
   recintos: { revision: number; cantidad: number; archivos: string[]; pendientes: number; aprobacion: Aprobacion | null } | null;
   requisitos: { completados: boolean; equipos: number; pendientes: number } | null;
-  /** Hay algo escrito o dibujado en la ubicación. */
-  ubicacion: boolean;
+  /** Si ya hay propietario para el cajetín, y algo que dibujar en la lámina de ubicación. */
+  ubicacion: { cajetin: boolean; lamina: boolean };
   diseno: { dispositivos: number; pendientes: number; aprobacion: AprobacionDiseno | null; planos: { id: string; nombre_original: string; estado: Archivo["estado"]; error: string | null }[] } | null;
   /** Si está entregado, nada lo cambia hasta reabrirlo. `archivo` es el DXF final, si hubo. */
   entrega: { cuando: string; nombre: string; archivo: string | null } | null;

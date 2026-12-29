@@ -1,10 +1,13 @@
 """Láminas para imprimir: iluminación, tomacorrientes y cuadros. Son vistas del mismo modelo, así que no repiten nada."""
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ezdxf.document import Drawing
 from ezdxf.enums import TextEntityAlignment as TA
 
+from electricos.diseno import cajetin
+from electricos.diseno.cajetin import Cajetin
 from electricos.diseno.lienzo import _libre, al_archivo
 from electricos.extract.control import MARCA
 from electricos.modelo import Nivel, Proyecto
@@ -38,18 +41,19 @@ def _de_planta(p: Proyecto, n: Nivel) -> Zona:
     return Zona(min(xs) - 2 / f, min(ys) - 2 / f, max(xs) + 2 / f, max(ys) + 2 / f, f)
 
 
-def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict[str, str], estilo: str, cuadros: Zona | None, resumen: Zona | None,
-                    ubicacion: Zona | None = None) -> None:
+def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict[str, str], estilo: str, datos: Cajetin, resumen: Zona | None = None,
+                    propias: Sequence[tuple[str, Zona, bool]] = ()) -> None:
+    """`propias` son las que no son de una planta: título, zona y si llevan su escala dentro."""
     if doc.dxfversion <= "AC1009":  # el formato R12 no admite varias láminas
         return
     ventanas = _libre(doc.layers.has_entry, "E-VENTANAS")
     doc.layers.add(ventanas, color=8).dxf.plot = 0
-    numero = 0
+    numero = datos.desde
 
     def lamina(titulo: str, zona: Zona, ocultas: tuple[str, ...] = (), al_lado: Zona | None = None, indicada: bool = False) -> None:
         nonlocal numero
         numero += 1
-        ancho, alto = PAPEL[0] - 2 * MARGEN, PAPEL[1] - 2 * MARGEN - CABEZA
+        ancho, alto = PAPEL[0] - 2 * MARGEN - cajetin.ANCHO, PAPEL[1] - 2 * MARGEN - CABEZA
         libre = ancho - (al_lado.en_papel(50)[0] + 10 if al_lado else 0)
         escala = next((e for e in ESCALAS if (m := zona.en_papel(e))[0] <= libre and m[1] <= alto), ESCALAS[-1])
         base = re.sub(r'[<>/\\":;?*|=`,]', " ", f"E{numero} {titulo}")[:60].strip()
@@ -57,13 +61,15 @@ def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict
         hoja.page_setup(size=PAPEL, margins=(0, 0, 0, 0), units="mm")
         hoja.add_lwpolyline([(MARGEN, MARGEN), (PAPEL[0] - MARGEN, MARGEN), (PAPEL[0] - MARGEN, PAPEL[1] - MARGEN), (MARGEN, PAPEL[1] - MARGEN)],
                             close=True, dxfattribs={"layer": capas["cuadros"], "lineweight": 50})
-        arriba = PAPEL[1] - MARGEN
+        arriba, derecha = PAPEL[1] - MARGEN, PAPEL[0] - MARGEN - cajetin.ANCHO
+        dice = "INDICADA" if indicada else f"1:{escala}"
 
-        def texto(s: str, x: float, y: float, h: float, capa: str, al: TA = TA.MIDDLE_LEFT) -> None:
-            hoja.add_text(s, height=h, dxfattribs={"layer": capas[capa], "style": estilo}).set_placement((x, y), align=al)
+        def texto(s: str, x: float, y: float, h: float, capa: str, al: TA = TA.MIDDLE_LEFT, rojo: bool = False) -> None:
+            hoja.add_text(s, height=h, dxfattribs={"layer": capas[capa], "style": estilo, "color": 1 if rojo else 256}).set_placement((x, y), align=al)
         texto(f"E{numero}  {titulo}", MARGEN + 6, arriba - 9, 6, "cuadros")
-        texto("ESCALA INDICADA" if indicada else f"ESCALA 1:{escala}", MARGEN + 6, arriba - 19, 4, "cuadros")
-        texto(MARCA, PAPEL[0] - MARGEN - 6, arriba - 9, 6, "borrador", TA.MIDDLE_RIGHT)
+        texto(f"ESCALA {dice}", MARGEN + 6, arriba - 19, 4, "cuadros")
+        texto(MARCA, derecha - 6, arriba - 9, 6, "borrador", TA.MIDDLE_RIGHT)
+        cajetin.dibujar(hoja, texto, capas["cuadros"], datos, derecha, MARGEN, arriba, titulo, dice, numero)
 
         def ventana(z: Zona, e: int, x: float, y: float, sin: tuple[str, ...] = ()) -> None:
             w, h = z.en_papel(e)
@@ -73,13 +79,11 @@ def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict
         ventana(zona, escala, MARGEN + libre / 2, MARGEN + alto / 2 if h < alto else MARGEN + h / 2, ocultas)
         if al_lado:  # el reglamento pide el resumen arriba a la derecha de la primera lámina
             w, h = al_lado.en_papel(50)
-            ventana(al_lado, 50, PAPEL[0] - MARGEN - 5 - w / 2, arriba - CABEZA - h / 2)
+            ventana(al_lado, 50, derecha - 5 - w / 2, arriba - CABEZA - h / 2)
 
     for i, n in enumerate(niveles):
         for titulo, ocultas in OCULTAS.items():
             nombre = f"{titulo}{f' {n.nombre.upper()}' if len(p.niveles) > 1 else ''}"
-            lamina(nombre, _de_planta(p, n), ocultas, resumen if i == 0 and numero == 0 else None)
-    if cuadros:
-        lamina("CUADROS Y UNIFILAR", cuadros)
-    if ubicacion:
-        lamina("UBICACIÓN", ubicacion, indicada=True)
+            lamina(nombre, _de_planta(p, n), ocultas, resumen if i == 0 and numero == datos.desde else None)
+    for titulo, zona, indicada in propias:
+        lamina(titulo, zona, indicada=indicada)

@@ -29,8 +29,8 @@ Ubicación, simbología con alturas de montaje, unifilar, planta con todos los c
 puesta a tierra, notas y detalle de tableros. Cada circuito lleva posición, calibre, aislamiento, tubo, protección,
 polos, VA, tensión y **caída de tensión**. La tabla resumen B va arriba a la derecha de la primera lámina. La corriente de
 cortocircuito en cada tablero solo es obligatoria en el plano si hay transformador, pero la memoria de cálculo la pide (art. 32).
-La fase 5 genera el unifilar, la planta, los cuadros, la simbología, las notas y la tabla B. También el detalle de
-puesta a tierra, y la tabla B en su lugar. La lámina de ubicación sale si alguien la
+La fase 5 genera los unifilares, la planta, los cuadros, la simbología, las notas y la tabla B. También los detalles de
+acometida y de puesta a tierra, el cajetín, y la tabla B en su lugar. La lámina de ubicación sale si alguien la
 llena, con coordenadas en CRTM05. La memoria de cálculo trae demanda, cortocircuito y coordinación, que es lo que pide el art. 32.
 
 ## Valores de las reglas
@@ -52,6 +52,8 @@ aprobar cada regla.
 | Separación en encimera (1,20 m), salidas exteriores y de cochera, espacio frente al tablero, iluminación mínima | Sin segunda fuente |
 | Aluminio: tierra de 100 A (#6) y 200 A (#4), y electrodo hasta 3/0 | Coinciden |
 | Aluminio: ampacidad, resistencia, calibres pequeños, resto de tierra y electrodo; áreas del XHHW-2 | **Sin segunda fuente.** Cumplen la relación física entre resistencia y área |
+| Altura del medidor (1,75 a 2 m) y de la conduleta (3 m), tubo expuesto metálico | Leído en la guía de Coopeguanacaste de 2024, que remite a la norma AR-NT-SUINAC de ARESEP. No leí esa norma ni las guías de otras compañías |
+| Tamaño del tablero, supresor y telecomunicaciones | Criterio de diseño, no norma |
 | Detectores de humo: ubicación y distancias | Sin segunda fuente. No confirmé que sean obligatorios en Costa Rica, ni en qué viviendas |
 | Coeficientes de temperatura del cobre y del aluminio, para el cortocircuito | Sin segunda fuente |
 | Margen de carga continua y de motores, columna de los terminales, lista de protecciones | Sin segunda fuente |

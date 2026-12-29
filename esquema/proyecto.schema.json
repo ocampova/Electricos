@@ -1647,6 +1647,17 @@
             }
           ],
           "default": null
+        },
+        "tubo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "ResultadosTablero",

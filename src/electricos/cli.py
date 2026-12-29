@@ -226,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
         c.add_argument("proyecto", type=Path, help="JSON de la revisión")
         c.add_argument("archivo_id")
         c.add_argument("salida", type=Path)
-        c.add_argument("--ubicacion", type=Path, help="JSON con la ubicación, para agregar esa lámina")
+        c.add_argument("--ubicacion", type=Path, help="JSON con los datos del cajetín y la ubicación")
         c.add_argument("--limite-mb", type=int)
         c.set_defaults(f={"control": _control, "electrico": _electrico}[orden])
     c = sub.add_parser("proponer", help="ubica tomacorrientes, luces, equipos y tablero en una revisión")

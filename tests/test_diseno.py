@@ -15,10 +15,11 @@ from test_servidor import CLAVE, anonimo, cfg, crear, filas, subir, web  # noqa:
 from electricos.calc.base import area_por_planta, con_supuestos
 from electricos.calc.reglas import cargar
 from electricos.cli import main
-from electricos.diseno import cuadros, paredes
+from electricos.diseno import cajetin, cuadros, detalles, paredes, telecom
 from electricos.diseno.asentar import CIELO, asentar, espacios, rutas
 from electricos.diseno.catalogo import catalogo, clase
 from electricos.diseno.criterios import Casa, Criterios, _votos
+from electricos.diseno.cuadros import REVISAR
 from electricos.diseno.lienzo import espacio_libre
 from electricos.diseno.plano import agregar_electrico, escribir_electrico
 from electricos.diseno.propuesta import comparar, proponer
@@ -303,7 +304,8 @@ def test_laminas(dibujado):
     """Una de luces, una de tomacorrientes y una de cuadros, a escala, con la marca y sin lo de la otra."""
     _, plano, p = dibujado
     hojas = [plano.layout(n) for n in plano.layouts.names() if n.startswith("E")]
-    assert [h.name for h in hojas] == ["E1 ILUMINACIÓN", "E2 TOMACORRIENTES", "E3 CUADROS Y UNIFILAR"]
+    assert [h.name for h in hojas] == ["E1 ILUMINACIÓN", "E2 TOMACORRIENTES", "E3 CUADROS Y UNIFILAR", "E4 DETALLES Y TELECOMUNICACIONES"]
+    assert [next(t.dxf.text for t in h.query("TEXT") if " DE " in t.dxf.text and t.dxf.text[0].isdigit()) for h in hojas] == [f"{i} DE 4" for i in range(1, 5)]
     f = p.niveles[0].metros_por_unidad.valor
     for h, oculta, muestra in zip(hojas, ("E-TOMAS", "E-LUCES", None), ("E-LUCES", "E-TOMAS", "E-CUADROS")):
         textos = [t.dxf.text for t in h.query("TEXT")]
@@ -312,7 +314,7 @@ def test_laminas(dibujado):
         v = [x for x in h.query("VIEWPORT") if x.dxf.id != 1]
         assert v[0].dxf.view_height * f * 1000 / v[0].dxf.height == pytest.approx(escala)
         assert muestra not in v[0].frozen_layers and (oculta is None or oculta in v[0].frozen_layers)
-        assert all(15 <= x.dxf.center.x - x.dxf.width / 2 and x.dxf.center.x + x.dxf.width / 2 <= 826 for x in v), "se sale del marco"
+        assert all(15 <= x.dxf.center.x - x.dxf.width / 2 and x.dxf.center.x + x.dxf.width / 2 <= 826 - cajetin.ANCHO for x in v), "tapa el cajetín"
         assert all(15 <= x.dxf.center.y - x.dxf.height / 2 and x.dxf.center.y + x.dxf.height / 2 <= 579 for x in v)
     assert len([x for x in hojas[0].query("VIEWPORT") if x.dxf.id != 1]) == 2, "el resumen va en la primera lámina"
 
@@ -542,3 +544,68 @@ def test_televisor_frente_al_sofa_o_la_cama(mueble, donde):
     muebles = [N(recinto_id="r1", tipo=mueble[0], posicion=mueble[1])] if mueble else []
     p = Proponente(N(niveles=[N(id="N1")], recintos=[r], aberturas=[], muebles=muebles, dispositivos=[]))
     assert p.enfrente(r) is None if donde is None else p.paredes["r1"].punto(p.enfrente(r))[0] == donde
+
+
+# --- Tablero, acometida y telecomunicaciones ---
+
+
+def test_espacios_del_tablero(casa):
+    _, p = casa
+    t, c = p.tableros[0], cargar().por_id["criterio-espacios"].parametros
+    q, circuitos = cuadros.panel(p, t), {i for x in p.circuitos for i in x.posiciones}
+    assert not {*q.supresor} & circuitos and len(q.supresor) == 2
+    assert {*q.supresor, *circuitos, *q.libres} == {*range(1, q.total + 1)} and q.usados + len(q.libres) == q.total
+    assert len(q.libres) >= q.total * c["libre"] and q.total in c["espacios"] and q.barras_a >= p.resultados.tableros[t.id].interruptor_a.valor
+    menores = [n for n in c["espacios"] if n < q.total]
+    assert all(n < max(circuitos | {*q.supresor}) or n - q.usados < n * c["libre"] for n in menores), "es el más pequeño que sirve"
+    assert cuadros._seguidos([12, 14, 15, 16, 20, 21]) == "12, 14 A 16, 20, 21"
+
+
+def test_tablero_que_no_cabe(casa):
+    """Más circuitos que el tablero más grande: no se inventa un tamaño."""
+    _, p = casa
+    muchos = [p.circuitos[0].model_copy(update={"id": f"X{i}", "posiciones": [i]}) for i in range(1, 45)]
+    q = cuadros.panel(p.model_copy(update={"circuitos": muchos}), p.tableros[0])
+    assert q.total is None and q.libres == []
+
+
+def test_tubo_de_la_acometida(casa, dibujado):
+    """Los tres conductores caben al 40 %, y no cabrían en el tubo anterior. La tierra del electrodo va por fuera."""
+    _, p = casa
+    r, tabla = p.resultados.tableros[p.tableros[0].id], cargar().por_id["llenado-tubo"].parametros
+    area, tubos = 3 * tabla["conductores"]["THHN"][r.calibre_fase.valor], tabla["tubos"]["PVC"]
+    assert r.calibre_neutro.valor == r.calibre_fase.valor and r.tubo.reglas == ["llenado-tubo"]
+    assert r.tubo.valor == next(k for k, total in tubos.items() if area <= total * tabla["maximo"]["3"])
+    textos = [t.dxf.text for t in dibujado[1].modelspace().query("TEXT[layer=='E-UNIFILAR']")]
+    assert any(f"TUBO {r.tubo.valor} PVC" in t for t in textos) and not any(f"TUBO {REVISAR}" in t for t in textos)
+
+
+def test_bajante_metalico(casa):
+    """El tubo expuesto es EMT, que por dentro no mide lo mismo que el PVC."""
+    _, p = casa
+    r, tabla = p.resultados.tableros[p.tableros[0].id], cargar().por_id["llenado-tubo"].parametros
+    area = 3 * tabla["conductores"]["THHN"][r.calibre_fase.valor]
+    assert detalles.bajante(p) == next(k for k, total in tabla["tubos"]["EMT"].items() if area <= total * tabla["maximo"]["3"]) + " EMT"
+    sin = p.resultados.model_copy(update={"tableros": {k: t.model_copy(update={"calibre_fase": None}) for k, t in p.resultados.tableros.items()}})
+    assert detalles.bajante(p.model_copy(update={"resultados": sin})) == REVISAR
+
+
+def test_unifilar_de_telecomunicaciones(casa, dibujado):
+    _, p = casa
+    lista, c = telecom.salidas(p), cargar().por_id["criterio-telecom"].parametros
+    assert len(lista) == sum(d.tipo == "telecom" for d in p.dispositivos) and lista
+    assert sum(tele for _, tele, _ in lista) == sum(d.tipo == "toma-tv" for d in p.dispositivos)
+    textos = [t.dxf.text for t in dibujado[1].modelspace().query("TEXT[layer=='E-DETALLES']")]
+    assert sum(t.startswith(c["red"]) for t in textos) == len(lista) and all(m > 0 for *_, m in lista)
+    sin = p.model_copy(update={"dispositivos": [d for d in p.dispositivos if d.tipo != "caja-telecom"]})
+    assert all(m is None for *_, m in telecom.salidas(sin)), "sin gabinete no hay de dónde medir"
+
+
+@pytest.mark.parametrize("altura, revisar", [(1.8, False), (2.4, True)])
+def test_altura_del_medidor(casa, tmp_path, altura, revisar):
+    ruta, p = casa
+    m = p.dispositivos[0].model_copy(update={"id": "M99", "tipo": "medidor", "altura_m": p.dispositivos[0].altura_m.model_copy(update={"valor": altura, "estado": "propuesto"})})
+    p = p.model_copy(update={"dispositivos": [*(d for d in p.dispositivos if d.tipo != "medidor"), m]})
+    escribir_electrico(ruta, p, "arq", salida := tmp_path / "e.dxf")
+    [t] = [t.dxf.text for t in ezdxf.readfile(salida).modelspace().query("TEXT[layer=='E-DETALLES']") if t.dxf.text.startswith("DE 1,75 A 2,00 m")]
+    assert (REVISAR in t) == revisar

@@ -96,6 +96,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
       <dl className="totales">
         <div><dt>Interruptor principal</dt><dd><Valor r={t.interruptor_a} texto={t.interruptor_a.valor === null ? null : `${t.interruptor_a.valor} A`} /></dd></div>
         <div><dt>Conductor de acometida</dt><dd><Valor r={t.calibre_fase} texto={cable(t.calibre_fase.valor)} /></dd></div>
+        {t.tubo && <div><dt>Tubo de acometida</dt><dd><Valor r={t.tubo} texto={t.tubo.valor === null ? null : `${t.tubo.valor}`} /></dd></div>}
         <div><dt>Demanda</dt><dd><Valor r={t.demanda_w} texto={typeof t.demanda_w.valor === "number" ? `${n(t.demanda_w.valor / 1000, 1)} kW` : null} /></dd></div>
         <div><dt>Corriente</dt><dd><Valor r={t.corriente_a} texto={t.corriente_a.valor === null ? null : `${n(t.corriente_a.valor, 1)} A`} /></dd></div>
         <div><dt>Tierra al electrodo</dt><dd><Valor r={t.calibre_tierra} texto={cable(t.calibre_tierra.valor)} /></dd></div>

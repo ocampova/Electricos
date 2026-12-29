@@ -107,6 +107,12 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 96 | Las calles se calcan sobre una captura que nunca sale del navegador. El programa no consulta mapas | Los planos son confidenciales y pedir un mapa revelaría dónde está la casa |
 | 97 | Las coordenadas se pasan a CRTM05 sin el corrimiento entre WGS84 y el marco nacional | La diferencia es de centímetros y el punto se marca a mano |
 | 98 | La lámina de ubicación va de última y es opcional | El reglamento solo la pide si los otros planos no traen esa información (art. 14) |
+| 99 | Los datos del cajetín se guardan con la ubicación, no en el JSON del proyecto. El nombre de la obra se copia ahí | El asistente no debe ver nombres ni cédulas, y el worker sigue sin permiso para leer los datos del proyecto |
+| 100 | El cajetín de un proyecto nuevo trae el profesional que el equipo guardó de último | Casi siempre es el mismo; se ve en el formulario antes de guardarlo |
+| 101 | El tubo de la acometida es el menor donde caben sus conductores, con la misma regla de los circuitos | La compañía eléctrica puede pedir uno mayor: el plano lo dice |
+| 102 | Una memoria de una revisión sin tubo guardado lo muestra en `REVISAR`, sin pedir otra aprobación | Un dato que antes no se calculaba no contradice lo aprobado |
+| 103 | El tamaño del tablero, el supresor y los cables de telecomunicaciones son criterios de diseño con regla propia | No salen de la norma; el equipo los puede cambiar sin tocar el programa |
+| 104 | Las láminas se numeran seguidas aunque cada planta venga en su archivo | El juego impreso es uno solo |
 
 ## Verificado en documentación o código oficial
 

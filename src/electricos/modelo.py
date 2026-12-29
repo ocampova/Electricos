@@ -248,6 +248,7 @@ class ResultadosTablero(Modelo):
     caida_pct: Resultado | None = None
     capacidad_interruptiva_a: Resultado | None = None
     supresor_sobretensiones: Resultado | None = None
+    tubo: Resultado | None = None
 
 
 class Resultados(Modelo):

@@ -309,6 +309,27 @@
   descripcion: Una planta alta grande lleva su propio tablero, alimentado desde el principal. Así los circuitos son más cortos.
   parametros: {planta_desde_m2: 60, alimentador_min_a: 60}
 
+- id: criterio-espacios
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: El tablero es el más pequeño donde caben los circuitos y el supresor, y deja una parte libre. Las barras soportan su protección.
+  parametros: {espacios: [12, 16, 20, 24, 30, 32, 40, 42], libre: 0.2, barras_a: [125, 200, 225, 400], supresor: {interruptor_a: 30, calibre: "8", tubo: '3/4"'}}
+
+- id: criterio-telecom
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Cada salida de telecomunicaciones tiene su propio tubo desde el gabinete. La más cercana a cada televisor lleva también cable coaxial.
+  parametros: {red: 2 UTP CAT 6, television: 1 COAXIAL RG-6, entrada: 1 FIBRA ÓPTICA, tubo_salida: '3/4"', tubo_entrada: '1"', tierra: "8", tubo_tierra: '1/2"'}
+
+- id: acometida-aerea
+  norma: Requisitos para nuevos servicios, Coopeguanacaste
+  edicion: "2024"
+  articulo: Acometidas aéreas
+  descripcion: Alturas del medidor, medida a su centro, y de la conduleta donde llegan los cables, y tubo metálico donde queda expuesto. Otra compañía puede pedir algo distinto.
+  parametros: {medidor_m: [1.75, 2.0], conduleta_min_m: 3.0, tubo_expuesto: EMT, sobrante_cm: 30}
+
 - id: criterio-luces
   norma: Criterio de diseño
   edicion: "1"
