@@ -20,18 +20,31 @@ def conectar(url: str) -> psycopg.Connection:
     return psycopg.connect(url, **CONEXION)
 
 
-def esperar_base(url: str) -> None:
-    """Espera a que la base acepte conexiones, por ejemplo si está arrancando."""
+def _migraciones() -> list:
+    carpeta = files("electricos.flujo") / "migraciones"
+    return sorted((a for a in carpeta.iterdir() if re.fullmatch(r"\d{3}_\w+\.sql", a.name)), key=lambda a: a.name)
+
+
+def esperar_base(url: str, migrada: bool = False) -> None:
+    """Espera a que la base acepte conexiones y, si se pide, a que otro proceso termine de migrarla."""
     limite = time.monotonic() + ESPERA_BASE_S
     while True:
         try:
-            conectar(url).close()
-            return
-        except psycopg.OperationalError as e:
+            with conectar(url) as con:
+                if not migrada:
+                    return
+                hechas = {f["nombre"] for f in con.execute("SELECT nombre FROM migraciones")}
+            if not (faltan := [a.name for a in _migraciones() if a.name not in hechas]):
+                return
+            motivo = f"faltan {', '.join(faltan)}"
+            if time.monotonic() > limite:
+                raise SystemExit(f"La base no se migró: {motivo}")
+        except (psycopg.OperationalError, psycopg.errors.UndefinedTable) as e:
             if time.monotonic() > limite:
                 raise
-            print(f"Esperando la base de datos: {type(e).__name__}", file=sys.stderr)
-            time.sleep(2)
+            motivo = type(e).__name__
+        print(f"Esperando la base de datos: {motivo}", file=sys.stderr)
+        time.sleep(2)
 
 
 def migrar(url: str) -> list[str]:
@@ -44,9 +57,8 @@ def migrar(url: str) -> list[str]:
         con.execute("CREATE TABLE IF NOT EXISTS migraciones "
                     "(nombre text PRIMARY KEY, aplicada timestamptz NOT NULL DEFAULT now())")
         hechas = {f["nombre"] for f in con.execute("SELECT nombre FROM migraciones")}
-        carpeta = files("electricos.flujo") / "migraciones"
-        for archivo in sorted(carpeta.iterdir(), key=lambda a: a.name):
-            if re.fullmatch(r"\d{3}_\w+\.sql", archivo.name) and archivo.name not in hechas:
+        for archivo in _migraciones():
+            if archivo.name not in hechas:
                 con.execute(archivo.read_text(encoding="utf-8"))
                 con.execute("INSERT INTO migraciones (nombre) VALUES (%s)", [archivo.name])
                 aplicadas.append(archivo.name)

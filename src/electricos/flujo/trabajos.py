@@ -13,7 +13,7 @@ from psycopg.types.json import Jsonb
 from electricos.config import Config
 from electricos.extract.extraccion import Extraccion
 from electricos.flujo import revisiones
-from electricos.flujo.base import conectar
+from electricos.flujo.base import conectar, esperar_base
 from electricos.ingest.diagnostico import Diagnostico
 from electricos.ingest.lectura import sha256
 
@@ -166,6 +166,7 @@ def procesar_uno(cfg: Config) -> bool:
 
 
 def worker(cfg: Config, pausa_s: float = 2) -> None:
+    esperar_base(cfg.base_datos, migrada=True)  # arranca a la vez que la web, que es quien migra
     with conectar(cfg.base_datos) as con:
         completar(con)
     while True:

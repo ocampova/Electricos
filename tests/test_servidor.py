@@ -54,6 +54,17 @@ def filas(cfg, sql, *args):
         return con.execute(sql, args).fetchall()
 
 
+def test_el_worker_espera_las_migraciones(cfg, monkeypatch):
+    base.esperar_base(cfg.base_datos, migrada=True)
+    with base.conectar(cfg.base_datos) as con:
+        con.execute("DELETE FROM migraciones WHERE nombre = '004_revisiones.sql'")
+    monkeypatch.setattr(base, "ESPERA_BASE_S", 0)
+    monkeypatch.setattr(base.time, "sleep", lambda _: None)
+    base.esperar_base(cfg.base_datos)
+    with pytest.raises(SystemExit, match="004_revisiones"):
+        base.esperar_base(cfg.base_datos, migrada=True)
+
+
 def test_migrar_dos_veces(cfg):
     assert base.migrar(cfg.base_datos) == []
 

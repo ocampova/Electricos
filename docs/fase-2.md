@@ -43,7 +43,7 @@ Comparado con la verdad conocida de dos casas sintéticas (12 recintos). Acierto
 Estos números **no predicen el acierto en planos reales**: los umbrales se ajustaron con estas mismas casas. El acierto real
 se mide solo: al aprobar, el sistema compara lo que reconoció con lo que aprobó la persona, y lo guarda.
 
-- 213 pruebas pasan y 8 se omiten: los casos de cálculo que esperan a los ingenieros.
+- 214 pruebas pasan y 8 se omiten: los casos de cálculo que esperan a los ingenieros.
 - 100 000 entidades: 7 s.
 
 ## Limitaciones
