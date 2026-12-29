@@ -229,6 +229,31 @@ progress::-moz-progress-bar { background: var(--acento); }
 .pasos .futuro > div { display: flex; flex-wrap: wrap; column-gap: 0.75rem; align-items: baseline; }
 .pasos .futuro p { font-size: 0.875rem; }
 
+/* Datos eléctricos */
+.datos { width: min(60rem, 100%); }
+.datos form { display: grid; gap: 2.5rem; margin-top: 2rem; }
+.datos section { display: grid; gap: 0.9rem; }
+.datos legend { font-size: 1.125rem; font-weight: 650; }
+.equipos li { display: grid; grid-template-columns: 1.5fr 1.3fr 1fr 0.8fr 0.9fr auto; gap: 0.75rem; align-items: end; padding: 0.9rem 0; border-top: 1px solid var(--linea); }
+.equipos li:last-child { border-bottom: 1px solid var(--linea); }
+.equipos .icono { min-height: 2.75rem; }
+.equipos label { font-size: 0.875rem; min-width: 0; }
+.con-unidad { position: relative; display: block; }
+.con-unidad span { position: absolute; right: 0.75rem; top: 50%; translate: 0 -50%; color: var(--suave); font-weight: 400; pointer-events: none; }
+.con-unidad input:not([type="radio"], [type="file"]) { padding-right: 2.5rem; appearance: textfield; }
+.con-unidad input::-webkit-inner-spin-button { appearance: none; }
+.campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1.1rem; align-items: start; }
+.datos .opcion { align-items: center; }
+.datos .opcion input { width: auto; min-height: 0; margin: 0; }
+.sugeridos { display: grid; gap: 0.5rem; }
+.datos .enlace { display: inline; font-size: inherit; }
+.guardar { position: sticky; bottom: 0; display: grid; gap: 0.5rem; padding: 0.9rem 0 calc(0.9rem + env(safe-area-inset-bottom)); background: var(--fondo); border-top: 1px solid var(--linea); }
+.guardar .acciones { align-items: center; }
+@media (max-width: 48rem) {
+  .equipos li { grid-template-columns: 1fr 1fr; }
+  .equipos label:first-child { grid-column: 1 / -1; }
+}
+
 /* Visor */
 .visor { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 23rem; grid-template-rows: minmax(0, 1fr); height: calc(100dvh - 3.25rem); }
 .plano { position: relative; background: var(--modelo); color: var(--sobre-modelo); border-top: 1px solid var(--modelo-alto); min-height: 0; }

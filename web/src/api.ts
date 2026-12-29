@@ -62,6 +62,7 @@ export interface Proyecto {
   creado: string;
   archivos: Archivo[];
   recintos: { revision: number; cantidad: number; archivos: string[]; pendientes: number; aprobacion: Aprobacion | null } | null;
+  requisitos: { completados: boolean; equipos: number; pendientes: number } | null;
 }
 
 export interface Aprobacion {
@@ -84,6 +85,31 @@ export interface Nivel {
   region: [Punto, Punto];
   metros_por_unidad: Dato<number>;
   origen_archivo: Punto;
+}
+export interface Condiciones {
+  material_conductor: string | null;
+  aislamiento: string | null;
+  temperatura_ambiente_c: number | null;
+  canalizacion: string | null;
+  caida_maxima_pct: number | null;
+  factor_potencia: number | null;
+}
+
+/** Los datos eléctricos de la última revisión. */
+export interface Requisitos {
+  numero: number;
+  servicio: { corriente_cortocircuito_a: Dato<number> };
+  condiciones: { [K in keyof Condiciones]: Dato<NonNullable<Condiciones[K]>> };
+  equipos: { id: string; tipo: string; recinto_id: string | null; carga_w: Dato<number>; volts: Dato<120 | 240>; con_neutro: Dato<boolean> }[];
+  fuera_de_alcance: string[];
+  completados: boolean;
+  aprobados: boolean;
+  sugeridos: { tipo: string; recinto_id: string }[];
+  tipos: string[];
+  alcance: string[];
+  recintos: { id: string; tipo: string | null; nivel_id: string }[];
+  niveles: { id: string; nombre: string }[];
+  anterior: { proyecto: string; condiciones: Condiciones } | null;
 }
 export type TipoAbertura = "puerta" | "ventana" | "vano";
 

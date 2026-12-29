@@ -106,7 +106,7 @@ Cada fase termina con pruebas, resultados reales, supuestos, limitaciones y tu a
 | **0** | Plan, esquema y decisiones | Lo apruebas |
 | **1** | Ingesta y diagnóstico. Despliegue base: acceso, subida de archivos y reporte en la web | Cada archivo real produce un reporte y el original conserva su hash |
 | **2** | Normalización y extracción, DXF de control, visor y aprobación de recintos | Se mide el acierto contra recintos marcados por una persona |
-| **3** | Biblioteca de patrones con los 10 pares | La búsqueda no puede leer los 5 reservados |
+| **3** | Formulario de datos eléctricos. Biblioteca de patrones con los 10 pares | Lo vacío queda en `revisar`. La búsqueda no puede leer los 5 reservados |
 | **4** | Cálculo y reglas | Pasan los casos aprobados; lo demás da `revisar` |
 | **5** | Propuesta, editor, plano, tabla y registro de correcciones. Luego el unifilar | Arquitectura intacta; plano, tabla y JSON coinciden |
 | **6** | MCP, Hermes, automatización completa y ciclo de aprendizaje | El agente no puede aprobar ni salirse de sus herramientas |

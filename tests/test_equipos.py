@@ -125,7 +125,7 @@ def test_otro_equipo_no_ve_nada(ana, navegador, cfg, planta_dxf):
         assert "{" not in ruta, "ruta nueva: agregarla a esta prueba"
         for metodo in r.methods:
             if metodo == "PUT":
-                envio = {"json": {"base": 1, "niveles": [], "recintos": [], "aberturas": []}}
+                envio = {"json": {"base": 1}}
             elif ruta.endswith("/formas"):
                 envio = {"json": {"poligonos": [[[0, 0], [3, 0], [3, 3]]]}}
             elif ruta.endswith("/aprobaciones"):

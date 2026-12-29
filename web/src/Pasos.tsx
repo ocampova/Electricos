@@ -4,7 +4,7 @@ import type { Archivo, Proyecto } from "./api";
 import { contar, enCurso, fecha } from "./comun";
 
 const FUTUROS = {
-  operacion: ["Indicar los datos eléctricos", "Revisar la propuesta de diseño", "Calcular y validar", "Descargar planos y tablas"],
+  operacion: ["Revisar la propuesta de diseño", "Calcular y validar", "Descargar planos y tablas"],
   patrones: ["Aprender del diseño eléctrico"],
 };
 
@@ -16,7 +16,7 @@ export function Pasos({ p, reconocer }: { p: Proyecto; reconocer: (a: Archivo) =
   const r = p.recintos;
   const leyendo = planos.some((a) => enCurso(a.estado) || enCurso(a.reconocimiento));
   const sinLeer = legibles.filter((a) => !r?.archivos.includes(a.id) && !enCurso(a.reconocimiento) && !enCurso(a.estado));
-  const actual = !legibles.length ? 0 : r?.aprobacion && !leyendo && !sinLeer.length ? 2 : 1;
+  const actual = !legibles.length ? 0 : !r?.aprobacion || leyendo || sinLeer.length ? 1 : p.uso === "operacion" && !p.requisitos?.completados ? 2 : p.uso === "operacion" ? 3 : 2;
   const revisar = (texto: string, principal: boolean) => (
     <a className={`boton ${principal ? "principal" : ""}`} href={`#/proyecto/${p.id}/recintos`}>
       {texto}
@@ -73,15 +73,39 @@ export function Pasos({ p, reconocer }: { p: Proyecto; reconocer: (a: Archivo) =
     </>
   );
 
+  const q = p.requisitos;
+  const datos: ReactNode = q?.completados ? (
+    <>
+      <p>
+        {contar(q.equipos, "equipo", "equipos")} con carga propia.{" "}
+        {q.pendientes ? `${contar(q.pendientes, "dato vacío", "datos vacíos")}: saldrán como «revisar».` : "Todos los datos están llenos."}
+      </p>
+      <div className="acciones">
+        <a className="boton" href={`#/proyecto/${p.id}/datos`}>Cambiar los datos</a>
+      </div>
+    </>
+  ) : (
+    actual === 2 && (
+      <>
+        <p>Equipos de la casa, conductores y servicio. Puede dejar vacío lo que no sepa.</p>
+        <div className="acciones">
+          <a className="boton principal" href={`#/proyecto/${p.id}/datos`}>Llenar los datos</a>
+        </div>
+      </>
+    )
+  );
+  const listos = p.uso === "operacion" ? 3 : 2; // los pasos que ya existen
+
   const pasos: [string, ReactNode][] = [
     [p.uso === "patrones" ? "Subir los dos planos" : "Subir el plano arquitectónico", subir],
     ["Confirmar los recintos", actual > 0 && recintos],
+    ...(p.uso === "operacion" ? [["Llenar los datos eléctricos", datos] as [string, ReactNode]] : []),
     ...FUTUROS[p.uso as "operacion" | "patrones"].map((n): [string, ReactNode] => [n, <p>En construcción</p>]),
   ];
   return (
     <ol className="pasos" aria-label="Pasos del proyecto">
       {pasos.map(([nombre, contenido], i) => (
-        <li key={nombre} className={i < actual ? "hecho" : i > 1 ? "futuro" : ""} aria-current={i === actual && i < 2 ? "step" : undefined}>
+        <li key={nombre} className={i < actual ? "hecho" : i >= listos ? "futuro" : ""} aria-current={i === actual && i < listos ? "step" : undefined}>
           <i>{i < actual ? <Check aria-label="Hecho" /> : i + 1}</i>
           <div>
             <h2>{nombre}</h2>

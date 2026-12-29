@@ -14,6 +14,11 @@ Marcadas por la fase que bloquean. Lo que no tenga respuesta sale como `revisar`
 5. ¿Comparten capas y bloques entre ustedes? ¿Hay una plantilla o lista de bloques eléctricos?
 6. ¿Quién marcará a mano los recintos correctos de algunos planos, para medir el acierto?
 
+## Antes de cerrar la fase 3
+
+19. ¿Falta algún equipo en la lista del formulario de datos eléctricos? ¿Una piscina queda fuera del piloto?
+20. ¿Prefieren escribir la carga en vatios, amperios o HP?
+
 ## Antes de la fase 4
 
 7. ¿Qué edición del código rige hoy y desde cuándo? El plan supone NEC 2020 en español, sin confirmar.

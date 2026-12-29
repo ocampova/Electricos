@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { ErrorApi, pedir, type Proyecto, type Yo } from "./api";
 import { Alerta, enCurso, mensaje } from "./comun";
 import { Cuenta } from "./Cuenta";
+import { DatosElectricos } from "./Datos";
 import { Entrar } from "./Entrar";
 import { VerEquipo } from "./Equipo";
 import { Invitacion } from "./Invitacion";
@@ -23,7 +24,7 @@ function useRuta() {
     return () => removeEventListener("hashchange", cambio);
   }, []);
   const [, seccion, id, parte, archivo] = ruta.split("/");
-  return { seccion, id, archivo, enRecintos: seccion === "proyecto" && parte === "recintos", proyecto: seccion === "proyecto" ? id : undefined };
+  return { seccion, id, archivo, parte: seccion === "proyecto" ? parte : undefined, proyecto: seccion === "proyecto" ? id : undefined };
 }
 
 function App() {
@@ -31,7 +32,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [cargado, setCargado] = useState<Proyecto | null>(null);
   const [elegido, setElegido] = useState(() => localStorage.getItem("equipo"));
-  const { seccion, id, proyecto, archivo, enRecintos } = useRuta();
+  const { seccion, id, proyecto, archivo, parte } = useRuta();
   const p = cargado?.id === proyecto ? cargado : null;
   const equipo = yo?.equipos.find((e) => e.id === elegido)?.id ?? yo?.equipos[0]?.id;
   const elegir = useCallback((e: string) => {
@@ -69,7 +70,7 @@ function App() {
   }, [analizando, cargar]);
 
   const abierto = p?.archivos.find((a) => a.id === archivo);
-  const pagina = abierto?.nombre_original ?? (enRecintos ? "Recintos" : undefined);
+  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Recintos" : parte === "datos" ? "Datos eléctricos" : undefined);
   useEffect(() => {
     document.title = [pagina, p?.nombre, "Eléctricos"].filter(Boolean).join(" · ");
   }, [pagina, p]);
@@ -149,7 +150,9 @@ function App() {
         </main>
       ) : abierto ? (
         <Visor key={abierto.id} a={abierto} p={p} cargar={cargar} fallo={fallo} />
-      ) : enRecintos ? (
+      ) : parte === "datos" ? (
+        <DatosElectricos key={p.id} p={p} cargar={cargar} fallo={fallo} />
+      ) : parte === "recintos" ? (
         <Recintos key={p.id} p={p} admin={yo.equipos.find((e) => e.id === p.equipo_id)?.rol === "admin"} cargar={cargar} fallo={fallo} />
       ) : (
         <VerProyecto key={p.id} p={p} cargar={cargar} fallo={fallo} />

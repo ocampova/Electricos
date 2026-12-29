@@ -46,6 +46,9 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 35 | Repetir el diagnóstico conserva las correcciones; reconocer de nuevo las reemplaza y avisa | Nadie pierde trabajo sin saberlo |
 | 36 | El mapeo de capas y bloques vive en `extract/base.yaml` y se puede reemplazar | Va dentro de la imagen; cada oficina puede tener el suyo |
 | 37 | Un proyecto nuevo no admite plano eléctrico | Es lo que se va a producir; confundía |
+| 38 | Los datos eléctricos se construyen antes que la biblioteca de patrones | Los patrones necesitan los pares reales; los datos no |
+| 39 | Los datos eléctricos no tienen valores por defecto ni piden aprobación | Un valor supuesto pasaría por confirmado. Lo vacío queda en `revisar` |
+| 40 | Al leer de nuevo un plano, sus equipos quedan sin ubicación | Los ids se repiten y un equipo podría quedar en otro cuarto |
 
 ## Verificado en documentación o código oficial
 

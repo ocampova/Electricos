@@ -82,7 +82,7 @@ def _nuevo(proyecto_id: str) -> dict:
         dispositivos=[], tableros=[], circuitos=[], resultados=Resultados(tableros={}, circuitos={}), validaciones=[])
 
 
-def _campos(p: Proyecto) -> dict:
+def campos_de(p: Proyecto) -> dict:
     return {k: getattr(p, k) for k in Proyecto.model_fields}
 
 
@@ -101,7 +101,7 @@ def ultima(con: psycopg.Connection, proyecto_id) -> dict | None:
     return fila
 
 
-def _guardar(con: psycopg.Connection, proyecto_id, campos: dict, anterior: dict | None, avisos: list[dict], **autor) -> dict:
+def guardar(con: psycopg.Connection, proyecto_id, campos: dict, anterior: dict | None, avisos: list[dict], **autor) -> dict:
     numero = anterior["numero"] + 1 if anterior else 1
     p = Proyecto(**{**campos, "revision": numero, "revision_anterior": anterior and anterior["numero"]})
     contenido = p.model_dump_json()
@@ -113,15 +113,15 @@ def _guardar(con: psycopg.Connection, proyecto_id, campos: dict, anterior: dict 
     return {**fila, "proyecto": p}
 
 
-def _bloquear(con: psycopg.Connection, proyecto_id) -> None:
+def bloquear(con: psycopg.Connection, proyecto_id) -> None:
     con.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [str(proyecto_id)])
 
 
 def agregar_extraccion(con: psycopg.Connection, proyecto_id, archivo: dict, e: Extraccion) -> dict:
     """Reemplaza los niveles de ese archivo. Los demás archivos quedan como estaban."""
-    _bloquear(con, proyecto_id)
+    bloquear(con, proyecto_id)
     anterior = ultima(con, proyecto_id)
-    campos = _campos(anterior["proyecto"]) if anterior else _nuevo(str(proyecto_id))
+    campos = campos_de(anterior["proyecto"]) if anterior else _nuevo(str(proyecto_id))
     id_ = str(archivo["id"])
     viejos = {n.id for n in campos["niveles"] if n.archivo_id == id_}
     campos["archivos"] = [a for a in campos["archivos"] if a.id != id_] + [
@@ -136,8 +136,17 @@ def agregar_extraccion(con: psycopg.Connection, proyecto_id, archivo: dict, e: E
         campos["niveles"].append(n.model_copy(update={"nombre": f"Planta {k}"}))
     for campo in ("recintos", "aberturas", "muebles"):
         campos[campo] = [x for x in campos[campo] if x.nivel_id not in viejos] + getattr(e, campo)
+    # Los ids se repiten al leer de nuevo: un equipo podría quedar en otro cuarto sin que nadie lo note.
+    _soltar_equipos(campos, {x.id for x in campos["recintos"]} - {x.id for x in e.recintos})
     avisos = [a for a in (anterior["avisos"] if anterior else []) if a["nivel_id"] in usados_ids(campos)]
-    return _guardar(con, proyecto_id, campos, anterior, avisos + [a.model_dump(mode="json") for a in e.avisos], archivo_id=id_)
+    return guardar(con, proyecto_id, campos, anterior, avisos + [a.model_dump(mode="json") for a in e.avisos], archivo_id=id_)
+
+
+def _soltar_equipos(campos: dict, vigentes: set[str]) -> None:
+    """Un equipo cuyo recinto ya no existe se conserva, sin ubicación."""
+    r = campos["requisitos"]
+    campos["requisitos"] = r.model_copy(update={"equipos": [
+        x if x.recinto_id is None or x.recinto_id in vigentes else x.model_copy(update={"recinto_id": None}) for x in r.equipos]})
 
 
 def usados_ids(campos: dict) -> set[str]:
@@ -195,7 +204,7 @@ def dividir(p: Polygon, corte: tuple[Punto, Punto]) -> list[list[Punto]]:
 
 def editar(p: Proyecto, c: Cambios) -> dict:
     """Los campos de una revisión nueva con los cambios de una persona."""
-    campos = _campos(p)
+    campos = campos_de(p)
     niveles, recintos, aberturas = ({x.id: x for x in campos[k]} for k in ("niveles", "recintos", "aberturas"))
     conocidos = set(tipos())
     campos["niveles"] = []
@@ -241,16 +250,17 @@ def editar(p: Proyecto, c: Cambios) -> dict:
         m.model_copy(update={"recinto_id": next((i for i, f in formas[m.nivel_id]
                                                  if f.buffer(0.05).contains(Point(m.posicion))), None)})
         for m in campos["muebles"] if m.nivel_id in vivos]
+    _soltar_equipos(campos, {r.id for r in c.recintos})
     return campos
 
 
 def guardar_cambios(con: psycopg.Connection, proyecto_id, c: Cambios, usuario_id) -> dict:
-    _bloquear(con, proyecto_id)
+    bloquear(con, proyecto_id)
     anterior = ultima(con, proyecto_id)
     if anterior is None or anterior["numero"] != c.base:
         raise Desactualizada
     campos = editar(anterior["proyecto"], c)
-    if campos == _campos(anterior["proyecto"]):
+    if campos == campos_de(anterior["proyecto"]):
         return anterior
     formas = [(r.nivel_id, Polygon(r.poligono)) for r in campos["recintos"]]
 
@@ -258,7 +268,7 @@ def guardar_cambios(con: psycopg.Connection, proyecto_id, c: Cambios, usuario_id
         resuelto = a.punto and any(n == a.nivel_id and f.contains(Point(a.punto)) for n, f in formas)
         return a.nivel_id in usados_ids(campos) and not resuelto and not (a.codigo == "sin_recintos" and formas)
     avisos = [a for a in anterior["avisos"] if sigue(Aviso.model_validate_json(json.dumps(a)))]
-    fila = _guardar(con, proyecto_id, campos, anterior, avisos, usuario_id=usuario_id)
+    fila = guardar(con, proyecto_id, campos, anterior, avisos, usuario_id=usuario_id)
     auditar(con, usuario_id, "revision_guardada", proyecto_id, numero=fila["numero"], sha256=fila["sha256"])
     return fila
 
@@ -312,7 +322,7 @@ def _acierto(con: psycopg.Connection, p: Proyecto) -> dict:
 
 def aprobar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id) -> None:
     """La persona ya demostró quién es. Aprueba exactamente lo que vio: la huella que envía."""
-    _bloquear(con, proyecto_id)
+    bloquear(con, proyecto_id)
     r = ultima(con, proyecto_id)
     if r is None or r["sha256"] != sha256:
         raise Desactualizada

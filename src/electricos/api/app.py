@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from electricos.config import Config, desde_entorno
 from electricos.extract.mapeo import cargar
-from electricos.flujo import equipos, revisiones, trabajos, usuarios
+from electricos.flujo import equipos, requisitos, revisiones, trabajos, usuarios
 from electricos.flujo.base import CONEXION, auditar
 from electricos.modelo import Punto
 
@@ -141,7 +141,7 @@ def crear_app(cfg: Config) -> FastAPI:
             # Se revisa antes de recibir el contenido: sin sesión no se aceptan archivos grandes.
             if es_subida and not await run_in_threadpool(sesion_valida, request.cookies.get(COOKIE)):
                 return JSONResponse({"detail": "Hay que iniciar sesión"}, 401)
-            limite = cfg.max_mb * 1024 * 1024 + 10_000 if es_subida else 2_000_000 if "/recintos" in request.url.path else 10_000
+            limite = cfg.max_mb * 1024 * 1024 + 10_000 if es_subida else 2_000_000 if request.url.path.endswith(("/recintos", "/formas", "/requisitos")) else 10_000
             if int(largo or 0) > limite:
                 return JSONResponse({"detail": f"El envío pasa del límite de {cfg.max_mb} MB" if es_subida else "Envío muy grande"}, 413)
         respuesta: Response = await siguiente(request)
@@ -352,6 +352,9 @@ def crear_app(cfg: Config) -> FastAPI:
             "revision": r["numero"], "cantidad": len(r["proyecto"].recintos), "archivos": [a.id for a in r["proyecto"].archivos],
             "pendientes": len(revisiones.pendientes(r["proyecto"])),
             "aprobacion": revisiones.aprobacion(con, id_, r["proyecto"])}
+        proyecto["requisitos"] = r and {
+            "completados": requisitos.completados(r["proyecto"]), "equipos": len(r["proyecto"].requisitos.equipos),
+            "pendientes": len(requisitos.pendientes(r["proyecto"]))}
         return proyecto
 
     @app.get("/api/proyectos/{id_}/recintos")
@@ -375,6 +378,27 @@ def crear_app(cfg: Config) -> FastAPI:
             return {"numero": revisiones.guardar_cambios(con, id_, c, usuario["id"])["numero"]}
         except ValidationError as e:
             raise HTTPException(422, "Los cambios no tienen la forma esperada") from e
+
+    def exigir_operacion(con: psycopg.Connection, usuario: dict, id_: UUID) -> None:
+        if exigir_proyecto(con, usuario, id_)["uso"] != "operacion":
+            raise HTTPException(400, "Los datos eléctricos son solo de los proyectos nuevos")
+
+    @app.get("/api/proyectos/{id_}/requisitos")
+    def ver_requisitos(id_: UUID, con: Con, usuario: Usuario):
+        exigir_operacion(con, usuario, id_)
+        r = requisitos.ver(con, id_)
+        if r is None:
+            raise HTTPException(404, "Primero hay que subir el plano y aprobar los recintos")
+        return r
+
+    @app.put("/api/proyectos/{id_}/requisitos")
+    def guardar_requisitos(id_: UUID, cambios: Annotated[bytes, Depends(cuerpo)], con: Con, usuario: Usuario):
+        exigir_operacion(con, usuario, id_)
+        try:
+            c = requisitos.Cambios.desde_json(cambios)
+        except ValidationError as e:
+            raise HTTPException(422, "Un dato no tiene la forma o el rango esperado") from e
+        return {"numero": requisitos.guardar(con, id_, c, usuario["id"])["numero"]}
 
     @app.post("/api/proyectos/{id_}/recintos/formas")
     def calcular_formas(id_: UUID, datos: Formas, con: Con, usuario: Usuario):
