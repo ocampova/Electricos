@@ -75,6 +75,9 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 64 | Para poner o cambiar el correo se pide la clave | Quien controla el correo puede cambiar la clave y aprobar |
 | 65 | Si el usuario ya es un correo, la recuperación se envía ahí aunque no lo haya confirmado | La persona lo eligió como suyo; sin esto no recibía nada |
 | 66 | «Crear cuenta» manda una solicitud que decide la persona propietaria | Un registro abierto dejaría entrar a cualquiera a un sistema con planos confidenciales |
+| 67 | Los pedidos de un proyecto son una conversación: el modelo recibe los últimos 8 y qué pasó con cada uno | Una respuesta corta a su pregunta tiene que entenderse. La guarda nuestra base, no Hermes |
+| 68 | El asistente supone lo razonable y lo dice, en lugar de preguntar | Todo cambio llega sin aprobar y se deshace con un clic |
+| 69 | Si el plano no dibuja el televisor, va en la pared frente al sofá o a la cama | Antes iba en la pared más larga, que podía ser la del sofá |
 
 ## Verificado en documentación o código oficial
 
@@ -95,4 +98,4 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | Valores de la norma contra el libro oficial | No es de acceso abierto | Antes de aprobar reglas |
 | Licencia de ODA File Converter para uso en servidor | El sitio está bloqueado en este entorno | Antes de instalarlo en Railway |
 | Que XDATA sobreviva la conversión a DWG y la edición en AutoCAD | Requiere ODA y un archivo real | Al agregar DWG |
-| Un pedido completo con el modelo real | La conexión ya funciona: el modelo real leyó el rechazo de un pedido inexistente | Con el primer pedido desde la web |
+| Un cambio hecho por el modelo real | El primer pedido leyó bien la casa y contestó, pero no cambió nada | Con el próximo pedido desde la web |

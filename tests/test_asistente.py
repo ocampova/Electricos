@@ -165,7 +165,7 @@ def test_un_pedido_de_principio_a_fin(con_asistente, cfg, listo, hermes, trabaja
     p_, _, r = listo
     ruta = f"/api/proyectos/{p_}"
     antes = con_asistente.get(f"{ruta}/diseno").json()
-    assert antes["asistente"] and antes["pedido"] is None
+    assert antes["asistente"] and antes["pedidos"] == []
     toma, luz = (next(d for d in antes["dispositivos"] if d["tipo"] == t) for t in ("toma", "luz"))
 
     def guion(pedido, llamar):
@@ -204,6 +204,16 @@ def test_un_pedido_de_principio_a_fin(con_asistente, cfg, listo, hermes, trabaja
     d = con_asistente.get(f"{ruta}/diseno").json()
     assert next(x for x in d["dispositivos"] if x["id"] == toma["id"]) == toma
     assert con_asistente.post(f"{ruta}/pedidos/{k['id']}/deshacer").status_code == 409, "una sola vez"
+
+    # Lo siguiente es la misma conversación: el asistente sabe qué se dijo y que se deshizo.
+    hermes["guion"] = lambda *_: "Entendido"
+    con_asistente.post(f"{ruta}/pedidos", json={"base": d["numero"], "texto": "Sí, ese"})
+    assert pedidos.atender_uno(trabajador)
+    mensaje = hermes["recibido"][-1][1]["messages"][1]["content"]
+    assert "Persona: Suba ese tomacorriente\nUsted (la persona lo deshizo): Subí un tomacorriente a 1,20 m." in mensaje and mensaje.endswith("ahora:\nSí, ese")
+    d = con_asistente.get(f"{ruta}/diseno").json()
+    assert [(x["texto"], x["respuesta"], x["deshecho"]) for x in d["pedidos"]] == [("Suba ese tomacorriente", "Subí un tomacorriente a 1,20 m.", True), ("Sí, ese", "Entendido", False)]
+    assert "Conversación" not in hermes["recibido"][0][1]["messages"][1]["content"]
 
 
 def test_si_algo_cambia_o_falla_no_se_aplica(con_asistente, cfg, listo, hermes, trabajador):  # noqa: F811

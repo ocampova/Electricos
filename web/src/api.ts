@@ -169,7 +169,8 @@ export interface Diseno {
   hallazgos: { codigo: string; texto: string; objetos: string[]; nivel_id: string | null; bloquea: boolean }[];
   /** Si se pueden pedir cambios con palabras. */
   asistente: boolean;
-  pedido: Pedido | null;
+  /** La conversación con el asistente, del mensaje más viejo al más nuevo. */
+  pedidos: Pedido[];
   aprobacion: AprobacionDiseno | null;
 }
 
@@ -182,6 +183,7 @@ export interface Pedido {
   creado: string;
   base: number;
   revision: number | null;
+  deshecho: boolean;
 }
 
 export interface Costumbre {

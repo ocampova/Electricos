@@ -22,7 +22,7 @@ Al aprobar se puede marcar la casa como caso especial para que no enseñe nada. 
 
 ## Asistente
 
-En la página de la instalación, **Pedir un cambio**: la persona lo escribe y el resultado llega como una revisión sin aprobar, con un botón para deshacerlo. Solo aparece cuando Hermes está configurado.
+En la página de la instalación, pestaña **Pedir cambios**: es una conversación. La persona escribe el cambio y el resultado llega como una revisión sin aprobar, con un botón para deshacerlo. Solo aparece cuando Hermes está configurado.
 
 ```
 web → pedido → worker → Hermes → modelo
@@ -32,6 +32,7 @@ worker ← operaciones comprobadas ← base
 ```
 
 - **Qué ve el modelo:** lo que escribe la persona, geometría, tipos de cuarto, circuitos y dispositivos. No recibe nombres, textos del plano, archivos ni el identificador del proyecto.
+- **Qué recuerda:** los últimos 8 pedidos del proyecto y si el plano cambió, no cambió o la persona lo deshizo. No recuerda otros proyectos.
 - **Qué puede hacer:** agregar, mover, cambiar o eliminar dispositivos del pedido abierto. El código los pega a la pared, comprueba los circuitos y rehace el cálculo.
 - **Qué no puede hacer:** aprobar, crear revisiones, leer cuentas o ver otros proyectos. El MCP usa su propio rol de la base, que no tiene esos permisos.
 - **Límites:** un pedido a la vez por proyecto, 50 al día por equipo, 20 consultas por pedido y 4 minutos.
@@ -61,7 +62,7 @@ HERMES_BIN=/ruta/a/hermes pytest tests/test_hermes.py
 ## Limitaciones
 
 - La mejora se mide en las mismas casas de donde salió la sugerencia. La evaluación independiente es la de los reservados, en la fase 7.
-- El asistente no se ha probado con un modelo de verdad: falta la clave del proveedor. No se sabe todavía qué tan bien entiende los pedidos.
+- Con el modelo real se ha visto un pedido: leyó bien la casa y contestó, sin cambiar nada. Falta ver un cambio hecho por él.
 - La imagen oficial ya corre en Railway con `HERMES_SKIP_CONFIG_MIGRATION=1`: sin eso reescribe la configuración al arrancar. Las pruebas usan el mismo código, instalado desde su repositorio.
 - Hermes acepta además el nombre reservado `video_read`, que no se ofrece al modelo. Solo lee videos de la misma conversación y aquí no hay ninguno.
 - Solo aprende de proyectos hechos en el sistema, no de los planos históricos.

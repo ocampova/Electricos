@@ -443,3 +443,15 @@ def test_el_worker_no_puede_aprobar_el_diseno(base_datos):
 def test_reglas_de_ubicacion_en_borrador():
     r = cargar()
     assert all(r.por_id[i].estado == "borrador" for i in ("tomas-paredes", "tomas-encimera", "tomas-lugares", "iluminacion-minima", "telecomunicaciones", "ubicacion-tablero"))
+
+
+@pytest.mark.parametrize("mueble,donde", [(("sofa", (2.0, 0.5)), (2.0, 3.0)), (("cama", (3.0, 1.6)), (0.0, 1.6)), (None, None)], ids=["sofa", "cama", "sin-muebles"])
+def test_televisor_frente_al_sofa_o_la_cama(mueble, donde):
+    """Un cuarto de 4 x 3 sin televisor dibujado."""
+    from types import SimpleNamespace as N
+
+    from electricos.diseno.propuesta import Proponente
+    r = N(id="r1", nivel_id="N1", tipo=N(valor="sala"), exterior=N(valor=False), poligono=[(0, 0), (4, 0), (4, 3), (0, 3)])
+    muebles = [N(recinto_id="r1", tipo=mueble[0], posicion=mueble[1])] if mueble else []
+    p = Proponente(N(niveles=[N(id="N1")], recintos=[r], aberturas=[], muebles=muebles, dispositivos=[]))
+    assert p.enfrente(r) is None if donde is None else p.paredes["r1"].punto(p.enfrente(r))[0] == donde

@@ -25,14 +25,18 @@ POR_DIA = 50  # por equipo de trabajo: cada pedido le cuesta dinero al dueño
 MAX_TEXTO = 1000
 MAX_LLAMADAS = 20  # de herramientas por pedido
 MAX_OPERACIONES = 80
+EN_PANTALLA = 30  # mensajes de la conversación que se muestran
+EN_CONTEXTO = 8  # los que recibe el asistente
 
 INSTRUCCIONES = """Usted ayuda a corregir el borrador de una instalación eléctrica de vivienda en Costa Rica. Conteste en español, sin tecnicismos, en tres oraciones o menos.
 
 1. Llame a leer_instalacion con el código del pedido.
 2. Decida los cambios mínimos que cumplen lo pedido y llame a proponer_cambios con todos a la vez. Cada llamada reemplaza a la anterior.
-3. Si devuelve errores o avisos nuevos, corríjalos y vuelva a llamar. No insista más de tres veces.
-4. Diga qué cambió y qué no pudo hacer.
+3. No conteste con una pregunta si puede hacer algo útil. Si falta un dato, suponga lo más razonable, hágalo y diga qué supuso: la persona puede deshacerlo o corregirlo en el siguiente mensaje. Lo que el plano no dibuja se deduce de los muebles: un televisor va en la pared frente al sofá o a la cama. Pregunte solo si no hay forma de avanzar.
+4. Si devuelve errores o avisos nuevos, corríjalos y vuelva a llamar. No insista más de tres veces.
+5. Diga qué cambió y qué no pudo hacer.
 
+El mensaje puede traer la conversación anterior; úsela para entender respuestas cortas como «sí» o «en la de enfrente». Lo que devuelve leer_instalacion es el estado actual y manda sobre lo conversado.
 Las coordenadas están en metros. No calcule calibres ni protecciones: eso lo hace el programa después. No diga que algo cumple la norma ni que quedó aprobado: lo revisa una persona.
 Si lo pedido no trata de ubicar, cambiar o quitar dispositivos eléctricos, o no se entiende, no cambie nada y dígalo."""
 
@@ -57,11 +61,16 @@ def crear(con: psycopg.Connection, proyecto_id, numero: int, texto: str, usuario
     return fila
 
 
-def ultimo(con: psycopg.Connection, proyecto_id) -> dict | None:
+def conversacion(con: psycopg.Connection, proyecto_id, cuantos: int = EN_PANTALLA) -> list[dict]:
+    """Los últimos pedidos, del más viejo al más nuevo."""
     return con.execute(
-        "SELECT k.id, k.texto, k.estado, k.respuesta, k.creado, base.numero AS base, r.numero AS revision FROM pedidos k "
+        "SELECT k.id, k.texto, k.estado, k.respuesta, k.creado, k.deshecho IS NOT NULL AS deshecho, base.numero AS base, r.numero AS revision FROM pedidos k "
         "JOIN revisiones base ON base.id = k.revision_id LEFT JOIN revisiones r ON r.pedido_id = k.id "
-        "WHERE k.proyecto_id = %s ORDER BY k.creado DESC LIMIT 1", [proyecto_id]).fetchone()
+        "WHERE k.proyecto_id = %s ORDER BY k.creado DESC LIMIT %s", [proyecto_id, cuantos]).fetchall()[::-1]
+
+
+def ultimo(con: psycopg.Connection, proyecto_id) -> dict | None:
+    return next(iter(conversacion(con, proyecto_id, 1)), None)
 
 
 def deshacer(con: psycopg.Connection, proyecto_id, pedido_id, usuario_id) -> dict:
@@ -72,6 +81,7 @@ def deshacer(con: psycopg.Connection, proyecto_id, pedido_id, usuario_id) -> dic
     antes = Proyecto.desde_json(con.execute("SELECT contenido FROM revisiones WHERE proyecto_id = %s AND numero = %s", [proyecto_id, k["base"]]).fetchone()["contenido"])
     campos = {**revisiones.campos_de(r["proyecto"]), "dispositivos": antes.dispositivos, "tableros": antes.tableros}
     fila = revisiones.guardar(con, proyecto_id, campos, r, r["avisos"], usuario_id=usuario_id)
+    con.execute("UPDATE pedidos SET deshecho = now() WHERE id = %s", [pedido_id])
     auditar(con, usuario_id, "pedido_deshecho", proyecto_id, numero=fila["numero"], pedido=str(pedido_id))
     return fila
 
@@ -136,10 +146,22 @@ def tomar(con: psycopg.Connection) -> dict | None:
                        "ORDER BY creado FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id, proyecto_id, revision_id, texto").fetchone()
 
 
-def _preguntar(cfg: Config, k: dict) -> str:
+def _antes(con: psycopg.Connection, k: dict) -> str:
+    """Lo conversado en el proyecto, con lo que de verdad pasó en el plano."""
+    lineas = []
+    for x in conversacion(con, k["proyecto_id"], EN_CONTEXTO + 1):
+        if x["id"] == k["id"]:
+            continue
+        fallo = x["estado"] == "fallido"
+        paso = "no se pudo atender" if fallo else "la persona lo deshizo" if x["deshecho"] else "el plano cambió" if x["revision"] else "el plano no cambió"
+        lineas += [f"Persona: {x['texto']}", f"Usted ({paso}): {'' if fallo else x['respuesta']}".rstrip(": ")]
+    return "Conversación anterior:\n" + "\n".join(lineas) + "\n\n" if lineas else ""
+
+
+def _preguntar(cfg: Config, k: dict, antes: str) -> str:
     cuerpo = {"model": "hermes-agent", "stream": False, "messages": [
         {"role": "system", "content": INSTRUCCIONES},
-        {"role": "user", "content": f"Código del pedido: {k['id']}\n\nLo que pide la persona:\n{k['texto']}"}]}
+        {"role": "user", "content": f"Código del pedido: {k['id']}\n\n{antes}Lo que pide la persona ahora:\n{k['texto']}"}]}
     peticion = urllib.request.Request(cfg.hermes_url.rstrip("/") + "/v1/chat/completions", json.dumps(cuerpo).encode(),
                                       {"Content-Type": "application/json", "Authorization": f"Bearer {cfg.hermes_clave}"})
     with urllib.request.urlopen(peticion, timeout=LIMITE_S) as r:
@@ -171,10 +193,11 @@ def _aplicar(con: psycopg.Connection, k: dict, respuesta: str) -> None:
 def atender_uno(cfg: Config) -> bool:
     with conectar(cfg.base_datos) as con:
         k = tomar(con)
+        antes = _antes(con, k) if k else ""
     if k is None:
         return False
     try:
-        respuesta = _preguntar(cfg, k)
+        respuesta = _preguntar(cfg, k, antes)
         with conectar(cfg.base_datos) as con:
             _aplicar(con, k, respuesta)
     except Exception as e:  # el texto de la persona no va al registro

@@ -550,7 +550,7 @@ def crear_app(cfg: Config) -> FastAPI:
         r = diseno.ver(con, id_)
         if r is None:
             raise HTTPException(404, "Primero hay que subir el plano y aprobar los recintos")
-        return {**r, "asistente": cfg.hermes_url is not None, "pedido": pedidos.ultimo(con, id_)}
+        return {**r, "asistente": cfg.hermes_url is not None, "pedidos": pedidos.conversacion(con, id_)}
 
     @app.post("/api/proyectos/{id_}/pedidos", status_code=202)
     def pedir_cambio(id_: UUID, datos: Pedido, con: Con, usuario: Usuario):

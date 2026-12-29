@@ -391,9 +391,24 @@ textarea {
   font: inherit; font-weight: 400; width: 100%; padding: 0.5rem 0.75rem; resize: vertical;
   color: var(--tinta); background: var(--papel); border: 1px solid light-dark(#8fa5a5, #55737a); border-radius: var(--radio);
 }
-.recintos section form { display: grid; gap: 0.6rem; }
-.respuesta { display: grid; gap: 0.5rem; justify-items: start; padding: 0.75rem 0.9rem; background: var(--tenue); border-radius: var(--radio); overflow-wrap: anywhere; }
-.respuesta .menor { color: var(--tinta); }
+.charla { display: flex; flex-direction: column; }
+.charla ol, .charla li { display: grid; gap: 0.75rem; }
+.charla ol { margin: auto 0 0; padding: 0; gap: 1.5rem; }
+.charla p { overflow-wrap: anywhere; }
+.mio, .suyo > p:first-child { white-space: pre-line; }
+.mio { justify-self: end; max-width: 88%; padding: 0.55rem 0.85rem; background: var(--tenue); border-radius: 14px 14px 4px 14px; }
+.suyo { display: grid; gap: 0.35rem; }
+.cambio { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.4rem; }
+.cambio .enlace { min-height: 2rem; font-size: inherit; }
+.ejemplos { display: grid; gap: 0.6rem; justify-items: start; }
+.ejemplos button { white-space: normal; text-align: left; font-weight: 500; }
+.redactar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; align-items: end; }
+.redactar textarea { resize: none; field-sizing: content; min-height: 3.9rem; max-height: 10rem; }
+.redactar button { min-width: 2.75rem; min-height: 2.75rem; padding: 0; justify-content: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .pensando { animation: pensando 1.6s ease-in-out infinite alternate; }
+  @keyframes pensando { to { opacity: 0.55; } }
+}
 dialog .opcion { padding: 0; }
 dialog .opcion input:not([type="radio"], [type="file"]) { min-height: 0; margin: 0.15rem 0 0; padding: 0; width: 1.05rem; }
 .novedad { margin-bottom: 1.5rem; padding: 0.75rem 1rem; background: var(--tenue); border-radius: var(--radio); }

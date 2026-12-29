@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Gauge, Lightbulb, MousePointer2, Plug, Plus, RotateCw, ToggleRight, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { CircleCheck, CircleX, Gauge, Lightbulb, MousePointer2, Plug, Plus, RotateCw, SendHorizontal, ToggleRight, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Diseno, ErrorApi, pedir, type Pedido, type Proyecto, type Punto, type TipoDispositivo, type Zona } from "./api";
 import { Alerta, contar, fecha, mensaje } from "./comun";
@@ -27,6 +27,7 @@ const VISTAS: Record<string, [string, (clase: TipoDispositivo["clase"]) => boole
   luces: ["Luces", (c) => ["luz", "apagador", "tablero", "servicio"].includes(c)],
   tomas: ["Tomas", (c) => !["luz", "apagador"].includes(c)],
 };
+const enCurso = (k?: Pedido) => k?.estado === "pendiente" || k?.estado === "en_curso";
 const SIN_OCULTAS = new Set<string>();
 const SIN_MARCAS: Zona[] = [];
 const LADO = 18; // px: lo mínimo que mide un símbolo en pantalla
@@ -80,6 +81,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   const [ocupado, setOcupado] = useState(false);
   const [aprobando, setAprobando] = useState(false);
   const [especial, setEspecial] = useState(false);
+  const [charla, setCharla] = useState(false); // la pestaña del asistente
   const arrastre = useRef<string | null>(null);
   const movio = useRef(false);
 
@@ -96,6 +98,28 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   useEffect(() => {
     traer().catch(mostrar);
   }, [traer, mostrar]);
+
+  // Se espera aunque la persona esté en la otra pestaña.
+  const esperando = enCurso(r?.pedidos?.at(-1));
+  const alTerminar = useRef(cargar);
+  alTerminar.current = cargar;
+  useEffect(() => {
+    if (!esperando) return;
+    const t = setInterval(async () => {
+      try {
+        const k = await pedir<Pedido>("GET", `/proyectos/${p.id}/pedidos/ultimo`);
+        if (enCurso(k)) return;
+        clearInterval(t);
+        if (k.revision !== null) {
+          await traer();
+          await alTerminar.current();
+        } else setR((x) => x && { ...x, pedidos: [...x.pedidos.filter((y) => y.id !== k.id), k] }); // sin tocar lo que se esté corrigiendo
+      } catch (e) {
+        mostrar(e);
+      }
+    }, 2000);
+    return () => clearInterval(t);
+  }, [esperando, p.id, traer, mostrar]);
 
   const listo = !!r?.propuesto;
   const sucio = listo && JSON.stringify(aPiezas(r)) !== JSON.stringify(ed);
@@ -178,7 +202,10 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   const elegir = (id: string | null) => {
     setElegido(id);
     setEnlazando(false);
-    if (id) setCircuito(null);
+    if (id) {
+      setCircuito(null);
+      setCharla(false);
+    }
   };
   const eliminar = (id: string) => {
     cambiar((v) => v.filter((x) => x.id !== id).map((x) => (x.controla.includes(id) ? { ...x, controla: x.controla.filter((i) => i !== id) } : x)));
@@ -371,6 +398,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
     if (x) elegir(x.id);
   };
   const lleva = (h: Diseno["hallazgos"][0]) => ["sin-medidor", "sin-tablero"].includes(h.codigo) || ed.some((x) => x.id === h.objetos[0]);
+  const conversa = r.asistente && r.recintos_aprobados;
   const faltan = r.hallazgos.filter((h) => h.bloquea);
   const avisos = r.hallazgos.filter((h) => !h.bloquea);
   const guia = agregar ? `Toque donde va: ${r.tipos[agregar].nombre.toLowerCase()}` : enlazando ? "Toque las luces que enciende este apagador" : null;
@@ -409,7 +437,28 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
         )}
       </div>
       <aside aria-label="Instalación">
-        <div className="contenido">
+        {conversa && (
+          <div className="pestanas" role="tablist" onKeyDown={(e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            setCharla(!charla);
+            document.getElementById(charla ? "tab-revisar" : "tab-asistente")?.focus();
+          }}>
+            {[false, true].map((x) => (
+              <button key={String(x)} role="tab" id={x ? "tab-asistente" : "tab-revisar"} aria-selected={charla === x} aria-controls="panel" tabIndex={charla === x ? 0 : -1} onClick={() => setCharla(x)}>
+                {x ? "Pedir cambios" : "Revisar"}
+              </button>
+            ))}
+          </div>
+        )}
+        {conversa && charla ? (
+          <>
+            <Asistente p={p} r={r} sucio={sucio} traer={async () => { await traer(); await cargar(); }} fallo={mostrar}
+              enviado={(k) => { setError(null); setR((x) => x && { ...x, pedidos: [...x.pedidos, k] }); }} />
+            <Alerta>{error}</Alerta>
+          </>
+        ) : (
+        <>
+        <div className="contenido" {...(conversa && { id: "panel", role: "tabpanel", "aria-labelledby": "tab-revisar" })}>
           <fieldset className="segmentos">
             <legend>Ver</legend>
             {Object.entries(VISTAS).map(([k, [nombre]]) => (
@@ -513,9 +562,6 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                   ))}
                 </section>
               )}
-              {r.asistente && r.recintos_aprobados && (
-                <Pedir key={r.pedido?.id} p={p} r={r} sucio={sucio} alTerminar={async () => { await traer(); await cargar(); }} fallo={mostrar} />
-              )}
               <section>
                 <h2>Propuesta</h2>
                 <p className="menor">Vuelve a ubicar todo desde cero. Lo que haya corregido se reemplaza.</p>
@@ -569,6 +615,8 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
             </>
           )}
         </footer>
+        </>
+        )}
       </aside>
       {aprobando && (
         <Aprobar titulo="Aprobar la instalación" cerrar={() => setAprobando(false)} aprobar={aprobar} extra={
@@ -590,28 +638,18 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   );
 }
 
-/** Un cambio pedido con palabras. Llega como cualquier otro: guardado, sin aprobar y fácil de deshacer. */
-function Pedir({ p, r, sucio, alTerminar, fallo }: { p: Proyecto; r: Diseno; sucio: boolean; alTerminar: () => Promise<void>; fallo: (e: unknown) => void }) {
-  const [k, setK] = useState(r.pedido);
+/** Los cambios se piden conversando. Cada uno llega como cualquier otro: guardado, sin aprobar y fácil de deshacer. */
+function Asistente({ p, r, sucio, enviado, traer, fallo }: {
+  p: Proyecto; r: Diseno; sucio: boolean; enviado: (k: Pedido) => void; traer: () => Promise<void>; fallo: (e: unknown) => void;
+}) {
+  const [texto, setTexto] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const esperando = k?.estado === "pendiente" || k?.estado === "en_curso";
-  const ultima = useRef({ alTerminar, fallo });
-  ultima.current = { alTerminar, fallo };
+  const panel = useRef<HTMLDivElement>(null);
+  const ultimo = r.pedidos.at(-1);
+  const esperando = enCurso(ultimo);
   useEffect(() => {
-    if (!esperando) return;
-    const t = setInterval(async () => {
-      try {
-        const nuevo = await pedir<Pedido>("GET", `/proyectos/${p.id}/pedidos/ultimo`);
-        if (nuevo.estado === "pendiente" || nuevo.estado === "en_curso") return;
-        clearInterval(t);
-        setK(nuevo);
-        await ultima.current.alTerminar();
-      } catch (e) {
-        ultima.current.fallo(e);
-      }
-    }, 2000);
-    return () => clearInterval(t);
-  }, [esperando, p.id]);
+    panel.current?.scrollTo(0, panel.current.scrollHeight);
+  }, [ultimo?.id, ultimo?.estado]);
   const hacer = async (f: () => Promise<unknown>) => {
     setOcupado(true);
     try {
@@ -621,44 +659,63 @@ function Pedir({ p, r, sucio, alTerminar, fallo }: { p: Proyecto; r: Diseno; suc
     }
     setOcupado(false);
   };
+  const puede = !ocupado && !sucio && !esperando && !!texto.trim();
+  const enviar = () => hacer(async () => {
+    await pedir("POST", `/proyectos/${p.id}/pedidos`, { base: r.numero, texto });
+    setTexto("");
+    enviado(await pedir<Pedido>("GET", `/proyectos/${p.id}/pedidos/ultimo`));
+  });
   return (
-    <section>
-      <h2>Pedir un cambio</h2>
-      {esperando ? (
-        <p role="status">Trabajando en «{k!.texto}». Puede tardar un par de minutos.</p>
-      ) : (
-        <>
-          {k && (k.estado === "fallido" || k.revision === r.numero || k.revision === null) && (
-            <div className="respuesta" role="status">
-              <p className="menor">«{k.texto}»</p>
-              <p>{k.respuesta}</p>
-              {k.revision === r.numero && (
-                <button onClick={() => hacer(async () => { await pedir("POST", `/proyectos/${p.id}/pedidos/${k.id}/deshacer`); await alTerminar(); })} disabled={ocupado || sucio}>
-                  <Undo2 aria-hidden />
-                  Deshacer este cambio
-                </button>
+    <>
+      <div ref={panel} id="panel" role="tabpanel" aria-labelledby="tab-asistente" className="charla">
+        {!ultimo && (
+          <div className="ejemplos">
+            <p>Escriba qué quiere cambiar, como se lo diría a un dibujante. Puede contestarle y corregirlo.</p>
+            {["Agregue un tomacorriente a cada lado de la cama en los dormitorios", "Pase el televisor de la sala a la pared de enfrente"].map((x) => (
+              <button key={x} onClick={() => setTexto(x)}>{x}</button>
+            ))}
+          </div>
+        )}
+        <ol role="log" aria-label="Conversación">
+          {r.pedidos.map((k) => (
+            <li key={k.id}>
+              <p className="mio"><span className="solo-lector">Pedido: </span>{k.texto}</p>
+              {enCurso(k) ? <p className="menor pensando">Trabajando en el plano. Puede tardar un par de minutos.</p> : (
+                <div className="suyo">
+                  <p><span className="solo-lector">Asistente: </span>{k.respuesta}</p>
+                  {k.deshecho ? <p className="menor">Este cambio se deshizo.</p> : k.revision !== null && (
+                    <p className="menor cambio">
+                      <CircleCheck className="bien" aria-hidden />
+                      Plano cambiado, sin aprobar
+                      {k.revision === r.numero && (
+                        <button className="enlace" disabled={ocupado || sucio}
+                          onClick={() => hacer(async () => { await pedir("POST", `/proyectos/${p.id}/pedidos/${k.id}/deshacer`); await traer(); })}>
+                          Deshacer
+                        </button>
+                      )}
+                    </p>
+                  )}
+                </div>
               )}
-            </div>
-          )}
-          <form onSubmit={(e) => {
-            e.preventDefault();
-            const texto = new FormData(e.currentTarget).get("texto");
-            hacer(async () => {
-              await pedir("POST", `/proyectos/${p.id}/pedidos`, { base: r.numero, texto });
-              setK(await pedir<Pedido>("GET", `/proyectos/${p.id}/pedidos/ultimo`));
-            });
-          }}>
-            <label>
-              <span>¿Qué hay que cambiar?</span>
-              <textarea name="texto" required maxLength={1000} rows={3} placeholder="Agregue un tomacorriente a cada lado de la cama en los dormitorios" />
-            </label>
-            <p className="menor">Lo hace un asistente de inteligencia artificial. No escriba nombres ni direcciones.</p>
-            <div className="acciones"><button disabled={ocupado || sucio}>Pedir</button></div>
-            {sucio && <p className="menor">Guarde primero lo que está corrigiendo.</p>}
-          </form>
-        </>
-      )}
-    </section>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <footer>
+        <form className="redactar" onSubmit={(e) => { e.preventDefault(); if (puede) enviar(); }}>
+          <textarea aria-label="Mensaje para el asistente" required maxLength={1000} rows={2} value={texto} onChange={(e) => setTexto(e.target.value)}
+            placeholder={ultimo ? "Conteste o pida otro cambio" : "¿Qué hay que cambiar?"}
+            onKeyDown={(e) => {
+              // En el teléfono, Enter hace otra línea.
+              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !matchMedia("(pointer: fine)").matches) return;
+              e.preventDefault();
+              if (puede) enviar();
+            }} />
+          <button className="principal" disabled={!puede} aria-label="Enviar" title="Enviar"><SendHorizontal aria-hidden /></button>
+        </form>
+        <p className="menor">{sucio ? "Guarde primero lo que está corrigiendo en el plano." : "Es inteligencia artificial y puede equivocarse. No escriba nombres ni direcciones."}</p>
+      </footer>
+    </>
   );
 }
 

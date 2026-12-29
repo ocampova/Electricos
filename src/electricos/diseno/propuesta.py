@@ -7,7 +7,7 @@ from collections import defaultdict
 from types import SimpleNamespace
 
 import shapely
-from shapely import Point, Polygon
+from shapely import LineString, Point, Polygon
 
 from electricos.calc.reglas import cargar
 from electricos.diseno.asentar import asentar, circuitos_de
@@ -95,6 +95,27 @@ class Proponente:
     def mayor_tramo(self, r: Recinto) -> float:
         a, b = max(self.paredes[r.id].tramos(ventanas=True) or [(0, 0)], key=lambda t: t[1] - t[0])
         return (a + b) / 2
+
+    def enfrente(self, r: Recinto) -> float | None:
+        """El lugar de la pared que mira quien está en el sofá o en la cama: ahí va el televisor que el plano no dibuja."""
+        w = self.paredes[r.id]
+        for tipo, centro in (("sofa", 0.45), ("cama", 1.0)):  # m del centro del mueble a la pared donde se apoya
+            q = self.mueble(r, tipo)
+            if q is None:
+                continue
+            lados = [((q[0] - ax) * -uy + (q[1] - ay) * ux, s + t, (-uy, ux)) for s, largo, (ax, ay), (ux, uy) in w.lados
+                     if 0 <= (t := (q[0] - ax) * ux + (q[1] - ay) * uy) <= largo]
+            lados = [x for x in lados if x[0] > 0]
+            if not lados:
+                continue
+            _, _, (nx, ny) = min(lados, key=lambda x: (abs(x[0] - centro), x[1]))
+            cruces = shapely.intersection(w.anillo, LineString([q, (q[0] + nx * 50, q[1] + ny * 50)]))
+            if cruces.is_empty:
+                continue
+            s = w.lugar(min(shapely.get_coordinates(cruces).tolist(), key=lambda c: math.dist(c, q)))
+            cerca = [min(max(x, a + 0.3), b - 0.3) for a, b in w.tramos(ventanas=True) if b - a >= 0.6 for x in (s, s + w.largo)]
+            return min(cerca, key=lambda x: math.dist(w.punto(x)[0], w.punto(s)[0]), default=s)
+        return None
 
     def recintos(self, *tipos: str) -> list[Recinto]:
         return [r for t in tipos for r in self.p.recintos if r.tipo.valor == t]
@@ -314,7 +335,8 @@ class Proponente:
         for r in self.recintos("sala", "sala-comedor", "sala-tv", "dormitorio", "oficina"):
             tele = self.mueble(r, "television")
             q = tele or self.mueble(r, "escritorio")
-            s = self.paredes[r.id].lugar(q) if q else self.mayor_tramo(r)
+            s = self.paredes[r.id].lugar(q) if q else self.enfrente(r)
+            s = self.mayor_tramo(r) if s is None else s
             if r.tipo.valor == "oficina" and not tele:
                 self.en_pared("telecom", r, s, "telecomunicaciones")
                 continue
