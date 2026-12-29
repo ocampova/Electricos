@@ -17,7 +17,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from electricos.config import Config, desde_entorno
-from electricos.flujo import trabajos, usuarios
+from electricos.flujo import equipos, trabajos, usuarios
 from electricos.flujo.base import CONEXION, auditar
 
 COOKIE = "sesion"
@@ -33,7 +33,36 @@ class Acceso(BaseModel):
     clave: str = Field(max_length=200)
 
 
+class ClaveNueva(BaseModel):
+    actual: str = Field(max_length=200)
+    nueva: str = Field(max_length=200)
+
+
+class EquipoNuevo(BaseModel):
+    nombre: str = Field(min_length=1, max_length=100, pattern=r"\S")
+
+
+class Rol(BaseModel):
+    rol: Literal["admin", "miembro"]
+
+
+class Invitacion(BaseModel):
+    token: str = Field(max_length=200)
+
+
+class Cuenta(BaseModel):
+    usuario: str = Field(max_length=200)
+    nombre: str = Field(max_length=200)
+    clave: str = Field(max_length=200)
+
+
+class Aceptar(Invitacion):
+    cuenta: Cuenta | None = None  # sin ella, se une la cuenta que tiene la sesión abierta
+    equipo: EquipoNuevo | None = None  # solo para la primera cuenta
+
+
 class ProyectoNuevo(BaseModel):
+    equipo: UUID
     nombre: str = Field(min_length=1, max_length=200, pattern=r"\S")
     uso: Literal["operacion", "patrones", "reservado"] = "operacion"
 
@@ -111,11 +140,46 @@ def crear_app(cfg: Config) -> FastAPI:
 
     Usuario = Annotated[dict, Depends(usuario_actual, scope="function")]
 
-    def buscar(con: psycopg.Connection, consulta: str, id_: UUID) -> dict:
-        fila = con.execute(consulta, [id_]).fetchone()
+    # Lo ajeno responde igual que lo inexistente. Toda ruta con un id pasa por una de estas tres funciones.
+    def exigir_equipo(con: psycopg.Connection, usuario: dict, equipo_id: UUID, admin: bool = False) -> str:
+        rol = equipos.rol(con, equipo_id, usuario["id"])
+        if rol is None:
+            raise HTTPException(404, "No existe")
+        if admin and rol != "admin":
+            raise HTTPException(403, "Solo quien administra el equipo puede hacer esto")
+        return rol
+
+    def exigir_proyecto(con: psycopg.Connection, usuario: dict, id_: UUID) -> dict:
+        fila = con.execute("SELECT p.id, p.nombre, p.uso, p.creado, p.equipo_id FROM proyectos p JOIN miembros m "
+                           "ON m.equipo_id = p.equipo_id AND m.usuario_id = %s WHERE p.id = %s",
+                           [usuario["id"], id_]).fetchone()
         if fila is None:
             raise HTTPException(404, "No existe")
         return fila
+
+    def exigir_archivo(con: psycopg.Connection, usuario: dict, id_: UUID) -> dict:
+        fila = con.execute("SELECT a.id, a.nombre_original, a.sha256, a.bytes FROM archivos a "
+                           "JOIN proyectos p ON p.id = a.proyecto_id JOIN miembros m "
+                           "ON m.equipo_id = p.equipo_id AND m.usuario_id = %s WHERE a.id = %s",
+                           [usuario["id"], id_]).fetchone()
+        if fila is None:
+            raise HTTPException(404, "No existe")
+        return fila
+
+    def ultimo_diagnostico(con: psycopg.Connection, archivo_id: UUID) -> dict:
+        fila = con.execute("SELECT resultado, dibujo_sha256 FROM diagnosticos WHERE archivo_id = %s "
+                           "ORDER BY id DESC LIMIT 1", [archivo_id]).fetchone()
+        if fila is None:
+            raise HTTPException(404, "Todavía no hay análisis")
+        return fila
+
+    def poner_cookie(respuesta: Response, token: str) -> None:
+        respuesta.set_cookie(COOKIE, token, max_age=usuarios.HORAS_SESION * 3600, httponly=True,
+                             secure=cfg.cookie_segura, samesite="strict")
+
+    @app.exception_handler(equipos.NoSePuede)
+    def no_se_puede(_: Request, e: equipos.NoSePuede):
+        return JSONResponse({"detail": str(e)}, 409)
 
     @app.get("/api/salud")
     def salud(con: Con):
@@ -134,8 +198,7 @@ def crear_app(cfg: Config) -> FastAPI:
             raise HTTPException(429, f"Demasiados intentos. Espere {usuarios.MINUTOS_BLOQUEO} minutos")
         if token is None:
             raise HTTPException(401, "Usuario o clave incorrectos")
-        respuesta.set_cookie(COOKIE, token, max_age=usuarios.HORAS_SESION * 3600, httponly=True,
-                             secure=cfg.cookie_segura, samesite="strict")
+        poner_cookie(respuesta, token)
         return {}
 
     @app.delete("/api/sesion")
@@ -146,28 +209,104 @@ def crear_app(cfg: Config) -> FastAPI:
         return {}
 
     @app.get("/api/yo")
-    def yo(usuario: Usuario):
-        return {"nombre": usuario["nombre"]}
+    def yo(con: Con, usuario: Usuario):
+        return {**usuario, "equipos": equipos.de_usuario(con, usuario["id"])}
+
+    @app.post("/api/yo/clave")
+    def cambiar_clave(datos: ClaveNueva, usuario: Usuario, sesion: Annotated[str, Cookie()]):
+        with pool.connection() as con:  # propia, como al entrar
+            try:
+                cambiada = usuarios.cambiar_clave(con, usuario["usuario"], datos.actual, datos.nueva, sesion)
+                error = None if cambiada else (400, "La clave actual no es correcta")
+            except usuarios.Bloqueado:
+                error = 429, f"Demasiados intentos. Espere {usuarios.MINUTOS_BLOQUEO} minutos"
+            except ValueError as e:
+                error = 400, str(e)
+        if error:
+            raise HTTPException(*error)
+        return {}
+
+    @app.post("/api/equipos", status_code=201)
+    def crear_equipo(datos: EquipoNuevo, con: Con, usuario: Usuario):
+        if not usuario["propietario"]:
+            raise HTTPException(403, "Solo la persona propietaria del sistema puede crear equipos")
+        return {"id": equipos.crear(con, datos.nombre, usuario["id"])}
+
+    @app.get("/api/equipos/{equipo_id}")
+    def ver_equipo(equipo_id: UUID, con: Con, usuario: Usuario):
+        rol = exigir_equipo(con, usuario, equipo_id)
+        equipo = {**equipos.ver(con, equipo_id), "rol": rol}
+        if rol != "admin":
+            equipo["invitaciones"] = []
+        return equipo
+
+    @app.patch("/api/equipos/{equipo_id}/miembros/{miembro_id}")
+    def cambiar_rol(equipo_id: UUID, miembro_id: UUID, datos: Rol, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id, admin=True)
+        equipos.cambiar_miembro(con, equipo_id, miembro_id, datos.rol, usuario["id"])
+        return {}
+
+    @app.delete("/api/equipos/{equipo_id}/miembros/{miembro_id}")
+    def sacar(equipo_id: UUID, miembro_id: UUID, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id, admin=miembro_id != usuario["id"])  # cualquiera puede salirse
+        equipos.cambiar_miembro(con, equipo_id, miembro_id, None, usuario["id"])
+        return {}
+
+    @app.post("/api/equipos/{equipo_id}/invitaciones", status_code=201)
+    def invitar(equipo_id: UUID, datos: Rol, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id, admin=True)
+        return {"token": equipos.invitar(con, equipo_id, datos.rol, usuario["id"]), "dias": equipos.DIAS_INVITACION}
+
+    @app.delete("/api/equipos/{equipo_id}/invitaciones/{invitacion_id}")
+    def anular(equipo_id: UUID, invitacion_id: UUID, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id, admin=True)
+        equipos.anular_invitacion(con, equipo_id, invitacion_id, usuario["id"])
+        return {}
+
+    # El token va en el cuerpo para que no quede en los registros del servidor.
+    @app.post("/api/invitaciones/ver")
+    def ver_invitacion(datos: Invitacion, con: Con):
+        i = equipos.buscar_invitacion(con, datos.token, cfg.invitacion_inicial)
+        return {"equipo": i["equipo"], "rol": i["rol"]}
+
+    @app.post("/api/invitaciones/aceptar")
+    def aceptar(datos: Aceptar, con: Con, respuesta: Response, sesion: Annotated[str | None, Cookie()] = None):
+        invitacion = equipos.buscar_invitacion(con, datos.token, cfg.invitacion_inicial)
+        if invitacion["id"] is None and not (datos.cuenta and datos.equipo):
+            raise HTTPException(400, "Faltan la cuenta o el nombre del equipo")
+        if datos.cuenta:
+            c = datos.cuenta
+            try:
+                usuario_id = usuarios.crear(con, c.usuario, c.nombre, c.clave)
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from e
+            poner_cookie(respuesta, usuarios.abrir_sesion(con, usuario_id))
+        else:
+            usuario_id = usuario_actual(con, sesion)["id"]
+        return {"equipo": equipos.aceptar(con, invitacion, usuario_id, datos.equipo and datos.equipo.nombre)}
 
     @app.get("/api/proyectos")
-    def listar(con: Con, _: Usuario):
+    def listar(equipo: UUID, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo)
         return con.execute(
             "SELECT p.id, p.nombre, p.uso, p.creado, r.* FROM proyectos p CROSS JOIN LATERAL ("
             "SELECT count(*) AS archivos, count(*) FILTER (WHERE t.estado IN ('pendiente', 'en_curso')) AS analizando, "
             "count(*) FILTER (WHERE t.estado = 'fallido' OR d.calidad IN ('baja', 'media')) AS por_revisar, "
             "(array_agg(d.miniatura ORDER BY a.rol, a.subido) FILTER (WHERE d.miniatura IS NOT NULL))[1] AS miniatura "
-            f"FROM archivos a {ULTIMO} WHERE a.proyecto_id = p.id) r ORDER BY p.creado DESC").fetchall()
+            f"FROM archivos a {ULTIMO} WHERE a.proyecto_id = p.id) r WHERE p.equipo_id = %s "
+            "ORDER BY p.creado DESC", [equipo]).fetchall()
 
     @app.post("/api/proyectos", status_code=201)
     def crear_proyecto(datos: ProyectoNuevo, con: Con, usuario: Usuario):
-        fila = con.execute("INSERT INTO proyectos (nombre, uso, creado_por) VALUES (%s, %s, %s) RETURNING id",
-                           [datos.nombre.strip(), datos.uso, usuario["id"]]).fetchone()
+        exigir_equipo(con, usuario, datos.equipo)
+        fila = con.execute("INSERT INTO proyectos (equipo_id, nombre, uso, creado_por) VALUES (%s, %s, %s, %s) "
+                           "RETURNING id", [datos.equipo, datos.nombre.strip(), datos.uso, usuario["id"]]).fetchone()
         auditar(con, usuario["id"], "proyecto_creado", fila["id"], uso=datos.uso)
         return fila
 
     @app.get("/api/proyectos/{id_}")
-    def ver_proyecto(id_: UUID, con: Con, _: Usuario):
-        proyecto = buscar(con, "SELECT id, nombre, uso, creado FROM proyectos WHERE id = %s", id_)
+    def ver_proyecto(id_: UUID, con: Con, usuario: Usuario):
+        proyecto = exigir_proyecto(con, usuario, id_)
         proyecto["archivos"] = con.execute(
             "SELECT a.id, a.rol, a.nombre_original, a.formato, a.sha256, a.bytes, a.subido, t.estado, t.error, "
             "d.calidad, d.resultado->>'estado' AS lectura, d.resultado->'hallazgos' AS hallazgos, d.miniatura "
@@ -178,7 +317,7 @@ def crear_app(cfg: Config) -> FastAPI:
     @app.post("/api/proyectos/{id_}/archivos", status_code=201)
     def subir(id_: UUID, con: Con, usuario: Usuario, archivo: UploadFile,
               rol: Annotated[Literal["arquitectonico", "electrico_historico"], Form()]):
-        buscar(con, "SELECT id FROM proyectos WHERE id = %s", id_)
+        exigir_proyecto(con, usuario, id_)
         nombre = Path((archivo.filename or "").replace("\\", "/")).name[:255]
         with tempfile.NamedTemporaryFile(prefix="electricos_") as tmp:
             resumen, inicio, total = hashlib.sha256(), b"", 0
@@ -201,14 +340,14 @@ def crear_app(cfg: Config) -> FastAPI:
         return fila
 
     @app.get("/api/archivos/{id_}/diagnostico")
-    def ver_diagnostico(id_: UUID, con: Con, _: Usuario):
-        return buscar(con, "SELECT resultado FROM diagnosticos WHERE archivo_id = %s ORDER BY id DESC LIMIT 1",
-                      id_)["resultado"]
+    def ver_diagnostico(id_: UUID, con: Con, usuario: Usuario):
+        exigir_archivo(con, usuario, id_)
+        return ultimo_diagnostico(con, id_)["resultado"]
 
     @app.get("/api/archivos/{id_}/dibujo")
-    def ver_dibujo(id_: UUID, con: Con, _: Usuario):
-        sha = buscar(con, "SELECT dibujo_sha256 FROM diagnosticos WHERE archivo_id = %s ORDER BY id DESC LIMIT 1",
-                     id_)["dibujo_sha256"]
+    def ver_dibujo(id_: UUID, con: Con, usuario: Usuario):
+        exigir_archivo(con, usuario, id_)
+        sha = ultimo_diagnostico(con, id_)["dibujo_sha256"]
         if sha is None:
             raise HTTPException(404, "Este archivo no tiene vista previa")
         contenido = cfg.almacen.abrir(sha)
@@ -217,7 +356,7 @@ def crear_app(cfg: Config) -> FastAPI:
 
     @app.post("/api/archivos/{id_}/diagnostico", status_code=202)
     def repetir(id_: UUID, con: Con, usuario: Usuario):
-        buscar(con, "SELECT id FROM archivos WHERE id = %s", id_)
+        exigir_archivo(con, usuario, id_)
         if not trabajos.encolar(con, id_):
             raise HTTPException(409, "El archivo es reservado o ya se está analizando")
         auditar(con, usuario["id"], "diagnostico_repetido", id_)
@@ -225,7 +364,7 @@ def crear_app(cfg: Config) -> FastAPI:
 
     @app.get("/api/archivos/{id_}/original")
     def descargar(id_: UUID, con: Con, usuario: Usuario):
-        a = buscar(con, "SELECT nombre_original, sha256, bytes FROM archivos WHERE id = %s", id_)
+        a = exigir_archivo(con, usuario, id_)
         contenido = cfg.almacen.abrir(a["sha256"])
         auditar(con, usuario["id"], "original_descargado", id_)
         return StreamingResponse(iter(lambda: contenido.read(1024 * 256), b""), media_type="application/octet-stream",

@@ -27,7 +27,7 @@ Los proyectos **reservados** se guardan sin analizar, para no ajustar nada con e
 
 ## Resultados
 
-- 145 pruebas pasan y 8 se omiten: los casos de cálculo que esperan a los ingenieros.
+- 158 pruebas pasan y 8 se omiten: los casos de cálculo que esperan a los ingenieros.
 - La imagen de Docker se construyó y se probó completa con un navegador y Postgres 16: entrada, subida, análisis,
   reporte y descarga idéntica al original.
 - 100 000 entidades muy encimadas: 16 s de análisis y menos de 1 s para abrir el plano en la web.
@@ -41,5 +41,5 @@ Los proyectos **reservados** se guardan sin analizar, para no ajustar nada con e
   falta confirmar la licencia. Por ahora un DWG se guarda y el reporte pide exportarlo a DXF.
 - En Railway se comprobó que la web responde, exige sesión y migró la base. Falta la primera subida con un usuario real,
   que también probará el bucket: hasta ahora solo se usó un S3 simulado.
-- Todos los usuarios ven todos los proyectos. Los permisos de aprobación llegan en la fase 2.
-- No se puede cambiar la clave ni borrar proyectos desde la web.
+- Cada equipo ve solo sus proyectos. Los permisos de aprobación llegan en la fase 2.
+- Una clave olvidada se repone por CLI, no por correo. No se pueden borrar ni mover proyectos desde la web.

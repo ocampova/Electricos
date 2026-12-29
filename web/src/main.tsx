@@ -1,10 +1,13 @@
 import "@fontsource-variable/archivo/wght.css";
-import { ChevronRight, LogOut } from "lucide-react";
+import { ChevronRight, LogOut, UserRound, UsersRound } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ErrorApi, pedir, type Proyecto } from "./api";
+import { ErrorApi, pedir, type Proyecto, type Yo } from "./api";
 import { Alerta, mensaje } from "./comun";
+import { Cuenta } from "./Cuenta";
 import { Entrar } from "./Entrar";
+import { VerEquipo } from "./Equipo";
+import { Invitacion } from "./Invitacion";
 import { VerProyecto } from "./Proyecto";
 import { Proyectos } from "./Proyectos";
 import { Visor } from "./Visor";
@@ -18,37 +21,45 @@ function useRuta() {
     addEventListener("hashchange", cambio);
     return () => removeEventListener("hashchange", cambio);
   }, []);
-  const [, , proyecto, , archivo] = ruta.split("/");
-  return { proyecto, archivo };
+  const [, seccion, id, , archivo] = ruta.split("/");
+  return { seccion, id, archivo, proyecto: seccion === "proyecto" ? id : undefined };
 }
 
 function App() {
-  const [nombre, setNombre] = useState<string | null | undefined>(undefined); // undefined: aún no se sabe
+  const [yo, setYo] = useState<Yo | null | undefined>(undefined); // undefined: aún no se sabe
   const [error, setError] = useState<string | null>(null);
   const [cargado, setCargado] = useState<Proyecto | null>(null);
-  const { proyecto, archivo } = useRuta();
+  const [elegido, setElegido] = useState(() => localStorage.getItem("equipo"));
+  const { seccion, id, proyecto, archivo } = useRuta();
   const p = cargado?.id === proyecto ? cargado : null;
+  const equipo = yo?.equipos.find((e) => e.id === elegido)?.id ?? yo?.equipos[0]?.id;
+  const elegir = useCallback((e: string) => {
+    localStorage.setItem("equipo", e);
+    setElegido(e);
+  }, []);
 
   const fallo = useCallback((e: unknown) => {
-    if (e instanceof ErrorApi && e.estado === 401) setNombre(null);
+    if (e instanceof ErrorApi && e.estado === 401) setYo(null);
     else setError(mensaje(e));
   }, []);
-  const quien = useCallback(() => {
-    pedir<{ nombre: string }>("GET", "/yo")
-      .then((y) => setNombre(y.nombre))
-      .catch(fallo);
-  }, [fallo]);
+  const quien = useCallback(() => pedir<Yo>("GET", "/yo").then(setYo).catch(fallo), [fallo]);
   const cargar = useCallback(
     async () => {
       if (proyecto) await pedir<Proyecto>("GET", `/proyectos/${proyecto}`).then(setCargado).catch(fallo);
     },
     [proyecto, fallo],
   );
-  useEffect(quien, [quien]);
+  useEffect(() => {
+    quien();
+  }, [quien]);
   useEffect(() => {
     setError(null);
-    if (nombre) cargar();
-  }, [nombre, cargar]);
+    if (yo) cargar();
+  }, [yo, seccion, id, cargar]);
+  // Un proyecto abierto por enlace puede ser de otro equipo: al volver se muestran los suyos.
+  useEffect(() => {
+    if (p) elegir(p.equipo_id);
+  }, [p, elegir]);
   const analizando = p?.archivos.some((a) => a.estado === "pendiente" || a.estado === "en_curso");
   useEffect(() => {
     if (!analizando) return;
@@ -58,15 +69,28 @@ function App() {
 
   const abierto = p?.archivos.find((a) => a.id === archivo);
   useEffect(() => {
-    document.title = [abierto?.nombre_original, p?.nombre, "Electricos"].filter(Boolean).join(" · ");
+    document.title = [abierto?.nombre_original, p?.nombre, "Eléctricos"].filter(Boolean).join(" · ");
   }, [abierto, p]);
 
-  if (nombre === null) return <Entrar listo={quien} />;
+  if (seccion === "invitacion" && yo !== undefined)
+    return (
+      <Invitacion
+        key={id}
+        token={id}
+        yo={yo}
+        listo={async (nuevo) => {
+          elegir(nuevo);
+          await quien();
+          location.replace("#/"); // el enlace gastado no queda en el historial
+        }}
+      />
+    );
+  if (yo === null) return <Entrar listo={quien} />;
   return (
     <>
       <header>
         <nav aria-label="Ubicación">
-          <a href="#/">{proyecto ? "Proyectos" : "Electricos"}</a>
+          <a href="#/">{seccion ? "Proyectos" : "Eléctricos"}</a>
           {p && (
             <>
               <ChevronRight aria-hidden />
@@ -82,12 +106,21 @@ function App() {
             </>
           )}
         </nav>
-        {nombre && (
+        {yo && (
           <div className="cuenta">
-            <span>{nombre}</span>
-            <button onClick={() => pedir("DELETE", "/sesion").then(() => setNombre(null), fallo)}>
+            {equipo && (
+              <a href={`#/equipo/${equipo}`} aria-current={seccion === "equipo" ? "page" : undefined}>
+                <UsersRound aria-hidden />
+                <span>Equipo</span>
+              </a>
+            )}
+            <a href="#/cuenta" aria-current={seccion === "cuenta" ? "page" : undefined}>
+              <UserRound aria-hidden />
+              <span>{yo.nombre}</span>
+            </a>
+            <button onClick={() => pedir("DELETE", "/sesion").then(() => setYo(null), fallo)}>
               <LogOut aria-hidden />
-              Salir
+              <span>Salir</span>
             </button>
           </div>
         )}
@@ -97,8 +130,17 @@ function App() {
           <Alerta>{error}</Alerta>
           <a href="#/">Volver a los proyectos</a>
         </main>
-      ) : !nombre ? null : !proyecto ? (
-        <Proyectos fallo={fallo} />
+      ) : !yo ? null : seccion === "cuenta" ? (
+        <Cuenta yo={yo} elegir={elegir} recargar={quien} />
+      ) : seccion === "equipo" ? (
+        <VerEquipo key={id} id={id} yo={yo} recargar={quien} fallo={fallo} />
+      ) : !equipo ? (
+        <main className="pagina angosta">
+          <h1>Todavía no está en un equipo</h1>
+          <p className="suave">Pida un enlace de invitación a quien administra el equipo y ábralo aquí.</p>
+        </main>
+      ) : !proyecto ? (
+        <Proyectos key={equipo} yo={yo} equipo={equipo} elegir={elegir} fallo={fallo} />
       ) : !p ? (
         <main className="pagina" aria-busy>
           <p>Cargando el proyecto…</p>

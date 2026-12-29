@@ -17,22 +17,29 @@ Desplegado el 2026-12-29 en un proyecto propio, región Virginia. Cada push a la
 | `DATABASE_URL` | La URL privada de Postgres |
 | `ELECTRICOS_S3_BUCKET`, `ELECTRICOS_S3_ENDPOINT`, `ELECTRICOS_S3_REGION` | Los datos del bucket |
 | `ELECTRICOS_S3_ACCESS_KEY_ID`, `ELECTRICOS_S3_SECRET_ACCESS_KEY` | Las credenciales del bucket |
+| `ELECTRICOS_INVITACION_INICIAL` | Solo en `web` y solo para crear la primera cuenta |
 | `ELECTRICOS_MAX_MB` | Opcional. Tamaño máximo por archivo, 100 por defecto |
 
 Conviene referenciarlas desde cada recurso, no copiarlas. `ELECTRICOS_COOKIE_INSEGURA` es solo para uso local.
 
-## Primer usuario
+## Cuentas y equipos
 
-No hay registro público. Desde una computadora con la CLI de Railway:
+No hay registro público. Cada proyecto es de un equipo y solo lo ven sus miembros.
+
+1. **Primera cuenta:** poner en `web` la variable `ELECTRICOS_INVITACION_INICIAL` con 32 caracteres al azar o más
+   (`openssl rand -hex 24`) y abrir `https://<dominio>/#/invitacion/<ese valor>`. Deja de servir en cuanto existe una
+   cuenta; después conviene borrar la variable.
+2. **Las demás:** en **Equipo → Invitar** se crea un enlace de un solo uso, que vence en 7 días.
+3. **Más equipos:** la primera cuenta es la propietaria y puede crearlos en su página de cuenta. Queda dentro del equipo
+   nuevo; si no debe ver sus proyectos, nombra a otra persona administradora y se sale.
+
+Si alguien olvida la clave, con la CLI de Railway:
 
 ```bash
-railway login
 railway link                # proyecto electricos, servicio web
 railway ssh
-/app/.venv/bin/electricos crear-usuario ana "Ana Pérez"
+/app/.venv/bin/electricos reponer-clave ana
 ```
-
-Pide la clave dos veces, con 12 caracteres como mínimo.
 
 ## Uso local
 
@@ -41,6 +48,6 @@ uv sync --extra dev
 npm --prefix web ci && npm --prefix web run build
 export DATABASE_URL=postgresql://... ELECTRICOS_ALMACEN=data/almacen ELECTRICOS_WEB=web/dist ELECTRICOS_COOKIE_INSEGURA=1
 uv run electricos migrar
-uv run electricos crear-usuario ana "Ana"
+uv run electricos crear-usuario ana "Ana" "Mi equipo"
 uv run uvicorn --factory electricos.api.app:app & uv run electricos worker
 ```

@@ -13,6 +13,8 @@ class Config:
     cookie_segura: bool = True
     max_mb: int = 100
     web: Path | None = None
+    # Crea la primera cuenta desde la web. Deja de servir en cuanto existe una.
+    invitacion_inicial: str | None = None
 
 
 def _exigir(nombre: str) -> str:
@@ -31,6 +33,9 @@ def desde_entorno() -> Config:
     else:
         almacen = AlmacenLocal(Path(_exigir("ELECTRICOS_ALMACEN")))
     web = os.environ.get("ELECTRICOS_WEB")
+    inicial = os.environ.get("ELECTRICOS_INVITACION_INICIAL") or None
+    if inicial and len(inicial) < 32:
+        raise SystemExit("ELECTRICOS_INVITACION_INICIAL necesita al menos 32 caracteres al azar")
     return Config(base_datos=_exigir("DATABASE_URL"), almacen=almacen,
                   cookie_segura=os.environ.get("ELECTRICOS_COOKIE_INSEGURA") != "1",  # solo para http local
-                  max_mb=int(os.environ.get("ELECTRICOS_MAX_MB", "100")), web=Path(web) if web else None)
+                  max_mb=int(os.environ.get("ELECTRICOS_MAX_MB", "100")), web=Path(web) if web else None, invitacion_inicial=inicial)

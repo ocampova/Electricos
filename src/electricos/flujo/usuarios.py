@@ -1,4 +1,4 @@
-"""Usuarios y sesiones. Las cuentas se crean por CLI: no hay registro público."""
+"""Usuarios y sesiones. Una cuenta se crea con una invitación o por CLI: no hay registro público."""
 import hashlib
 import secrets
 
@@ -21,21 +21,36 @@ class Bloqueado(Exception):
     pass
 
 
-def crear(con: psycopg.Connection, usuario: str, nombre: str, clave: str) -> str:
+def hay(con: psycopg.Connection) -> bool:
+    return con.execute("SELECT EXISTS (SELECT FROM usuarios) AS hay").fetchone()["hay"]
+
+
+def _hash_clave(clave: str) -> str:
     if len(clave) < LARGO_MINIMO:
         raise ValueError(f"La clave necesita al menos {LARGO_MINIMO} caracteres")
-    fila = con.execute("INSERT INTO usuarios (usuario, nombre, clave_hash) VALUES (%s, %s, %s) RETURNING id",
-                       [usuario.strip().lower(), nombre.strip(), _hasher.hash(clave)]).fetchone()
+    return _hasher.hash(clave)
+
+
+def crear(con: psycopg.Connection, usuario: str, nombre: str, clave: str) -> str:
+    """La primera cuenta es la propietaria: puede crear equipos."""
+    usuario, nombre = usuario.strip().lower(), nombre.strip()
+    if not usuario or not nombre:
+        raise ValueError("Faltan el usuario o el nombre")
+    fila = con.execute("INSERT INTO usuarios (usuario, nombre, clave_hash, propietario) "
+                       "VALUES (%s, %s, %s, NOT EXISTS (SELECT FROM usuarios)) ON CONFLICT DO NOTHING RETURNING id",
+                       [usuario, nombre, _hash_clave(clave)]).fetchone()
+    if fila is None:
+        raise ValueError("Ese usuario ya existe. Elija otro")
     auditar(con, None, "usuario_creado", fila["id"])
     return fila["id"]
 
 
-def _hash_token(token: str) -> bytes:
+def hash_token(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
-def entrar(con: psycopg.Connection, usuario: str, clave: str) -> str | None:
-    """Devuelve el token de sesión, o None si los datos no son correctos."""
+def _verificar(con: psycopg.Connection, usuario: str, clave: str) -> str | None:
+    """El id de la cuenta, o None. Cuenta los fallos: hay que confirmar la transacción aunque falle."""
     usuario = usuario.strip().lower()
     con.execute("DELETE FROM intentos_fallidos WHERE cuando < now() - make_interval(mins => %s)", [MINUTOS_BLOQUEO])
     fallos = con.execute("SELECT count(*) AS n FROM intentos_fallidos WHERE usuario = %s", [usuario]).fetchone()["n"]
@@ -50,19 +65,51 @@ def entrar(con: psycopg.Connection, usuario: str, clave: str) -> str | None:
     if not valido:
         con.execute("INSERT INTO intentos_fallidos (usuario) VALUES (%s)", [usuario])
         return None
-    token = secrets.token_urlsafe(32)
     con.execute("DELETE FROM intentos_fallidos WHERE usuario = %s", [usuario])
+    return fila["id"]
+
+
+def entrar(con: psycopg.Connection, usuario: str, clave: str) -> str | None:
+    """Devuelve el token de sesión, o None si los datos no son correctos."""
+    id_ = _verificar(con, usuario, clave)
+    return id_ and abrir_sesion(con, id_)
+
+
+def abrir_sesion(con: psycopg.Connection, usuario_id) -> str:
+    token = secrets.token_urlsafe(32)
     con.execute("DELETE FROM sesiones WHERE vence < now()")
     con.execute("INSERT INTO sesiones VALUES (%s, %s, now() + make_interval(hours => %s))",
-                [_hash_token(token), fila["id"], HORAS_SESION])
-    auditar(con, fila["id"], "entrada")
+                [hash_token(token), usuario_id, HORAS_SESION])
+    auditar(con, usuario_id, "entrada")
     return token
 
 
+def cambiar_clave(con: psycopg.Connection, usuario: str, actual: str, nueva: str, token: str) -> bool:
+    """False si la clave actual no es correcta. Cierra las demás sesiones de la cuenta."""
+    clave_hash = _hash_clave(nueva)
+    id_ = _verificar(con, usuario, actual)
+    if id_ is None:
+        return False
+    con.execute("UPDATE usuarios SET clave_hash = %s WHERE id = %s", [clave_hash, id_])
+    con.execute("DELETE FROM sesiones WHERE usuario_id = %s AND token_hash <> %s", [id_, hash_token(token)])
+    auditar(con, id_, "clave_cambiada", id_)
+    return True
+
+
+def reponer_clave(con: psycopg.Connection, usuario: str, nueva: str) -> None:
+    """Para quien olvidó la clave. Solo por CLI: quien la repone podría entrar como esa persona."""
+    fila = con.execute("UPDATE usuarios SET clave_hash = %s WHERE usuario = %s RETURNING id",
+                       [_hash_clave(nueva), usuario.strip().lower()]).fetchone()
+    if fila is None:
+        raise ValueError("No existe ese usuario")
+    con.execute("DELETE FROM sesiones WHERE usuario_id = %s", [fila["id"]])
+    auditar(con, None, "clave_repuesta", fila["id"])
+
+
 def de_sesion(con: psycopg.Connection, token: str) -> dict | None:
-    return con.execute("SELECT u.id, u.usuario, u.nombre FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id "
-                       "WHERE s.token_hash = %s AND s.vence > now() AND u.activo", [_hash_token(token)]).fetchone()
+    return con.execute("SELECT u.id, u.usuario, u.nombre, u.propietario FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id "
+                       "WHERE s.token_hash = %s AND s.vence > now() AND u.activo", [hash_token(token)]).fetchone()
 
 
 def salir(con: psycopg.Connection, token: str) -> None:
-    con.execute("DELETE FROM sesiones WHERE token_hash = %s", [_hash_token(token)])
+    con.execute("DELETE FROM sesiones WHERE token_hash = %s", [hash_token(token)])

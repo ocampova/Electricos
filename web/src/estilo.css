@@ -85,15 +85,35 @@ header nav a:first-child { flex: none; }
 header nav a:first-child:last-child, header nav [aria-current] { color: var(--sobre-modelo); font-weight: 620; }
 header nav a:hover { color: #fff; text-decoration: underline; }
 header nav svg { width: 1rem; color: var(--sobre-modelo-suave); }
-.cuenta { display: flex; align-items: center; gap: 0.75rem; flex: none; font-size: 0.9375rem; }
-header button { background: none; border-color: transparent; color: var(--sobre-modelo-suave); padding: 0.4rem 0.6rem; }
-header button:hover { color: #fff; border-color: transparent; background: var(--modelo-alto); }
-header :focus-visible, .plano :focus-visible, .entrar :focus-visible { outline-color: #7ce0d3; }
+.cuenta a { display: flex; align-items: center; gap: 0.45rem; min-height: 2.5rem; border-radius: var(--radio); text-decoration: none; padding: 0.4rem 0.6rem; }
+.cuenta a[aria-current] { color: var(--sobre-modelo); background: var(--modelo-alto); }
+.cuenta { display: flex; align-items: center; gap: 0.25rem; flex: none; font-size: 0.9375rem; }
+header button, .cuenta a { background: none; border-color: transparent; color: var(--sobre-modelo-suave); padding: 0.4rem 0.6rem; }
+header button:hover, .cuenta a:hover { color: #fff; border-color: transparent; background: var(--modelo-alto); }
+header :focus-visible, .plano :focus-visible { outline-color: #7ce0d3; }
 
-/* Entrada */
-.entrar { flex: 1; display: grid; place-items: center; padding: 1.5rem; background: var(--modelo); }
-.entrar form { display: grid; gap: 1.1rem; width: min(24rem, 100%); padding: 2rem; background: var(--papel); border-radius: 12px; }
-.entrar form > p:not(.alerta) { color: var(--suave); margin-top: -0.7rem; }
+/* Portada: una planta a la que se le dibuja la instalación */
+.portada { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(24rem, 30rem); background: var(--modelo); }
+.planta { width: min(42rem, 86%); height: auto; place-self: center; }
+.planta path { fill: none; stroke: var(--trazo); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.planta .muro { stroke-width: 6; vector-effect: none; stroke-linecap: square; }
+.planta .vano { stroke: var(--modelo); stroke-width: 4.4; vector-effect: none; stroke-linecap: square; }
+.planta .hueco { stroke: var(--modelo); stroke-width: 7; vector-effect: none; }
+.planta .detalle { opacity: 0.55; }
+.planta .ventana { stroke: var(--trazo); }
+.planta .circuitos path { stroke: #7ce0d3; stroke-width: 1.1; vector-effect: none; stroke-dasharray: 1; animation: tender 900ms var(--salida) backwards; }
+.planta .circuitos path:nth-child(2) { animation-delay: 200ms; }
+.planta .circuitos path:nth-child(n + 3) { animation-delay: 400ms; }
+.planta .circuitos path:nth-child(n + 5) { animation-delay: 600ms; }
+.planta .simbolos path { stroke: #7ce0d3; stroke-width: 1.5; fill: var(--modelo); }
+.planta .simbolos .tablero { fill: #7ce0d3; }
+@keyframes tender { from { stroke-dashoffset: 1; } }
+.acceso { display: grid; align-content: center; gap: 1.25rem; padding: 3rem; background: var(--papel); }
+.acceso h1 { font-size: 2rem; }
+.acceso h1 + p { color: var(--suave); margin-top: -0.75rem; }
+.acceso form { display: grid; gap: 1.1rem; }
+.acceso form .principal { min-height: 2.75rem; }
+.enlace { justify-self: start; min-height: 0; padding: 0.25rem 0; border: 0; background: none; color: var(--acento); text-decoration: underline; text-underline-offset: 0.18em; }
 
 /* Páginas */
 .pagina { width: min(72rem, 100%); margin: 0 auto; padding: 2rem 1.25rem 4rem; }
@@ -111,6 +131,29 @@ header :focus-visible, .plano :focus-visible, .entrar :focus-visible { outline-c
 .opcion input { margin: 0.25rem 0 0; width: 1.05rem; height: 1.05rem; flex: none; }
 .opcion span { color: var(--suave); }
 .opcion strong { display: block; color: var(--tinta); }
+
+/* Equipo y cuenta */
+.suave { color: var(--suave); }
+.angosta { width: min(46rem, 100%); }
+.angosta .titulo { margin-bottom: 0.25rem; }
+.angosta section { margin-top: 2.5rem; }
+.angosta > .alerta { margin-top: 1rem; }
+.grande { font-size: 1.75rem; letter-spacing: -0.02em; }
+.titulo h1:has(select) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.titulo h1 select { width: auto; max-width: 100%; min-height: 2.5rem; letter-spacing: 0; }
+.personas { margin-top: 1rem; border-top: 1px solid var(--linea); }
+.personas li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.85rem 0; border-bottom: 1px solid var(--linea); }
+.personas li > div { flex: 1 1 12rem; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.personas select { width: auto; min-height: 2.5rem; padding-block: 0.3rem; font-size: 0.9375rem; }
+.peligro { background: var(--bloquea); border-color: transparent; color: light-dark(#fff, #2b0c08); }
+.peligro:hover { border-color: transparent; color: light-dark(#fff, #2b0c08); filter: brightness(0.92); }
+.enlace-nuevo { display: grid; gap: 0.75rem; margin: 1.5rem 0; padding: 1.25rem; background: var(--tenue); border-radius: 12px; }
+.enlace-nuevo .menor { color: var(--tinta); }
+.fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 0.75rem; align-items: end; margin-top: 1.25rem; }
+.fila button { min-height: 2.75rem; }
+.fila p { grid-column: 1 / -1; }
+.columna { display: grid; gap: 1.1rem; max-width: 24rem; margin-top: 1rem; }
+label .menor { font-weight: 400; }
 
 /* El plano es la cara de cada proyecto */
 .miniatura { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; color: var(--sobre-modelo-suave); background: var(--modelo); border-radius: var(--radio); }
@@ -219,6 +262,9 @@ dd { text-align: right; font-weight: 560; font-variant-numeric: tabular-nums; }
 code { font-size: 0.8125rem; overflow-wrap: anywhere; color: var(--suave); }
 
 @media (max-width: 56rem) {
+  .portada { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(11rem, 1fr) auto; }
+  .planta { width: auto; max-width: 92%; height: 100%; max-height: 40dvh; padding: 1.25rem 0; }
+  .acceso { justify-self: center; width: min(32rem, 100%); padding: 1.75rem 1.5rem calc(2rem + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; }
   .visor { grid-template-columns: minmax(0, 1fr); grid-template-rows: 55dvh auto; height: auto; }
   aside { border-left: 0; }
   .subir { grid-template-columns: minmax(0, 1fr); justify-items: start; }
@@ -227,7 +273,8 @@ code { font-size: 0.8125rem; overflow-wrap: anywhere; color: var(--suave); }
   .planos .acciones { grid-column: 3; grid-row: 1; }
 }
 @media (max-width: 36rem) {
-  .cuenta span { display: none; }
+  .cuenta { gap: 0; }
+  .cuenta span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   header nav a:nth-of-type(2) ~ svg, header nav a:nth-of-type(2) ~ span { display: none; } /* el nombre del plano ya está en la ficha */
   .planos > li { grid-template-columns: 4.5rem minmax(0, 1fr) auto; }
   .guia { bottom: auto; top: 4.5rem; left: 1rem; translate: none; max-width: calc(100% - 2rem); }
@@ -235,6 +282,6 @@ code { font-size: 0.8125rem; overflow-wrap: anywhere; color: var(--suave); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition-duration: 0s !important; }
-  .hueso { animation: none; }
+  .hueso, .planta .circuitos path { animation: none; }
   .girando svg { animation-duration: 4s; }
 }

@@ -1,6 +1,24 @@
 export type Uso = "operacion" | "patrones" | "reservado";
 export type Rol = "arquitectonico" | "electrico_historico";
 
+export type RolEquipo = "admin" | "miembro";
+
+export interface Yo {
+  id: string;
+  usuario: string;
+  nombre: string;
+  propietario: boolean;
+  equipos: { id: string; nombre: string; rol: RolEquipo }[];
+}
+
+export interface Equipo {
+  id: string;
+  nombre: string;
+  rol: RolEquipo;
+  miembros: { id: string; usuario: string; nombre: string; rol: RolEquipo }[];
+  invitaciones: { id: string; rol: RolEquipo; vence: string; creada_por: string }[];
+}
+
 export interface Resumen {
   id: string;
   nombre: string;
@@ -35,6 +53,7 @@ export interface Archivo {
 
 export interface Proyecto {
   id: string;
+  equipo_id: string;
   nombre: string;
   uso: Uso;
   creado: string;

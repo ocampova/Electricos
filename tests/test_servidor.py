@@ -1,5 +1,6 @@
 import hashlib
 import os
+import re
 import socket
 import time
 
@@ -13,7 +14,7 @@ from moto import mock_aws
 
 from electricos.api.app import crear_app
 from electricos.config import Config
-from electricos.flujo import base, trabajos, usuarios
+from electricos.flujo import base, equipos, trabajos, usuarios
 from electricos.flujo.almacen import AlmacenLocal, AlmacenS3
 
 CLAVE = "clave de prueba larga"
@@ -22,7 +23,7 @@ CLAVE = "clave de prueba larga"
 @pytest.fixture
 def cfg(base_datos, tmp_path):
     with base.conectar(base_datos) as con:
-        usuarios.crear(con, "Ana", "Ana Prueba", CLAVE)
+        equipos.crear(con, "Uno", usuarios.crear(con, "Ana", "Ana Prueba", CLAVE))
     return Config(base_datos=base_datos, almacen=AlmacenLocal(tmp_path / "almacen"), cookie_segura=False, max_mb=5)
 
 
@@ -39,7 +40,8 @@ def web(anonimo):
 
 
 def crear(web, uso="operacion"):
-    return web.post("/api/proyectos", json={"nombre": "Casa", "uso": uso}).json()["id"]
+    equipo = web.get("/api/yo").json()["equipos"][0]["id"]
+    return web.post("/api/proyectos", json={"equipo": equipo, "nombre": "Casa", "uso": uso}).json()["id"]
 
 
 def subir(web, proyecto, datos, nombre="planta.dxf"):
@@ -108,7 +110,8 @@ def test_flujo_completo(web, cfg, planta_dxf):
     dibujo = web.get(f"/api/archivos/{a}/dibujo").json()
     assert dibujo["completo"] and dibujo["marcas"]["unidades"]
     assert ficha["miniatura"].startswith("M") and ficha["hallazgos"] == []
-    [resumen] = web.get("/api/proyectos").json()
+    equipo = web.get("/api/yo").json()["equipos"][0]["id"]
+    [resumen] = web.get(f"/api/proyectos?equipo={equipo}").json()
     assert (resumen["archivos"], resumen["analizando"], resumen["por_revisar"]) == (1, 0, 0)
     assert resumen["miniatura"] == ficha["miniatura"]
 
@@ -116,7 +119,7 @@ def test_flujo_completo(web, cfg, planta_dxf):
     assert r.content == datos, "el original se conserva byte por byte"
     assert "pla%C3%B1ta.dxf" in r.headers["content-disposition"]
     acciones = [f["accion"] for f in filas(cfg, "SELECT accion FROM auditoria ORDER BY id")]
-    assert acciones == ["usuario_creado", "entrada", "proyecto_creado", "archivo_subido", "original_descargado"]
+    assert acciones == ["usuario_creado", "equipo_creado", "entrada", "proyecto_creado", "archivo_subido", "original_descargado"]
 
     assert subir(web, p, datos).status_code == 409
     assert web.post(f"/api/archivos/{a}/diagnostico").status_code == 202
@@ -140,11 +143,16 @@ def test_rechaza_archivos(web, cfg, nombre, datos, estado):
 
 def test_todo_exige_sesion(anonimo):
     x = "00000000-0000-0000-0000-000000000000"
-    for metodo, ruta in [("GET", "yo"), ("GET", "proyectos"), ("GET", f"proyectos/{x}"),
-                         ("GET", f"archivos/{x}/diagnostico"), ("POST", f"archivos/{x}/diagnostico"),
-                         ("GET", f"archivos/{x}/original"), ("GET", f"archivos/{x}/dibujo")]:
-        assert anonimo.request(metodo, f"/api/{ruta}").status_code == 401, ruta
-    assert anonimo.post("/api/proyectos", json={"nombre": "x"}).status_code == 401
+    publicas = {("GET", "/api/salud"), ("POST", "/api/sesion"), ("DELETE", "/api/sesion"),
+                ("POST", "/api/invitaciones/ver"), ("POST", "/api/invitaciones/aceptar")}
+    vistas = 0
+    for r in anonimo.app.routes:
+        for metodo in getattr(r, "methods", None) or ():
+            if r.path.startswith("/api/") and "{_" not in r.path and (metodo, r.path) not in publicas:
+                ruta = re.sub(r"\{\w+\}", x, r.path)
+                assert anonimo.request(metodo, ruta, json={}).status_code == 401, (metodo, ruta)
+                vistas += 1
+    assert vistas >= 15
     assert subir(anonimo, x, b"0\nSECTION").status_code == 401
     anonimo.cookies.set("sesion", "inventada")
     assert anonimo.get("/api/yo").status_code == 401
@@ -157,7 +165,7 @@ def test_sesion(anonimo, cfg):
     assert "httponly" in galleta and "samesite=strict" in galleta
     token = anonimo.cookies["sesion"]
     assert token.encode() not in bytes(filas(cfg, "SELECT token_hash FROM sesiones")[0]["token_hash"])
-    assert anonimo.get("/api/yo").json() == {"nombre": "Ana Prueba"}
+    assert anonimo.get("/api/yo").json()["nombre"] == "Ana Prueba"
     anonimo.delete("/api/sesion")
     anonimo.cookies.set("sesion", token)
     assert anonimo.get("/api/yo").status_code == 401, "salir debe anular el token"

@@ -44,19 +44,38 @@ def _migrar(_: argparse.Namespace) -> int:
     return 0
 
 
-def _crear_usuario(a: argparse.Namespace) -> int:
-    from electricos.config import _exigir
-    from electricos.flujo import usuarios
-    from electricos.flujo.base import conectar
+def _pedir_clave() -> str:
     clave = getpass.getpass("Clave: ")
     if clave != getpass.getpass("Repetir clave: "):
         sys.exit("Las claves no coinciden")
+    return clave
+
+
+def _crear_usuario(a: argparse.Namespace) -> int:
+    from electricos.config import _exigir
+    from electricos.flujo import equipos, usuarios
+    from electricos.flujo.base import conectar
+    clave = _pedir_clave()
     try:
         with conectar(_exigir("DATABASE_URL")) as con:
-            usuarios.crear(con, a.usuario, a.nombre, clave)
+            equipos.crear(con, a.equipo, usuarios.crear(con, a.usuario, a.nombre, clave))
+    except (ValueError, equipos.NoSePuede) as e:
+        sys.exit(str(e))
+    print("Usuario y equipo creados")
+    return 0
+
+
+def _reponer_clave(a: argparse.Namespace) -> int:
+    from electricos.config import _exigir
+    from electricos.flujo import usuarios
+    from electricos.flujo.base import conectar
+    clave = _pedir_clave()
+    try:
+        with conectar(_exigir("DATABASE_URL")) as con:
+            usuarios.reponer_clave(con, a.usuario, clave)
     except ValueError as e:
         sys.exit(str(e))
-    print("Usuario creado")
+    print("Clave repuesta")
     return 0
 
 
@@ -81,10 +100,14 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("carpeta", type=Path, nargs="?", default=Path("esquema"))
     c.set_defaults(f=_esquema)
     sub.add_parser("migrar", help="actualiza la base de datos").set_defaults(f=_migrar)
-    c = sub.add_parser("crear-usuario", help="crea una cuenta; pide la clave")
+    c = sub.add_parser("crear-usuario", help="crea una cuenta con su propio equipo; pide la clave")
     c.add_argument("usuario")
     c.add_argument("nombre")
+    c.add_argument("equipo")
     c.set_defaults(f=_crear_usuario)
+    c = sub.add_parser("reponer-clave", help="cambia una clave olvidada")
+    c.add_argument("usuario")
+    c.set_defaults(f=_reponer_clave)
     sub.add_parser("worker", help="procesa la cola").set_defaults(f=_worker)
     a = p.parse_args(argv)
     return a.f(a)

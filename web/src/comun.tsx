@@ -15,6 +15,8 @@ export const fecha = (s: string) =>
   new Date(s).toLocaleDateString("es-CR", { day: "numeric", month: "short", year: "numeric" });
 export const contar = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
+export const CAMPO_CLAVE = { type: "password", autoComplete: "new-password", required: true, minLength: 12, maxLength: 200 };
+
 export function Alerta({ children }: { children: ReactNode }) {
   return children ? (
     <p className="alerta" role="alert">

@@ -1,9 +1,9 @@
 import { Plus, Search } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
-import { pedir, type Resumen, type Uso } from "./api";
+import { pedir, type Resumen, type Uso, type Yo } from "./api";
 import { Alerta, contar, fecha, mensaje, Miniatura, USOS } from "./comun";
 
-function Nuevo({ cerrar }: { cerrar?: () => void }) {
+function Nuevo({ equipo, cerrar }: { equipo: string; cerrar?: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const crear = async (e: FormEvent<HTMLFormElement>) => {
@@ -11,7 +11,7 @@ function Nuevo({ cerrar }: { cerrar?: () => void }) {
     const f = new FormData(e.currentTarget);
     setOcupado(true);
     try {
-      const { id } = await pedir<{ id: string }>("POST", "/proyectos", { nombre: f.get("nombre"), uso: f.get("uso") });
+      const { id } = await pedir<{ id: string }>("POST", "/proyectos", { equipo, nombre: f.get("nombre"), uso: f.get("uso") });
       location.hash = `#/proyecto/${id}`;
     } catch (e) {
       setError(mensaje(e));
@@ -59,18 +59,44 @@ function resumen(p: Resumen) {
   return p.por_revisar ? `${planos}, ${p.por_revisar} por revisar` : `${planos}, sin pendientes`;
 }
 
-export function Proyectos({ fallo }: { fallo: (e: unknown) => void }) {
+/** Con un solo equipo no hay nada que elegir. */
+function Titulo({ yo, equipo, elegir }: Omit<Props, "fallo">) {
+  return (
+    <h1>
+      Proyectos
+      {yo.equipos.length > 1 && (
+        <select aria-label="Equipo" value={equipo} onChange={(e) => elegir(e.target.value)}>
+          {yo.equipos.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.nombre}
+            </option>
+          ))}
+        </select>
+      )}
+    </h1>
+  );
+}
+
+interface Props {
+  yo: Yo;
+  equipo: string;
+  elegir: (equipo: string) => void;
+  fallo: (e: unknown) => void;
+}
+
+export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
+  const titulo = <Titulo yo={yo} equipo={equipo} elegir={elegir} />;
   const [proyectos, setProyectos] = useState<Resumen[] | null>(null);
   const [creando, setCreando] = useState(false);
   const [busca, setBusca] = useState("");
   useEffect(() => {
-    pedir<Resumen[]>("GET", "/proyectos").then(setProyectos).catch(fallo);
-  }, [fallo]);
+    pedir<Resumen[]>("GET", `/proyectos?equipo=${equipo}`).then(setProyectos).catch(fallo);
+  }, [equipo, fallo]);
 
   if (!proyectos)
     return (
       <main className="pagina" aria-busy>
-        <h1>Proyectos</h1>
+        <div className="titulo">{titulo}</div>
         <div className="mosaico">
           <span className="miniatura hueso" />
           <span className="miniatura hueso" />
@@ -81,19 +107,20 @@ export function Proyectos({ fallo }: { fallo: (e: unknown) => void }) {
   if (!proyectos.length)
     return (
       <main className="pagina primero">
-        <h1>Empiece con un proyecto</h1>
+        {yo.equipos.length > 1 && <div className="titulo">{titulo}</div>}
+        <h2 className="grande">Empiece con un proyecto</h2>
         <p>
           Cada proyecto guarda los planos de una casa. Al subir uno verá el plano en pantalla, su escala, sus capas y lo que
           haya que corregir antes de diseñar.
         </p>
-        <Nuevo />
+        <Nuevo equipo={equipo} />
       </main>
     );
   const visibles = proyectos.filter((p) => p.nombre.toLowerCase().includes(busca.trim().toLowerCase()));
   return (
     <main className="pagina">
       <div className="titulo">
-        <h1>Proyectos</h1>
+        {titulo}
         {proyectos.length > 6 && (
           <label className="buscar">
             <Search aria-hidden />
@@ -107,7 +134,7 @@ export function Proyectos({ fallo }: { fallo: (e: unknown) => void }) {
           </button>
         )}
       </div>
-      {creando && <Nuevo cerrar={() => setCreando(false)} />}
+      {creando && <Nuevo equipo={equipo} cerrar={() => setCreando(false)} />}
       {!visibles.length && <p>Ningún proyecto se llama así.</p>}
       <ul className="mosaico">
         {visibles.map((p) => (

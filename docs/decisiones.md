@@ -36,6 +36,9 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 25 | Los roles de base de datos separados (7 y 8) se crean en la fase 2 | Llegan junto con las aprobaciones que protegen |
 | 26 | El worker genera el dibujo por capas con ezdxf y la web lo pinta en un lienzo | Ver el plano sin AutoCAD y sin enviarlo a otro servicio |
 | 27 | La interfaz usa un fondo oscuro para el plano, como el espacio modelo | Los colores de las capas se ven como en AutoCAD |
+| 28 | Cada proyecto es de un equipo; lo ajeno responde igual que lo inexistente | Varios equipos comparten el sistema sin verse entre sí |
+| 29 | Las cuentas nacen de enlaces de un solo uso que vencen en 7 días | Sin registro público y sin terminal |
+| 30 | Nadie repone la clave de otra persona desde la web | Podría aprobar en su nombre a partir de la fase 2 |
 
 ## Verificado en documentación o código oficial
 

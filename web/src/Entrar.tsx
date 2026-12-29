@@ -1,8 +1,9 @@
 import { type FormEvent, useState } from "react";
 import { pedir } from "./api";
 import { Alerta, mensaje } from "./comun";
+import { Portada } from "./Portada";
 
-export function Entrar({ listo }: { listo: () => void }) {
+export function FormularioEntrar({ listo, texto = "Entrar" }: { listo: () => unknown; texto?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const enviar = async (e: FormEvent<HTMLFormElement>) => {
@@ -12,30 +13,37 @@ export function Entrar({ listo }: { listo: () => void }) {
     setError(null);
     try {
       await pedir("POST", "/sesion", { usuario: f.get("usuario"), clave: f.get("clave") });
-      listo();
+      await listo();
     } catch (e) {
       setError(mensaje(e));
-      setOcupado(false);
     }
+    setOcupado(false);
   };
   return (
-    <main className="entrar">
-      <form onSubmit={enviar}>
-        <h1>Electricos</h1>
-        <p>Del plano arquitectónico al borrador eléctrico, con revisión profesional.</p>
-        <label>
-          Usuario
-          <input name="usuario" autoComplete="username" autoCapitalize="none" required autoFocus />
-        </label>
-        <label>
-          Clave
-          <input name="clave" type="password" autoComplete="current-password" required />
-        </label>
-        <Alerta>{error}</Alerta>
-        <button className="principal" disabled={ocupado}>
-          {ocupado ? "Entrando…" : "Entrar"}
-        </button>
-      </form>
-    </main>
+    <form onSubmit={enviar}>
+      <label>
+        Usuario
+        <input name="usuario" autoComplete="username" autoCapitalize="none" autoCorrect="off" required />
+      </label>
+      <label>
+        Clave
+        <input name="clave" type="password" autoComplete="current-password" required />
+      </label>
+      <Alerta>{error}</Alerta>
+      <button className="principal" disabled={ocupado}>
+        {ocupado ? "Un momento…" : texto}
+      </button>
+    </form>
+  );
+}
+
+export function Entrar({ listo }: { listo: () => unknown }) {
+  return (
+    <Portada>
+      <h1>Eléctricos</h1>
+      <p>Del plano arquitectónico al borrador eléctrico, con revisión profesional.</p>
+      <FormularioEntrar listo={listo} />
+      <p className="menor">¿Sin cuenta? Pida un enlace de invitación a quien administra su equipo.</p>
+    </Portada>
   );
 }
