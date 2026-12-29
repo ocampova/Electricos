@@ -67,7 +67,8 @@ def test_de_la_subida_a_la_aprobacion(web, cfg, leido):  # noqa: F811
     assert aprobar(web, p, r2["sha256"], "otra clave larga").status_code == 400
     assert aprobar(web, p, r["sha256"]).status_code == 409, "solo se aprueba lo último"
     assert aprobar(web, p, r2["sha256"]).status_code == 201
-    assert aprobar(web, p, r2["sha256"]).status_code == 400
+    assert aprobar(web, p, r2["sha256"]).status_code == 409, "ya hay otra revisión: la instalación se propuso sola"
+    assert aprobar(web, p, web.get(ruta).json()["sha256"]).status_code == 400, "ya están aprobados"
     aprobada = web.get(ruta).json()["aprobacion"]
     n = len(r["recintos"])
     assert aprobada["nombre"] == "Ana Prueba"
@@ -81,12 +82,12 @@ def test_de_la_subida_a_la_aprobacion(web, cfg, leido):  # noqa: F811
     assert any(t.startswith("BODEGA") for t in textos)
 
     # Un cambio posterior deja sin efecto la aprobación; volver a lo aprobado la recupera.
-    c = cambios(r2)
+    c = cambios(web.get(ruta).json())
     c["recintos"][0]["tipo"] = antes
-    assert web.put(ruta, json=c).json() == {"numero": 3}
+    assert web.put(ruta, json=c).json() == {"numero": 4}
     assert web.get(ruta).json()["aprobacion"] is None
-    assert [f["accion"] for f in filas(cfg, "SELECT accion FROM auditoria ORDER BY id")][-3:] == [
-        "revision_guardada", "recintos_aprobados", "revision_guardada"]
+    assert [f["accion"] for f in filas(cfg, "SELECT accion FROM auditoria ORDER BY id")][-4:] == [
+        "revision_guardada", "recintos_aprobados", "diseno_propuesto", "revision_guardada"]
 
 
 def test_dos_personas_a_la_vez(web, leido):  # noqa: F811
@@ -214,9 +215,9 @@ def test_archivos_analizados_antes_se_ponen_al_dia(web, cfg, leido):  # noqa: F8
 def test_el_worker_no_puede_aprobar_ni_ver_cuentas(web, cfg, planta_dxf):  # noqa: F811
     """Todo el trabajo se hace con el rol limitado de la base de datos."""
     clave = "k" * 30
-    base.dar_clave_worker(cfg.base_datos, clave)
+    base.dar_clave(cfg.base_datos, "electricos_worker", clave)
     with pytest.raises(SystemExit):
-        base.dar_clave_worker(cfg.base_datos, "corta")
+        base.dar_clave(cfg.base_datos, "electricos_worker", "corta")
     limitado = cfg.__class__(**{**cfg.__dict__, "base_datos": conninfo.make_conninfo(
         cfg.base_datos, user="electricos_worker", password=clave)})
     p = crear(web)

@@ -11,8 +11,8 @@ export function Pasos({ p, reconocer }: { p: Proyecto; reconocer: (a: Archivo) =
   const r = p.recintos;
   const leyendo = planos.some((a) => enCurso(a.estado) || enCurso(a.reconocimiento));
   const sinLeer = legibles.filter((a) => !r?.archivos.includes(a.id) && !enCurso(a.reconocimiento) && !enCurso(a.estado));
-  // Los datos eléctricos pueden quedar vacíos: no detienen a quien ya tiene una instalación.
-  const actual = !legibles.length ? 0 : !r?.aprobacion || leyendo || sinLeer.length ? 1 : p.uso !== "operacion" ? 2 : p.diseno?.aprobacion ? 4 : p.diseno || p.requisitos?.completados ? 3 : 2;
+  // Al aprobar los recintos la instalación se propone sola. Los datos eléctricos son opcionales y no detienen a nadie.
+  const actual = !legibles.length ? 0 : !r?.aprobacion || leyendo || sinLeer.length ? 1 : p.uso !== "operacion" ? 2 : p.diseno?.aprobacion ? 4 : 3;
   const revisar = (texto: string, principal: boolean) => (
     <a className={`boton ${principal ? "principal" : ""}`} href={`#/proyecto/${p.id}/recintos`}>
       {texto}
@@ -84,13 +84,9 @@ export function Pasos({ p, reconocer }: { p: Proyecto; reconocer: (a: Archivo) =
   ) : (
     actual >= 2 && (
       <>
-        <p>
-          {actual === 2
-            ? "Equipos de la casa, conductores y servicio. Puede dejar vacío lo que no sepa, o ver ya el cuadro con valores habituales."
-            : "Sin llenar. Se usan valores habituales, marcados para revisar."}
-        </p>
+        <p>Opcional. Sin ellos se usan valores habituales, marcados para revisar. Si agrega un equipo, la instalación se pone al día.</p>
         <div className="acciones">
-          <a className={`boton ${actual === 2 ? "principal" : ""}`} href={`#/proyecto/${p.id}/datos`}>Llenar los datos</a>
+          <a className="boton" href={`#/proyecto/${p.id}/datos`}>Llenar los datos</a>
           <a className="boton" href={`#/proyecto/${p.id}/calculo`}>Ver el cuadro de cargas</a>
         </div>
       </>
@@ -108,11 +104,11 @@ export function Pasos({ p, reconocer }: { p: Proyecto; reconocer: (a: Archivo) =
   ) : (
     <>
       <p>
-        {!z ? "El programa ubica tomacorrientes, luces, apagadores, equipos y tablero, y usted los corrige sobre el plano."
+        {!z ? "No se pudo ubicar sola: hace falta al menos un recinto cerrado bajo techo."
           : z.pendientes ? `${contar(z.dispositivos, "dispositivo ubicado", "dispositivos ubicados")}. ${z.pendientes === 1 ? "Falta resolver 1 punto" : `Faltan resolver ${z.pendientes} puntos`} para aprobar.`
           : `${contar(z.dispositivos, "dispositivo ubicado", "dispositivos ubicados")}. Compruébelos y apruebe la instalación.`}
       </p>
-      <div className="acciones"><a className="boton principal" href={`#/proyecto/${p.id}/diseno`}>{z ? "Revisar la instalación" : "Proponer la instalación"}</a></div>
+      <div className="acciones"><a className="boton principal" href={`#/proyecto/${p.id}/diseno`}>{z ? "Revisar la instalación" : "Abrir la instalación"}</a></div>
     </>
   );
   const planos_: ReactNode = actual < 4 ? null : (

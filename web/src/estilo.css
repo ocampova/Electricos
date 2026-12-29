@@ -144,6 +144,7 @@ header :focus-visible, .plano :focus-visible { outline-color: #7ce0d3; }
 .personas { margin-top: 1rem; border-top: 1px solid var(--linea); }
 .personas li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.85rem 0; border-bottom: 1px solid var(--linea); }
 .personas li > div { flex: 1 1 12rem; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.personas + .menor { margin-top: 0.6rem; }
 .personas select { width: auto; min-height: 2.5rem; padding-block: 0.3rem; font-size: 0.9375rem; }
 .peligro { background: var(--bloquea); border-color: transparent; color: light-dark(#fff, #2b0c08); }
 .peligro:hover { border-color: transparent; color: light-dark(#fff, #2b0c08); filter: brightness(0.92); }
@@ -384,3 +385,15 @@ dialog form { display: grid; gap: 1.1rem; }
 summary { cursor: pointer; font-weight: 560; }
 .totales > div { display: block; padding: 0; border: 0; }
 .totales > div > dd { text-align: left; white-space: nowrap; }
+
+/* Asistente */
+textarea {
+  font: inherit; font-weight: 400; width: 100%; padding: 0.5rem 0.75rem; resize: vertical;
+  color: var(--tinta); background: var(--papel); border: 1px solid light-dark(#8fa5a5, #55737a); border-radius: var(--radio);
+}
+.recintos section form { display: grid; gap: 0.6rem; }
+.respuesta { display: grid; gap: 0.5rem; justify-items: start; padding: 0.75rem 0.9rem; background: var(--tenue); border-radius: var(--radio); overflow-wrap: anywhere; }
+.respuesta .menor { color: var(--tinta); }
+dialog .opcion { padding: 0; }
+dialog .opcion input:not([type="radio"], [type="file"]) { min-height: 0; margin: 0.15rem 0 0; padding: 0; width: 1.05rem; }
+.novedad { margin-bottom: 1.5rem; padding: 0.75rem 1rem; background: var(--tenue); border-radius: var(--radio); }

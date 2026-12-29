@@ -1,5 +1,6 @@
 """La instalación en la web: proponerla, corregirla y aprobarla."""
 import math
+from typing import Literal
 
 import psycopg
 from pydantic import Field
@@ -8,7 +9,7 @@ from electricos.diseno.asentar import TABLERO, asentar, con_diseno, rutas
 from electricos.diseno.catalogo import catalogo, clase
 from electricos.diseno.propuesta import comparar, proponer
 from electricos.diseno.revisar import revisar
-from electricos.flujo import revisiones
+from electricos.flujo import aprender, revisiones
 from electricos.flujo.base import auditar
 from electricos.modelo import Dato, Dispositivo, Id, Modelo, NoNegativo, Procedencia, Proyecto, Punto
 
@@ -42,7 +43,7 @@ def tiene(p: Proyecto) -> bool:
     return con_diseno(revisiones.campos_de(p))
 
 
-def editar(p: Proyecto, c: Cambios) -> dict:
+def editar(p: Proyecto, c: Cambios, origen: Literal["ingeniero", "propuesto"] = "ingeniero") -> dict:
     campos, antes = revisiones.campos_de(p), {d.id: d for d in p.dispositivos}
     niveles, circuitos, tipos = {n.id for n in p.niveles}, {x.id for x in p.circuitos}, catalogo().tipos
     luces = {d.id for d in c.dispositivos if clase(d.tipo) == "luz"}
@@ -61,12 +62,12 @@ def editar(p: Proyecto, c: Cambios) -> dict:
         igual = v and (v.nivel_id, v.tipo, v.posicion, v.circuito_id, v.controla, v.altura_m.valor) == (
             d.nivel_id, d.tipo, posicion, d.circuito_id, d.controla, d.altura_m) and math.isclose(v.rotacion_grados % 360, d.rotacion_grados % 360, abs_tol=0.1)
         altura = v.altura_m if v and v.altura_m.valor == d.altura_m else Dato[NoNegativo](
-            valor=d.altura_m, estado="revisar" if d.altura_m is None else "propuesto" if d.altura_m == tipos[d.tipo].altura_m else "confirmado",
-            origen="sin definir" if d.altura_m is None else "altura habitual" if d.altura_m == tipos[d.tipo].altura_m else "persona")
+            valor=d.altura_m, estado="revisar" if d.altura_m is None else "propuesto" if d.altura_m == tipos[d.tipo].altura_m or origen == "propuesto" else "confirmado",
+            origen="sin definir" if d.altura_m is None else "altura habitual" if d.altura_m == tipos[d.tipo].altura_m else "persona" if origen == "ingeniero" else "asistente")
         campos["dispositivos"].append(v if igual else Dispositivo(
             id=d.id, nivel_id=d.nivel_id, tipo=d.tipo, recinto_id=None, existente=v.existente if v else False, posicion=posicion,
             rotacion_grados=round(d.rotacion_grados % 360, 1), altura_m=altura, circuito_id=d.circuito_id, controla=d.controla,
-            procedencia=Procedencia(origen="ingeniero", confianza=None, metodo=v.procedencia.metodo if v else "marcado en la web")))
+            procedencia=Procedencia(origen=origen, confianza=None, metodo=v.procedencia.metodo if v else "marcado en la web" if origen == "ingeniero" else "asistente")))
     if c.tablero and c.tablero.nivel_id not in niveles:
         raise revisiones.CambioInvalido("El tablero está en una planta que ya no existe")
     if campos["tableros"]:
@@ -76,7 +77,7 @@ def editar(p: Proyecto, c: Cambios) -> dict:
     return campos
 
 
-def _base(con: psycopg.Connection, proyecto_id, numero: int) -> dict:
+def vigente(con: psycopg.Connection, proyecto_id, numero: int) -> dict:
     revisiones.bloquear(con, proyecto_id)
     r = revisiones.ultima(con, proyecto_id)
     if r is None or r["numero"] != numero:
@@ -86,19 +87,47 @@ def _base(con: psycopg.Connection, proyecto_id, numero: int) -> dict:
     return r
 
 
+def _propuesta(con: psycopg.Connection, proyecto_id) -> dict | None:
+    return con.execute("SELECT numero, contenido FROM revisiones WHERE proyecto_id = %s AND propuesta ORDER BY numero DESC LIMIT 1", [proyecto_id]).fetchone()
+
+
+def intacta(con: psycopg.Connection, proyecto_id, p: Proyecto) -> bool:
+    """Nadie corrigió la última propuesta: se puede rehacer sin perder trabajo. También si todavía no hay ninguna."""
+    if not tiene(p):
+        return True
+    if (fila := _propuesta(con, proyecto_id)) is None:
+        return False
+    q = Proyecto.desde_json(fila["contenido"])
+    # Sin el recinto: volver a dibujar un cuarto no es corregir la instalación.
+    lugar = lambda x: ([(d.id, d.tipo, d.nivel_id, d.posicion, d.rotacion_grados, d.altura_m.valor, d.circuito_id, d.controla) for d in x.dispositivos],  # noqa: E731
+                       [(t.nivel_id, t.posicion, t.rotacion_grados) for t in x.tableros])
+    return lugar(p) == lugar(q)
+
+
+def proponer_sola(con: psycopg.Connection, proyecto_id, usuario_id) -> None:
+    """Al aprobar los recintos sigue sin esperar un clic, salvo que haya correcciones que perder o nada donde ubicar."""
+    r = revisiones.ultima(con, proyecto_id)
+    if intacta(con, proyecto_id, r["proyecto"]):
+        try:
+            proponer_nueva(con, proyecto_id, r["numero"], usuario_id)
+        except revisiones.CambioInvalido:
+            pass  # la página de la instalación explica qué falta
+
+
 def proponer_nueva(con: psycopg.Connection, proyecto_id, numero: int, usuario_id) -> dict:
     """Reemplaza la instalación que hubiera; las revisiones anteriores se conservan."""
-    r = _base(con, proyecto_id, numero)
-    campos = proponer(revisiones.campos_de(r["proyecto"]))
+    r = vigente(con, proyecto_id, numero)
+    criterios = aprender.de_proyecto(con, proyecto_id)
+    campos = proponer(revisiones.campos_de(r["proyecto"]), criterios["criterios"])
     if not campos["tableros"]:
         raise revisiones.CambioInvalido("No hay ningún recinto cerrado donde ubicar la instalación")
     fila = revisiones.guardar(con, proyecto_id, campos, r, r["avisos"], usuario_id=usuario_id, propuesta=True)
-    auditar(con, usuario_id, "diseno_propuesto", proyecto_id, numero=fila["numero"], sha256=fila["sha256"])
+    auditar(con, usuario_id, "diseno_propuesto", proyecto_id, numero=fila["numero"], sha256=fila["sha256"], criterios=criterios["numero"])
     return fila
 
 
 def guardar(con: psycopg.Connection, proyecto_id, c: Cambios, usuario_id) -> dict:
-    r = _base(con, proyecto_id, c.base)
+    r = vigente(con, proyecto_id, c.base)
     if not tiene(r["proyecto"]):
         raise revisiones.CambioInvalido("Primero hay que proponer la instalación")
     campos = asentar(editar(r["proyecto"], c))
@@ -117,17 +146,17 @@ def pendientes(p: Proyecto) -> list[dict]:
 
 def _acierto(con: psycopg.Connection, p: Proyecto) -> dict:
     """Qué hubo que corregir de la última propuesta."""
-    fila = con.execute("SELECT numero, contenido FROM revisiones WHERE proyecto_id = %s AND propuesta ORDER BY numero DESC LIMIT 1",
-                       [p.proyecto_id]).fetchone()
+    fila = _propuesta(con, p.proyecto_id)
     return {"revision_propuesta": fila["numero"], **comparar(Proyecto.desde_json(fila["contenido"]), p)}
 
 
-def aprobar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id) -> None:
+def aprobar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id, especial: bool = False) -> None:
+    """`especial`: las correcciones de esta casa no sirven para aprender."""
     revisiones.bloquear(con, proyecto_id)
     r = revisiones.ultima(con, proyecto_id)
     if r and revisiones.aprobacion(con, proyecto_id, r["proyecto"]) is None:
         raise revisiones.CambioInvalido("Primero hay que aprobar los recintos")
-    revisiones.registrar(con, proyecto_id, sha256, usuario_id, revisiones.DISENO, pendientes, _acierto)
+    revisiones.registrar(con, proyecto_id, sha256, usuario_id, revisiones.DISENO, pendientes, _acierto, especial=especial)
 
 
 def resumen(con: psycopg.Connection, proyecto_id, p: Proyecto) -> dict | None:
@@ -157,6 +186,7 @@ def ver(con: psycopg.Connection, proyecto_id) -> dict | None:
     aprobada = revisiones.aprobacion(con, proyecto_id, p, revisiones.DISENO)
     if aprobada:
         aprobada["acierto"].pop("correcciones", None)
+    alturas = aprender.de_proyecto(con, proyecto_id)["criterios"].alturas
     valor = lambda x: x.valor if x else None  # noqa: E731
     return {**resultado, **datos,
             "circuitos": [{"id": c.id, "descripcion": c.descripcion, "uso": c.uso, "volts": c.volts, "longitud_m": c.longitud_m.valor,
@@ -164,6 +194,6 @@ def ver(con: psycopg.Connection, proyecto_id) -> dict | None:
                           for c in p.circuitos],
             "falla_tierra": [i for i, x in p.resultados.dispositivos.items() if valor(x.falla_tierra)],
             "rutas": {c: [t[:2] for t in tramos] for c, tramos in rutas(p).items()},
-            "tipos": {k: t.model_dump(mode="json") for k, t in catalogo().tipos.items()},
+            "tipos": {k: {**t.model_dump(mode="json"), "altura_m": alturas.get(k, t.altura_m)} for k, t in catalogo().tipos.items()},
             "hallazgos": [{k: h[k] for k in ("codigo", "texto", "objetos", "nivel_id", "bloquea")} for h in revisar(p)],
             "aprobacion": aprobada}

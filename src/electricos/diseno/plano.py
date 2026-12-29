@@ -85,7 +85,7 @@ def _control(suyos: dict[str, Dispositivo]) -> list[tuple[Dispositivo, Dispositi
 
 
 def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: dict) -> None:
-    tipos = catalogo().tipos
+    tipos, habituales = catalogo().tipos, cuadros.alturas(p)
     suyos = {d.id: d for d in p.dispositivos if d.nivel_id == n.id}
     for d in suyos.values():
         t, r = tipos[d.tipo], p.resultados.dispositivos.get(d.id)
@@ -94,7 +94,7 @@ def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: d
             "ID": d.id, "CIRCUITO": d.circuito_id or "", "ALTURA": "" if d.altura_m.valor is None else f"{d.altura_m.valor:g}", "PROTECCION": "GFCI" if gfci else ""})
         rotulo = [d.circuito_id] if d.circuito_id and t.clase in ("toma", "equipo", "luz", "detector") else []
         rotulo += ["GFCI"] if gfci else []
-        if t.muro and d.altura_m.valor is not None and d.altura_m.valor != t.altura_m:
+        if t.muro and d.altura_m.valor is not None and d.altura_m.valor != habituales[d.tipo]:
             rotulo.append(f"h={cuadros.numero(d.altura_m.valor, 2)}")
         if rotulo:
             z.texto(" ".join(rotulo), _hacia(d, 0.36), 0.09, "textos-luces" if _de_luces(d) else "textos-tomas", TA.MIDDLE_CENTER if t.muro else TA.MIDDLE_LEFT)

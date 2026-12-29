@@ -7,7 +7,8 @@ from typing import Annotated, Literal
 import psycopg
 from pydantic import Field
 
-from electricos.flujo import revisiones
+from electricos.diseno.propuesta import proponer
+from electricos.flujo import aprender, diseno, revisiones
 from electricos.flujo.base import auditar
 from electricos.modelo import Condiciones, Dato, Equipo, Id, Modelo, Positivo, Proporcion, Proyecto, Requisitos, Tension
 
@@ -157,7 +158,9 @@ def guardar(con: psycopg.Connection, proyecto_id, c: Cambios, usuario_id) -> dic
     nuevos = editar(p, c)
     if nuevos == p.requisitos:
         return anterior
-    fila = revisiones.guardar(con, proyecto_id, {**revisiones.campos_de(p), "requisitos": nuevos}, anterior, anterior["avisos"],
-                              usuario_id=usuario_id)
+    campos, sola = {**revisiones.campos_de(p), "requisitos": nuevos}, diseno.tiene(p) and diseno.intacta(con, proyecto_id, p)
+    if sola:  # nadie la corrigió: se ubica otra vez con los datos nuevos
+        campos = proponer(campos, aprender.de_proyecto(con, proyecto_id)["criterios"])
+    fila = revisiones.guardar(con, proyecto_id, campos, anterior, anterior["avisos"], usuario_id=usuario_id, propuesta=sola)
     auditar(con, usuario_id, "requisitos_guardados", proyecto_id, numero=fila["numero"], sha256=fila["sha256"])
     return fila

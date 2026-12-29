@@ -23,6 +23,17 @@ Desplegado el 2026-12-29 en un proyecto propio, región Virginia. Cada push a la
 
 En `worker`, `DATABASE_URL` usa el rol `electricos_worker` con esa clave. Así no puede ver cuentas ni aprobar.
 
+### Asistente (opcional)
+
+Son dos servicios más, sin dominio público. Sin ellos todo lo demás funciona igual.
+
+| Servicio | Origen | Variables |
+|---|---|---|
+| `mcp` | La misma imagen, con el comando `electricos mcp` | `DATABASE_URL` con el usuario `electricos_mcp`, `ELECTRICOS_CLAVE_MCP` (32 caracteres o más), `PORT` |
+| `hermes` | `deploy/hermes/` | `API_SERVER_KEY`, `ELECTRICOS_CLAVE_MCP`, `ELECTRICOS_MCP_URL` (`http://mcp.railway.internal:PUERTO/mcp`), `ELECTRICOS_LLM_MODELO` y la clave del proveedor, como `ANTHROPIC_API_KEY`. `ELECTRICOS_LLM_PROVEEDOR` es `anthropic` si no se indica |
+
+En `web`, `ELECTRICOS_CLAVE_BASE_MCP` activa el rol `electricos_mcp`. En `web` y `worker`, `ELECTRICOS_HERMES_URL` (`http://hermes.railway.internal:8642`) y `ELECTRICOS_HERMES_CLAVE`, igual a `API_SERVER_KEY`. No hay que ponerle volumen a `hermes`.
+
 Conviene referenciarlas desde cada recurso, no copiarlas. `ELECTRICOS_COOKIE_INSEGURA` es solo para uso local.
 
 ## Cuentas y equipos

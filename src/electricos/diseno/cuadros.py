@@ -1,4 +1,6 @@
 """Los cuadros que pide el reglamento del CFIA, como filas de texto. El DXF, la web y las pruebas usan los mismos."""
+import statistics
+
 from electricos.calc.motor import SIN_NEUTRO
 from electricos.calc.reglas import NORMA
 from electricos.diseno.catalogo import catalogo
@@ -73,10 +75,19 @@ def del_tablero(p, condiciones) -> list[tuple[str, str]]:
             ("SUPRESOR DE SOBRETENSIONES", "SÍ" if _v(r.supresor_sobretensiones) else REVISAR)]
 
 
+def alturas(p) -> dict[str, float | None]:
+    """La altura más usada de cada tipo en este plano; el equipo de trabajo puede tener las suyas."""
+    vistas = {}
+    for d in p.dispositivos:
+        if d.altura_m.valor is not None:
+            vistas.setdefault(d.tipo, []).append(d.altura_m.valor)
+    return {k: t.altura_m if k not in vistas or t.altura_m in (m := statistics.multimode(vistas[k])) else m[0] for k, t in catalogo().tipos.items()}
+
+
 def simbologia(p) -> list[tuple[str, str, str]]:
     """Tipo, nombre y altura de montaje de lo que se usó. Las alturas distintas a la habitual se rotulan en el plano."""
-    usados = {d.tipo for d in p.dispositivos} | {"tablero"}
-    return [(k, t.nombre.upper(), "EN EL CIELO" if not t.muro else "SEGÚN EQUIPO" if t.altura_m is None else f"{numero(t.altura_m, 2)} m")
+    usados, altura = {d.tipo for d in p.dispositivos} | {"tablero"}, alturas(p)
+    return [(k, t.nombre.upper(), "EN EL CIELO" if not t.muro else "SEGÚN EQUIPO" if altura[k] is None else f"{numero(altura[k], 2)} m")
             for k, t in catalogo().tipos.items() if k in usados]
 
 

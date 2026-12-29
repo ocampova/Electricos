@@ -79,7 +79,7 @@ export function useDibujo(archivo: string | undefined, fallo: (e: unknown) => vo
 }
 
 /** Pide la clave otra vez: aprobar queda a nombre de una persona. */
-export function Aprobar({ titulo, cerrar, aprobar, children }: { titulo: string; cerrar: () => void; aprobar: (clave: string) => Promise<void>; children: ReactNode }) {
+export function Aprobar({ titulo, cerrar, aprobar, extra, children }: { titulo: string; extra?: ReactNode; cerrar: () => void; aprobar: (clave: string) => Promise<void>; children: ReactNode }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -105,6 +105,7 @@ export function Aprobar({ titulo, cerrar, aprobar, children }: { titulo: string;
           Su clave
           <input name="clave" type="password" autoComplete="current-password" required autoFocus maxLength={200} />
         </label>
+        {extra}
         <Alerta>{error}</Alerta>
         <div className="acciones">
           <button className="principal" disabled={ocupado}>

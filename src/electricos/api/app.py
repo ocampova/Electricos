@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from electricos.config import Config, desde_entorno
 from electricos.extract.mapeo import cargar
-from electricos.flujo import calculo, diseno, equipos, requisitos, revisiones, trabajos, usuarios
+from electricos.flujo import aprender, calculo, diseno, equipos, pedidos, requisitos, revisiones, trabajos, usuarios
 from electricos.flujo.base import CONEXION, auditar
 from electricos.modelo import Punto
 
@@ -76,6 +76,20 @@ class Aprobacion(BaseModel):
     etapa: Literal["recintos", "diseno"] = "recintos"
     sha256: str = Field(max_length=64)
     clave: str = Field(max_length=200)
+    especial: bool = False  # sus correcciones no sirven para aprender
+
+
+class Pedido(Propuesta):
+    texto: str = Field(min_length=1, max_length=pedidos.MAX_TEXTO, pattern=r"\S")
+
+
+class Decision(BaseModel):
+    accion: Literal["adoptar", "descartar"]
+    huella: str = Field(max_length=16)
+
+
+class Version(BaseModel):
+    numero: int = Field(ge=0)
 
 
 class Reconocimiento(BaseModel):
@@ -146,7 +160,7 @@ def crear_app(cfg: Config) -> FastAPI:
             # Se revisa antes de recibir el contenido: sin sesión no se aceptan archivos grandes.
             if es_subida and not await run_in_threadpool(sesion_valida, request.cookies.get(COOKIE)):
                 return JSONResponse({"detail": "Hay que iniciar sesión"}, 401)
-            limite = cfg.max_mb * 1024 * 1024 + 10_000 if es_subida else 2_000_000 if request.url.path.endswith(("/recintos", "/formas", "/requisitos")) else 10_000
+            limite = cfg.max_mb * 1024 * 1024 + 10_000 if es_subida else 2_000_000 if request.url.path.endswith(("/recintos", "/formas", "/requisitos", "/diseno")) else 10_000
             if int(largo or 0) > limite:
                 return JSONResponse({"detail": f"El envío pasa del límite de {cfg.max_mb} MB" if es_subida else "Envío muy grande"}, 413)
         respuesta: Response = await siguiente(request)
@@ -301,6 +315,23 @@ def crear_app(cfg: Config) -> FastAPI:
         equipos.anular_invitacion(con, equipo_id, invitacion_id, usuario["id"])
         return {}
 
+    @app.get("/api/equipos/{equipo_id}/aprendizaje")
+    def ver_aprendizaje(equipo_id: UUID, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id)
+        return aprender.ver(con, equipo_id)
+
+    @app.post("/api/equipos/{equipo_id}/aprendizaje", status_code=201)
+    def decidir(equipo_id: UUID, datos: Decision, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id, admin=True)
+        {"adoptar": aprender.adoptar, "descartar": aprender.descartar}[datos.accion](con, equipo_id, datos.huella, usuario["id"])
+        return {}
+
+    @app.post("/api/equipos/{equipo_id}/aprendizaje/volver", status_code=201)
+    def volver(equipo_id: UUID, datos: Version, con: Con, usuario: Usuario):
+        exigir_equipo(con, usuario, equipo_id, admin=True)
+        aprender.volver(con, equipo_id, datos.numero, usuario["id"])
+        return {}
+
     # El token va en el cuerpo para que no quede en los registros del servidor.
     @app.post("/api/invitaciones/ver")
     def ver_invitacion(datos: Invitacion, con: Con):
@@ -420,7 +451,25 @@ def crear_app(cfg: Config) -> FastAPI:
         r = diseno.ver(con, id_)
         if r is None:
             raise HTTPException(404, "Primero hay que subir el plano y aprobar los recintos")
-        return r
+        return {**r, "asistente": cfg.hermes_url is not None, "pedido": pedidos.ultimo(con, id_)}
+
+    @app.post("/api/proyectos/{id_}/pedidos", status_code=202)
+    def pedir_cambio(id_: UUID, datos: Pedido, con: Con, usuario: Usuario):
+        exigir_operacion(con, usuario, id_)
+        if cfg.hermes_url is None:
+            raise HTTPException(404, "El asistente no está activado")
+        return pedidos.crear(con, id_, datos.base, datos.texto, usuario["id"])
+
+    @app.get("/api/proyectos/{id_}/pedidos/ultimo")
+    def ver_pedido(id_: UUID, con: Con, usuario: Usuario):
+        exigir_operacion(con, usuario, id_)
+        return pedidos.ultimo(con, id_)
+
+    @app.post("/api/proyectos/{id_}/pedidos/{pedido_id}/deshacer", status_code=201)
+    def deshacer_pedido(id_: UUID, pedido_id: UUID, con: Con, usuario: Usuario):
+        exigir_operacion(con, usuario, id_)
+        revisiones.bloquear(con, id_)
+        return {"numero": pedidos.deshacer(con, id_, pedido_id, usuario["id"])["numero"]}
 
     @app.post("/api/proyectos/{id_}/diseno/propuesta", status_code=201)
     def proponer_diseno(id_: UUID, datos: Propuesta, con: Con, usuario: Usuario):
@@ -456,7 +505,12 @@ def crear_app(cfg: Config) -> FastAPI:
         if error:
             raise HTTPException(*error)
         with pool.connection() as con:
-            {"recintos": revisiones, "diseno": diseno}[datos.etapa].aprobar(con, id_, datos.sha256, usuario["id"])
+            if datos.etapa == "diseno":
+                diseno.aprobar(con, id_, datos.sha256, usuario["id"], datos.especial)
+            else:
+                revisiones.aprobar(con, id_, datos.sha256, usuario["id"])
+                if exigir_proyecto(con, usuario, id_)["uso"] == "operacion":
+                    diseno.proponer_sola(con, id_, usuario["id"])
         return {}
 
     @app.post("/api/proyectos/{id_}/archivos", status_code=201)

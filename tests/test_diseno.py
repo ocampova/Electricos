@@ -321,8 +321,7 @@ def test_de_la_propuesta_al_plano(web, cfg, listo):  # noqa: F811
     p, a, r = listo
     procesar(cfg)
     ruta = f"/api/proyectos/{p}/diseno"
-    assert web.get(ruta).json()["propuesto"] is False and web.get(f"/api/proyectos/{p}").json()["diseno"] is None
-    assert web.put(ruta, json={"base": r["numero"], "dispositivos": [], "tablero": None}).status_code == 400
+    assert web.get(ruta).json()["propuesto"] and web.get(f"/api/proyectos/{p}").json()["diseno"]["pendientes"] == 0, "se propone sola al aprobar los recintos"
     assert web.post(f"{ruta}/propuesta", json={"base": r["numero"] + 5}).status_code == 409
     assert web.post(f"{ruta}/propuesta", json={"base": r["numero"]}).json() == {"numero": r["numero"] + 1}
     d = web.get(ruta).json()
@@ -401,6 +400,38 @@ def test_corregir_recintos_despues_del_diseno(web, listo):  # noqa: F811
     assert not d["recintos_aprobados"] and len(d["dispositivos"]) == len(n["dispositivos"])
     assert any(x["recinto_id"] is None for x in d["dispositivos"][:4])
     assert web.put(ruta, json=envio(d)).status_code == 400, "primero los recintos"
+
+
+def test_los_datos_rehacen_solo_lo_que_nadie_corrigio(web, listo):  # noqa: F811
+    p, _, r = listo
+    ruta, datos_ = f"/api/proyectos/{p}/diseno", f"/api/proyectos/{p}/requisitos"
+    cocina = next(x["id"] for x in r["recintos"] if (x["tipo"]["valor"] or "").startswith("cocina"))
+    aire = equipo(tipo="aire-acondicionado", recinto_id=cocina, carga_w=2000, volts=240, con_neutro=False)
+    n = web.put(datos_, json=datos(r["numero"], equipos=[aire])).json()["numero"]
+    d = web.get(ruta).json()
+    assert n == r["numero"] + 1 and not any(h["bloquea"] for h in d["hallazgos"]), "en una sola revisión y con la salida del aire ubicada"
+    assert any(x["circuito_id"] == next(c["id"] for c in d["circuitos"] if c["uso"] == "climatizacion") for x in d["dispositivos"])
+
+    e = envio(d)
+    e["dispositivos"][0]["posicion"][1] += 0.5
+    assert web.put(ruta, json=e).status_code == 200
+    corregido = web.get(ruta).json()
+    # Pasar a apartamento agrega los detectores y no pierde la corrección; volver a casa los quita.
+    n = web.put(datos_, json=datos(corregido["numero"], equipos=[aire], tipo_vivienda="apartamento")).json()["numero"]
+    d = web.get(ruta).json()
+    assert d["dispositivos"][0]["posicion"] == corregido["dispositivos"][0]["posicion"]
+    assert any(x["tipo"] == "detector-humo" for x in d["dispositivos"]) and not any(h["bloquea"] for h in d["hallazgos"])
+    web.put(datos_, json=datos(n, equipos=[aire], tipo_vivienda="casa"))
+    d = web.get(ruta).json()
+    assert not any(h["bloquea"] for h in d["hallazgos"]) and d["dispositivos"][0]["posicion"] == corregido["dispositivos"][0]["posicion"]
+
+
+def test_una_casa_grande_se_puede_guardar(web, listo):  # noqa: F811
+    p, _, _ = listo
+    d = web.get(f"/api/proyectos/{p}/diseno").json()
+    e = envio(d)
+    e["dispositivos"] += [{**e["dispositivos"][0], "id": f"x{i}"} for i in range(200)]
+    assert len(json.dumps(e)) > 20_000 and web.put(f"/api/proyectos/{p}/diseno", json=e).status_code == 200
 
 
 def test_el_worker_no_puede_aprobar_el_diseno(base_datos):

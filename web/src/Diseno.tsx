@@ -1,6 +1,6 @@
 import { CircleCheck, CircleX, Gauge, Lightbulb, MousePointer2, Plug, Plus, RotateCw, ToggleRight, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Diseno, ErrorApi, pedir, type Proyecto, type Punto, type TipoDispositivo, type Zona } from "./api";
+import { type Diseno, ErrorApi, pedir, type Pedido, type Proyecto, type Punto, type TipoDispositivo, type Zona } from "./api";
 import { Alerta, contar, fecha, mensaje } from "./comun";
 import { type Encima, Lienzo } from "./Lienzo";
 import { contiene, distancia, marco, nombreTipo, pegar } from "./plano";
@@ -79,6 +79,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [aprobando, setAprobando] = useState(false);
+  const [especial, setEspecial] = useState(false);
   const arrastre = useRef<string | null>(null);
   const movio = useRef(false);
 
@@ -357,7 +358,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
     return nuevo;
   };
   const aprobar = async (clave: string) => {
-    await pedir("POST", `/proyectos/${p.id}/aprobaciones`, { sha256: r.sha256, clave, etapa: "diseno" });
+    await pedir("POST", `/proyectos/${p.id}/aprobaciones`, { sha256: r.sha256, clave, etapa: "diseno", especial });
     await cargar();
     location.hash = `#/proyecto/${p.id}`;
   };
@@ -512,6 +513,9 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                   ))}
                 </section>
               )}
+              {r.asistente && r.recintos_aprobados && (
+                <Pedir key={r.pedido?.id} p={p} r={r} sucio={sucio} alTerminar={async () => { await traer(); await cargar(); }} fallo={mostrar} />
+              )}
               <section>
                 <h2>Propuesta</h2>
                 <p className="menor">Vuelve a ubicar todo desde cero. Lo que haya corregido se reemplaza.</p>
@@ -567,7 +571,12 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
         </footer>
       </aside>
       {aprobando && (
-        <Aprobar titulo="Aprobar la instalación" cerrar={() => setAprobando(false)} aprobar={aprobar}>
+        <Aprobar titulo="Aprobar la instalación" cerrar={() => setAprobando(false)} aprobar={aprobar} extra={
+            <label className="opcion">
+              <input type="checkbox" checked={especial} onChange={(e) => setEspecial(e.target.checked)} />
+              <span>Esta casa es un caso especial: no aprender de sus cambios</span>
+            </label>
+          }>
           Confirma la ubicación de {contar(r.dispositivos.length, "dispositivo", "dispositivos")} y sus {contar(r.circuitos.length, "circuito", "circuitos")}. Con esto se genera el plano eléctrico, que sigue siendo un borrador.
         </Aprobar>
       )}
@@ -578,6 +587,78 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
         return false;
       }} />
     </main>
+  );
+}
+
+/** Un cambio pedido con palabras. Llega como cualquier otro: guardado, sin aprobar y fácil de deshacer. */
+function Pedir({ p, r, sucio, alTerminar, fallo }: { p: Proyecto; r: Diseno; sucio: boolean; alTerminar: () => Promise<void>; fallo: (e: unknown) => void }) {
+  const [k, setK] = useState(r.pedido);
+  const [ocupado, setOcupado] = useState(false);
+  const esperando = k?.estado === "pendiente" || k?.estado === "en_curso";
+  const ultima = useRef({ alTerminar, fallo });
+  ultima.current = { alTerminar, fallo };
+  useEffect(() => {
+    if (!esperando) return;
+    const t = setInterval(async () => {
+      try {
+        const nuevo = await pedir<Pedido>("GET", `/proyectos/${p.id}/pedidos/ultimo`);
+        if (nuevo.estado === "pendiente" || nuevo.estado === "en_curso") return;
+        clearInterval(t);
+        setK(nuevo);
+        await ultima.current.alTerminar();
+      } catch (e) {
+        ultima.current.fallo(e);
+      }
+    }, 2000);
+    return () => clearInterval(t);
+  }, [esperando, p.id]);
+  const hacer = async (f: () => Promise<unknown>) => {
+    setOcupado(true);
+    try {
+      await f();
+    } catch (e) {
+      fallo(e);
+    }
+    setOcupado(false);
+  };
+  return (
+    <section>
+      <h2>Pedir un cambio</h2>
+      {esperando ? (
+        <p role="status">Trabajando en «{k!.texto}». Puede tardar un par de minutos.</p>
+      ) : (
+        <>
+          {k && (k.estado === "fallido" || k.revision === r.numero || k.revision === null) && (
+            <div className="respuesta" role="status">
+              <p className="menor">«{k.texto}»</p>
+              <p>{k.respuesta}</p>
+              {k.revision === r.numero && (
+                <button onClick={() => hacer(async () => { await pedir("POST", `/proyectos/${p.id}/pedidos/${k.id}/deshacer`); await alTerminar(); })} disabled={ocupado || sucio}>
+                  <Undo2 aria-hidden />
+                  Deshacer este cambio
+                </button>
+              )}
+            </div>
+          )}
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const texto = new FormData(e.currentTarget).get("texto");
+            hacer(async () => {
+              await pedir("POST", `/proyectos/${p.id}/pedidos`, { base: r.numero, texto });
+              setK(await pedir<Pedido>("GET", `/proyectos/${p.id}/pedidos/ultimo`));
+            });
+          }}>
+            <label>
+              <span>¿Qué hay que cambiar?</span>
+              <textarea name="texto" required maxLength={1000} rows={3} placeholder="Agregue un tomacorriente a cada lado de la cama en los dormitorios" />
+            </label>
+            <p className="menor">Lo hace un asistente de inteligencia artificial. No escriba nombres ni direcciones.</p>
+            <div className="acciones"><button disabled={ocupado || sucio}>Pedir</button></div>
+            {sucio && <p className="menor">Guarde primero lo que está corrigiendo.</p>}
+          </form>
+        </>
+      )}
+    </section>
   );
 }
 

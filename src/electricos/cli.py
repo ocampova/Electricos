@@ -100,12 +100,13 @@ def _esquema(a: argparse.Namespace) -> int:
 
 def _migrar(_: argparse.Namespace) -> int:
     from electricos.config import _exigir
-    from electricos.flujo.base import dar_clave_worker, esperar_base, migrar
+    from electricos.flujo.base import dar_clave, esperar_base, migrar
     url = _exigir("DATABASE_URL")
     esperar_base(url)
     print("Migraciones aplicadas:", ", ".join(migrar(url)) or "ninguna")
-    if clave := os.environ.get("ELECTRICOS_CLAVE_WORKER"):
-        dar_clave_worker(url, clave)
+    for rol, variable in (("electricos_worker", "ELECTRICOS_CLAVE_WORKER"), ("electricos_mcp", "ELECTRICOS_CLAVE_BASE_MCP")):
+        if clave := os.environ.get(variable):
+            dar_clave(url, rol, clave)
     return 0
 
 
@@ -149,6 +150,12 @@ def _worker(_: argparse.Namespace) -> int:
     from electricos.flujo.trabajos import worker
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     worker(desde_entorno())
+    return 0
+
+
+def _mcp(_: argparse.Namespace) -> int:
+    from electricos.mcp_servidor import servir
+    servir()
     return 0
 
 
@@ -198,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("usuario")
     c.set_defaults(f=_reponer_clave)
     sub.add_parser("worker", help="procesa la cola").set_defaults(f=_worker)
+    sub.add_parser("mcp", help="las herramientas del asistente").set_defaults(f=_mcp)
     a = p.parse_args(argv)
     if getattr(a, "limite_mb", None):
         resource.setrlimit(resource.RLIMIT_AS, (a.limite_mb * 1024 * 1024,) * 2)

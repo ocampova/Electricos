@@ -15,6 +15,9 @@ class Config:
     web: Path | None = None
     # Crea la primera cuenta desde la web. Deja de servir en cuanto existe una.
     invitacion_inicial: str | None = None
+    # El asistente. Sin él, la web no ofrece pedir cambios con palabras.
+    hermes_url: str | None = None
+    hermes_clave: str | None = None
 
 
 def _exigir(nombre: str) -> str:
@@ -36,6 +39,8 @@ def desde_entorno() -> Config:
     inicial = os.environ.get("ELECTRICOS_INVITACION_INICIAL") or None
     if inicial and len(inicial) < 32:
         raise SystemExit("ELECTRICOS_INVITACION_INICIAL necesita al menos 32 caracteres al azar")
+    hermes = os.environ.get("ELECTRICOS_HERMES_URL") or None
     return Config(base_datos=_exigir("DATABASE_URL"), almacen=almacen,
                   cookie_segura=os.environ.get("ELECTRICOS_COOKIE_INSEGURA") != "1",  # solo para http local
-                  max_mb=int(os.environ.get("ELECTRICOS_MAX_MB", "100")), web=Path(web) if web else None, invitacion_inicial=inicial)
+                  max_mb=int(os.environ.get("ELECTRICOS_MAX_MB", "100")), web=Path(web) if web else None, invitacion_inicial=inicial,
+                  hermes_url=hermes, hermes_clave=_exigir("ELECTRICOS_HERMES_CLAVE") if hermes else None)

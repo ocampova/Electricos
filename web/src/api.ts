@@ -163,7 +163,38 @@ export interface Diseno {
   rutas: Record<string, [string, string][]>;
   tipos: Record<string, TipoDispositivo>;
   hallazgos: { codigo: string; texto: string; objetos: string[]; nivel_id: string | null; bloquea: boolean }[];
+  /** Si se pueden pedir cambios con palabras. */
+  asistente: boolean;
+  pedido: Pedido | null;
   aprobacion: AprobacionDiseno | null;
+}
+
+/** Un cambio pedido con palabras. `revision` es la que resultó, si cambió algo. */
+export interface Pedido {
+  id: string;
+  texto: string;
+  estado: "pendiente" | "en_curso" | "listo" | "fallido";
+  respuesta: string | null;
+  creado: string;
+  base: number;
+  revision: number | null;
+}
+
+export interface Costumbre {
+  que: "altura" | "luces" | "quitar" | "agregar" | "tablero" | "volver";
+  tipo?: string;
+  cuarto?: string;
+  valor?: number;
+}
+export interface Aprendizaje {
+  numero: number;
+  casas: number;
+  /** Porcentaje de cada propuesta que quedó sin cambios, de la casa más vieja a la más nueva. */
+  acierto: number[];
+  costumbres: Costumbre[];
+  sugerencias: (Costumbre & { huella: string; veces: number; de: number; antes: number; despues: number })[];
+  versiones: { numero: number; motivo: Costumbre; creado: string; nombre: string }[];
+  tipos: Record<string, string>;
 }
 
 /** x0, y0, x1, y1 */

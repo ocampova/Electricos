@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { ErrorApi, pedir, type Proyecto, type Yo } from "./api";
 import { Alerta, enCurso, mensaje } from "./comun";
 import { Cuenta } from "./Cuenta";
+import { Aprende } from "./Aprende";
 import { Calculo } from "./Calculo";
 import { Instalacion } from "./Diseno";
 import { DatosElectricos } from "./Datos";
@@ -26,7 +27,7 @@ function useRuta() {
     return () => removeEventListener("hashchange", cambio);
   }, []);
   const [, seccion, id, parte, archivo] = ruta.split("/");
-  return { seccion, id, archivo, parte: seccion === "proyecto" ? parte : undefined, proyecto: seccion === "proyecto" ? id : undefined };
+  return { seccion, id, archivo, parte, proyecto: seccion === "proyecto" ? id : undefined };
 }
 
 function App() {
@@ -72,7 +73,7 @@ function App() {
   }, [analizando, cargar]);
 
   const abierto = p?.archivos.find((a) => a.id === archivo);
-  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Recintos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : parte === "diseno" ? "Instalación" : undefined);
+  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Recintos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : parte === "diseno" ? "Instalación" : parte === "aprendizaje" ? "Lo aprendido" : undefined);
   useEffect(() => {
     document.title = [pagina, p?.nombre, "Eléctricos"].filter(Boolean).join(" · ");
   }, [pagina, p]);
@@ -102,6 +103,12 @@ function App() {
               <a href={`#/proyecto/${p.id}`} aria-current={pagina ? undefined : "page"}>
                 {p.nombre}
               </a>
+            </>
+          )}
+          {parte === "aprendizaje" && (
+            <>
+              <ChevronRight aria-hidden />
+              <a href={`#/equipo/${id}`}>Equipo</a>
             </>
           )}
           {pagina && (
@@ -137,6 +144,8 @@ function App() {
         </main>
       ) : !yo ? null : seccion === "cuenta" ? (
         <Cuenta yo={yo} elegir={elegir} recargar={quien} />
+      ) : seccion === "equipo" && parte === "aprendizaje" ? (
+        <Aprende key={id} id={id} admin={yo.equipos.find((e) => e.id === id)?.rol === "admin"} fallo={fallo} />
       ) : seccion === "equipo" ? (
         <VerEquipo key={id} id={id} yo={yo} recargar={quien} fallo={fallo} />
       ) : !equipo ? (

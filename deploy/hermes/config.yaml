@@ -1,0 +1,54 @@
+# Hermes solo como asistente del diseño: dos herramientas, sin terminal, sin memoria y sin mejorarse solo.
+# Lo comprueba tests/test_hermes.py con el Hermes de verdad.
+model:
+  provider: ${ELECTRICOS_LLM_PROVEEDOR}
+  default: ${ELECTRICOS_LLM_MODELO}
+
+mcp_servers:
+  electricos:
+    url: ${ELECTRICOS_MCP_URL}
+    headers:
+      Authorization: Bearer ${ELECTRICOS_CLAVE_MCP}
+    timeout: 60
+    connect_timeout: 30
+    tools:
+      include: [leer_instalacion, proponer_cambios]
+      resources: false
+      prompts: false
+    sampling:
+      enabled: false
+    elicitation:
+      enabled: false
+
+platform_toolsets:
+  api_server: [electricos]
+  cli: [electricos]
+  cron: [no_mcp]
+
+tools:
+  tool_search:
+    enabled: "off"  # las dos herramientas van a la vista, sin buscador
+
+agent:
+  max_turns: 12
+
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+  nudge_interval: 0
+skills:
+  creation_nudge_interval: 0
+curator:
+  enabled: false
+auxiliary:
+  background_review:
+    enabled: false
+  title_generation:
+    enabled: false
+plugins:
+  auto_apply: false
+  auto_update_check_hours: 0
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false

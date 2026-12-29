@@ -65,12 +65,12 @@ def migrar(url: str) -> list[str]:
     return aplicadas
 
 
-def dar_clave_worker(url: str, clave: str) -> None:
-    """El worker entra con su propio rol: aunque lo engañe un archivo, no ve cuentas ni puede aprobar."""
+def dar_clave(url: str, rol: str, clave: str) -> None:
+    """El worker y el MCP entran con su propio rol: aunque los engañen, no ven cuentas ni pueden aprobar."""
     if len(clave) < 24:
-        raise SystemExit("ELECTRICOS_CLAVE_WORKER necesita al menos 24 caracteres")
+        raise SystemExit(f"La clave de {rol} necesita al menos 24 caracteres")
     with conectar(url) as con:
-        con.execute(sql.SQL("ALTER ROLE electricos_worker LOGIN PASSWORD {}").format(sql.Literal(clave)))
+        con.execute(sql.SQL("ALTER ROLE {} LOGIN PASSWORD {}").format(sql.Identifier(rol), sql.Literal(clave)))
 
 
 def auditar(con: psycopg.Connection, usuario_id, accion: str, objeto=None, **detalle) -> None:

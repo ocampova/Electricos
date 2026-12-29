@@ -64,5 +64,4 @@ Salen de un solo proyecto real, un edificio de apartamentos. Son valores en `cal
 - Las instalaciones hechas antes de separar la iluminación deben proponerse de nuevo y aprobarse otra vez.
 - Solo DXF. El DWG necesita ODA, que no está instalado.
 - No produce la memoria de cálculo que pide el art. 32.
-- No aprovecha todavía las correcciones: las guarda para la biblioteca de patrones.
 - No comprueba el espacio de trabajo frente al tablero. Solo que no quede en un lugar prohibido.

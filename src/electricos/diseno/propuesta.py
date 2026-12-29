@@ -12,6 +12,7 @@ from shapely import Point, Polygon
 from electricos.calc.reglas import cargar
 from electricos.diseno.asentar import asentar, circuitos_de
 from electricos.diseno.catalogo import catalogo, clase
+from electricos.diseno.criterios import Criterios, aplicar, separacion_luces
 from electricos.diseno.paredes import Pared, fachada
 from electricos.modelo import Abertura, Circuito, Dato, Dispositivo, NoNegativo, Procedencia, Proyecto, Punto, Recinto
 
@@ -34,9 +35,9 @@ CON_ENCHUFE = ("cocina", "horno", "secadora", "refrigeradora", "congelador", "mi
 
 
 class Proponente:
-    def __init__(self, p, usados: set[str] = frozenset()):
+    def __init__(self, p, usados: set[str] = frozenset(), criterios: Criterios | None = None):
         """`p` tiene los campos de un proyecto. `usados` son ids que no se pueden repetir."""
-        self.p, self.r = p, cargar()
+        self.p, self.r, self.criterios = p, cargar(), criterios or Criterios()
         self.salida: list[Dispositivo] = []
         self.ocupados: dict[str, list[Punto]] = defaultdict(list)
         for d in p.dispositivos:
@@ -65,7 +66,7 @@ class Proponente:
 
     def poner(self, tipo: str, nivel: str, punto: Punto, giro: float, recinto: Recinto | None, metodo: str, circuito: str | None = None,
               controla: list[str] = (), altura: float | None = None) -> Dispositivo:
-        altura = altura or catalogo().tipos[tipo].altura_m
+        altura = altura or self.criterios.alturas.get(tipo) or catalogo().tipos[tipo].altura_m
         d = Dispositivo(
             id=self._id(), nivel_id=nivel, tipo=tipo, existente=False, posicion=punto, rotacion_grados=giro, recinto_id=recinto and recinto.id,
             altura_m=Dato[NoNegativo](valor=altura, estado="revisar" if altura is None else "propuesto", origen="altura habitual" if altura else "sin definir"),
@@ -197,7 +198,7 @@ class Proponente:
             forma = Polygon(r.poligono)
             x0, y0, x1, y1 = forma.bounds
             afuera = r.exterior.valor or r.tipo.valor == "cochera"
-            cada = self.r.valor("criterio-luces", "afuera_cada_m" if afuera else "cada_m")
+            cada = separacion_luces(self.criterios, r.tipo.valor, afuera)
             nx, ny = (max(1, round(x / cada)) for x in (x1 - x0, y1 - y0))
             puntos = [q for j in range(ny) for i in range(nx)
                       if forma.buffer(-0.3).contains(q := Point(x0 + (x1 - x0) * (i + 0.5) / nx, y0 + (y1 - y0) * (j + 0.5) / ny))]
@@ -323,9 +324,10 @@ class Proponente:
 
     def poner_tablero(self) -> None:
         reg, primero = self.r.por_id["ubicacion-tablero"].parametros, self.p.niveles[0].id
+        opciones = {*PARA_TABLERO, *([self.criterios.tablero] if self.criterios.tablero else [])} - set(reg["prohibidos"])
         mejor = None
         for r in self.p.recintos:
-            if r.nivel_id != primero or r.tipo.valor not in PARA_TABLERO or r.exterior.valor:
+            if r.nivel_id != primero or r.tipo.valor not in opciones or r.exterior.valor:
                 continue
             w = self.paredes[r.id]
             for a, b in w.tramos(ventanas=True):
@@ -345,7 +347,7 @@ class Proponente:
                             frente = Polygon([(punto[0] + u[0] * x + v[0] * y, punto[1] + u[1] * x + v[1] * y) for x, y in ((-m, 0), (m, 0), (m, d), (-m, d))])
                             cabe = Polygon(r.poligono).buffer(0.02).contains(frente)
                             estorba = any(k.recinto_id == r.id and frente.buffer(0.3).contains(Point(k.posicion)) for k in self.p.muebles)
-                            nota = not cabe, estorba, PARA_TABLERO.index(r.tipo.valor), r.id, i
+                            nota = not cabe, estorba, r.tipo.valor != self.criterios.tablero, PARA_TABLERO.index(r.tipo.valor) if r.tipo.valor in PARA_TABLERO else -1, r.id, i
                             if mejor is None or nota < mejor[0]:
                                 mejor = nota, r, punto, giro, s
         if mejor:
@@ -409,10 +411,10 @@ def _circuitos(pr: Proponente, circuitos: list[Circuito]) -> None:
     pr.salida = [d.model_copy(update={"circuito_id": de[d.controla[0]]}) if d.controla else d for d in pr.salida]
 
 
-def proponer(campos: dict) -> dict:
+def proponer(campos: dict, criterios: Criterios | None = None) -> dict:
     """Los campos del proyecto con una propuesta nueva. Reemplaza la instalación que hubiera."""
     campos = {**campos, "dispositivos": [], "tableros": [], "circuitos": []}
-    pr = Proponente(SimpleNamespace(**campos))
+    pr = Proponente(SimpleNamespace(**campos), criterios=criterios)
     tableros, circuitos, _ = circuitos_de(campos)
     pr.tomas()
     pr.poner_tablero()
@@ -425,6 +427,7 @@ def proponer(campos: dict) -> dict:
         if c.uso not in SIN_EQUIPO:
             pr.equipo(c)
     pr.telecom()
+    aplicar(pr, pr.criterios)
     _circuitos(pr, circuitos)
     if pr.tablero and tableros:
         nivel, punto, giro = pr.tablero
@@ -438,6 +441,9 @@ def salidas_nuevas(campos: dict, circuitos: list[Circuito]) -> list[Dispositivo]
     for c in circuitos:
         if c.uso not in SIN_EQUIPO:
             pr.equipo(c)
+        elif c.uso == "humo":
+            pr.detectores()
+            pr.salida = [d.model_copy(update={"circuito_id": c.id}) if clase(d.tipo) == "detector" and not d.circuito_id else d for d in pr.salida]
     return pr.salida
 
 
@@ -463,7 +469,7 @@ def comparar(propuesto: Proyecto, final: Proyecto) -> dict:
         else:
             cuenta["sin_cambio"] += 1
     for id_, d in despues.items():
-        if id_ not in antes and d.procedencia.origen == "ingeniero":
+        if id_ not in antes and d.procedencia.metodo not in ("equipo", "detectores-humo"):
             anotar("agregados", d)
     a, b = ((x.tableros[0].posicion if x.tableros else None) for x in (propuesto, final))
     return {**cuenta, "tablero_movido_m": round(math.dist(a, b), 2) if a and b else None, "correcciones": correcciones}

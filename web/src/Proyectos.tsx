@@ -1,6 +1,6 @@
-import { Plus, Search } from "lucide-react";
+import { Lightbulb, Plus, Search } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
-import { pedir, type Resumen, type Uso, type Yo } from "./api";
+import { type Aprendizaje, pedir, type Resumen, type Uso, type Yo } from "./api";
 import { Alerta, contar, fecha, mensaje, Miniatura, USOS } from "./comun";
 
 function Nuevo({ equipo, cerrar }: { equipo: string; cerrar?: () => void }) {
@@ -89,8 +89,11 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
   const [proyectos, setProyectos] = useState<Resumen[] | null>(null);
   const [creando, setCreando] = useState(false);
   const [busca, setBusca] = useState("");
+  const [sugerencias, setSugerencias] = useState(0);
   useEffect(() => {
     pedir<Resumen[]>("GET", `/proyectos?equipo=${equipo}`).then(setProyectos).catch(fallo);
+    // Es un aviso: si no se puede calcular, la página sigue igual.
+    pedir<Aprendizaje>("GET", `/equipos/${equipo}/aprendizaje`).then((a) => setSugerencias(a.sugerencias.length)).catch(() => {});
   }, [equipo, fallo]);
 
   if (!proyectos)
@@ -135,6 +138,14 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
         )}
       </div>
       {creando && <Nuevo equipo={equipo} cerrar={() => setCreando(false)} />}
+      {sugerencias > 0 && (
+        <p className="aviso novedad">
+          <Lightbulb aria-hidden />
+          <span>
+            El programa notó correcciones que ustedes repiten. <a href={`#/equipo/${equipo}/aprendizaje`}>Ver {contar(sugerencias, "sugerencia", "sugerencias")}</a>
+          </span>
+        </p>
+      )}
       {!visibles.length && <p>Ningún proyecto se llama así.</p>}
       <ul className="mosaico">
         {visibles.map((p) => (

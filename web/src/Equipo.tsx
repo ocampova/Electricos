@@ -118,7 +118,7 @@ export function VerEquipo({ id, yo, recargar, fallo }: { id: string; yo: Yo; rec
               <input type="radio" name="rol" value="admin" />
               <span>
                 <strong>Administra</strong>
-                Además, invita y saca personas.
+                Además, aprueba, invita y saca personas.
               </span>
             </label>
           </fieldset>
@@ -170,6 +170,11 @@ export function VerEquipo({ id, yo, recargar, fallo }: { id: string; yo: Yo; rec
           </li>
         ))}
       </ul>
+      <section>
+        <h2>Lo que el programa aprende</h2>
+        <p className="suave">Compara cada propuesta con lo que ustedes aprueban y sugiere cambios cuando algo se repite.</p>
+        <p><a href={`#/equipo/${id}/aprendizaje`}>Ver lo aprendido</a></p>
+      </section>
       {equipo.invitaciones.length > 0 && (
         <section>
           <h2>Invitaciones sin usar</h2>

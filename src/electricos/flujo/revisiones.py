@@ -120,10 +120,10 @@ def guardar(con: psycopg.Connection, proyecto_id, campos: dict, anterior: dict |
     p = Proyecto(**{**campos, "revision": numero, "revision_anterior": anterior and anterior["numero"]})
     contenido = p.model_dump_json()
     fila = con.execute(
-        "INSERT INTO revisiones (proyecto_id, numero, contenido, sha256, avisos, archivo_id, creada_por, propuesta) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, numero, sha256",
+        "INSERT INTO revisiones (proyecto_id, numero, contenido, sha256, avisos, archivo_id, creada_por, pedido_id, propuesta) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, numero, sha256",
         [proyecto_id, numero, contenido, hashlib.sha256(contenido.encode()).hexdigest(), Jsonb(avisos),
-         autor.get("archivo_id"), autor.get("usuario_id"), autor.get("propuesta", False)]).fetchone()
+         autor.get("archivo_id"), autor.get("usuario_id"), autor.get("pedido_id"), autor.get("propuesta", False)]).fetchone()
     return {**fila, "proyecto": p}
 
 
@@ -338,7 +338,7 @@ def aprobar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id) -> No
     registrar(con, proyecto_id, sha256, usuario_id, ETAPA, pendientes, _acierto)
 
 
-def registrar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id, etapa: str, pendientes, acierto) -> None:
+def registrar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id, etapa: str, pendientes, acierto, **otros) -> None:
     """La persona ya demostró quién es. Aprueba exactamente lo que vio: la huella que envía."""
     bloquear(con, proyecto_id)
     r = ultima(con, proyecto_id)
@@ -346,12 +346,11 @@ def registrar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id, eta
         raise Desactualizada
     if pendientes(r["proyecto"]):
         raise CambioInvalido("Todavía hay puntos por resolver")
-    fila = con.execute(
-        "INSERT INTO aprobaciones (proyecto_id, revision_id, etapa, huella, acierto, usuario_id) VALUES (%s, %s, %s, %s, %s, %s) "
-        "ON CONFLICT DO NOTHING RETURNING id",
-        [proyecto_id, r["id"], etapa, HUELLAS[etapa](r["proyecto"]), Jsonb(acierto(con, r["proyecto"])), usuario_id]).fetchone()
-    if fila is None:
-        raise CambioInvalido("Esta revisión ya está aprobada")
+    if aprobacion(con, proyecto_id, r["proyecto"], etapa):
+        raise CambioInvalido("Ya está aprobado")
+    con.execute(
+        "INSERT INTO aprobaciones (proyecto_id, revision_id, etapa, huella, acierto, usuario_id) VALUES (%s, %s, %s, %s, %s, %s)",
+        [proyecto_id, r["id"], etapa, HUELLAS[etapa](r["proyecto"]), Jsonb({**acierto(con, r["proyecto"]), **otros}), usuario_id])
     for a in {n.archivo_id for n in r["proyecto"].niveles}:
         con.execute("INSERT INTO trabajos (tipo, archivo_id, revision_id) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
                     [SALIDAS[etapa], a, r["id"]])

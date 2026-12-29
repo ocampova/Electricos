@@ -150,7 +150,7 @@ def asentar(campos: dict) -> dict:
     if habia and nuevos:
         p.dispositivos += salidas_nuevas(vars(p), nuevos)
     # Una salida de un equipo que ya no está no tiene a qué servir.
-    p.dispositivos = [d for d in p.dispositivos if d.circuito_id or d.procedencia.metodo != "equipo"]
+    p.dispositivos = [d for d in p.dispositivos if d.circuito_id or d.procedencia.metodo not in ("equipo", "detectores-humo")]
     luces = {d.id: d.circuito_id for d in p.dispositivos if clase(d.tipo) == "luz"}
     p.dispositivos = [d.model_copy(update={"controla": [i for i in d.controla if i in luces],
                                            "circuito_id": next((luces[i] for i in d.controla if luces.get(i)), None)})

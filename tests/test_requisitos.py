@@ -25,7 +25,7 @@ def listo(web, leido):  # noqa: F811
     web.put(f"/api/proyectos/{p}/recintos", json=cambios(r))
     r = web.get(f"/api/proyectos/{p}/recintos").json()
     assert aprobar(web, p, r["sha256"]).status_code == 201
-    return p, a, r
+    return p, a, web.get(f"/api/proyectos/{p}/recintos").json()
 
 
 def test_exige_recintos_aprobados(web, leido):  # noqa: F811

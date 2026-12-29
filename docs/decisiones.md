@@ -65,6 +65,12 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 54 | Se distingue casa de apartamento; los detectores de humo solo se proponen en apartamentos | Varias exigencias del proyecto real se deben a que son apartamentos |
 | 55 | La acometida puede llevar otro material y aislamiento que los circuitos | Es común usar aluminio solo en la acometida |
 | 56 | Las láminas son ventanas al mismo modelo, con capas ocultas | Nada se dibuja dos veces, así que no pueden contradecirse |
+| 57 | Al aprobar los recintos la instalación se propone sola; con correcciones de por medio nunca se rehace completa | Un clic menos sin perder trabajo de nadie |
+| 58 | Se aprende en `criterios`, con versiones por equipo de trabajo; una persona adopta cada cambio | Es visible, se mide y se deshace. Un modelo que cambia solo no |
+| 59 | Nunca se aprende a quitar tomacorrientes ni a cambiar reglas o cálculos | Una costumbre repetida no la vuelve segura |
+| 60 | Hermes entrega operaciones, no un proyecto; el `worker` las aplica | El código comprueba cada una y el resultado es una revisión sin aprobar |
+| 61 | El MCP corre aparte, con un rol que solo lee revisiones y anota la propuesta | Aunque engañen al modelo, no puede aprobar |
+| 62 | Hermes no tiene disco permanente y su configuración se repone en cada arranque | No acumula memoria ni conserva cambios propios |
 
 ## Verificado en documentación o código oficial
 
@@ -72,8 +78,9 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 |---|---|
 | ezdxf 1.4.5 | `recover.readfile` repara DXF dañados; `addons.odafc` llama a ODA y en Linux usa Xvfb; existen `SVGBackend` y `xref.attach`. Comprobé que XDATA se conserva al guardar y releer DXF |
 | MCP Python SDK 2.4.1 | El servidor se crea con `MCPServer` (`mcp.server`), con transporte `streamable-http` y `token_verifier` |
-| Hermes Agent 1.0.6 | Conecta MCP por `url` y `headers`; `tools.include` limita por nombre. Fija `mcp==2.3.0` |
+| Hermes Agent 1.1.2 | Conecta MCP por `url` y `headers`; `tools.include` limita por nombre. Fija `mcp==2.3.0` |
 | Hermes: API | Exige `API_SERVER_KEY` y por defecto **incluye la terminal**: hay que quitarla de forma explícita |
+| Hermes: herramientas | Ejecutado: con `platform_toolsets.api_server: [electricos]` y `tools.tool_search.enabled: "off"`, el modelo recibe solo las dos del MCP. Sin lo segundo aparecen `tool_search`, `tool_describe` y `tool_call` |
 | Hermes: automejora | Se apaga con `auxiliary.background_review.enabled`, `curator.enabled`, `memory.memory_enabled` y `memory.user_profile_enabled` en `false`, y `creation_nudge_interval` en `0`. El conjunto `skills` incluye `skill_manage`, así que también se quita |
 | Railway | Red privada con nombres `railway.internal`; buckets privados compatibles con S3, accesibles por la red pública con credenciales |
 
@@ -84,4 +91,4 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | Valores de la norma contra el libro oficial | No es de acceso abierto | Antes de aprobar reglas |
 | Licencia de ODA File Converter para uso en servidor | El sitio está bloqueado en este entorno | Antes de instalarlo en Railway |
 | Que XDATA sobreviva la conversión a DWG y la edición en AutoCAD | Requiere ODA y un archivo real | Al agregar DWG |
-| Que la lista de herramientas de Hermes quede solo con las del MCP | Requiere ejecutarlo | Fase 6 |
+| La imagen oficial de Hermes 1.1.2 con `deploy/hermes/` | Aquí no hay Docker | Al crear el servicio en Railway |
