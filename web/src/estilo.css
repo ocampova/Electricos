@@ -257,7 +257,9 @@ progress::-moz-progress-bar { background: var(--acento); }
 }
 
 /* Visor */
-.visor { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 23rem; grid-template-rows: minmax(0, 1fr); height: calc(100dvh - 3.25rem); }
+/* Ocupa lo que dejan el menú y los avisos de arriba. */
+#raiz:has(.visor) { height: 100dvh; }
+.visor { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 23rem; grid-template-rows: minmax(0, 1fr); }
 .plano { position: relative; background: var(--modelo); color: var(--sobre-modelo); border-top: 1px solid var(--modelo-alto); min-height: 0; }
 .lienzo, .lienzo canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 canvas { display: block; cursor: grab; touch-action: none; }
@@ -341,7 +343,8 @@ dialog form { display: grid; gap: 1.1rem; }
   .portada { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(11rem, 1fr) auto; }
   .planta { width: auto; max-width: 92%; height: 100%; max-height: 40dvh; padding: 1.25rem 0; }
   .acceso { justify-self: center; width: min(32rem, 100%); padding: 1.75rem 1.5rem calc(2rem + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; }
-  .visor { grid-template-columns: minmax(0, 1fr); grid-template-rows: 55dvh auto; height: auto; flex: 1; }
+  .visor { grid-template-columns: minmax(0, 1fr); grid-template-rows: 55dvh auto; min-height: auto; }
+  #raiz:has(.visor) { height: auto; }
   aside { border-left: 0; }
   .dibujar { top: auto; bottom: 3.5rem; right: auto; left: 50%; translate: -50% 0; max-width: calc(100% - 1rem); }
   .dibujar button { min-width: 2.75rem; min-height: 2.75rem; }
