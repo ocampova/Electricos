@@ -1,6 +1,6 @@
 import pytest
 
-from electricos.reglas import REGLAS, REVISAR, aprobada, evaluar
+from electricos_proto.reglas import REGLAS, REVISAR, aprobada, evaluar
 
 APROBADA = {"estado": "aprobada", "norma": "N", "aprobada_por": "Ing.", "fecha": "2026-01-01"}
 

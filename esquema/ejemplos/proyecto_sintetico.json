@@ -1,0 +1,430 @@
+{
+  "version_esquema": "1.0.0",
+  "proyecto_id": "sintetico-001",
+  "revision": 1,
+  "revision_anterior": null,
+  "norma": {
+    "id": "codigo-electrico-cr",
+    "edicion": "NEC 2020 (vigencia por confirmar)"
+  },
+  "archivos": [
+    {
+      "id": "ARQ",
+      "rol": "arquitectonico",
+      "formato": "dxf",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "niveles": [
+    {
+      "id": "N1",
+      "archivo_id": "ARQ",
+      "nombre": "Planta única",
+      "espacio": "model",
+      "region": null,
+      "metros_por_unidad": {
+        "valor": 1.0,
+        "estado": "detectado",
+        "origen": "unidades del archivo",
+        "confianza": 0.95
+      },
+      "origen_archivo": [
+        0,
+        0
+      ],
+      "rotacion_grados": 0
+    }
+  ],
+  "recintos": [
+    {
+      "id": "R1",
+      "nivel_id": "N1",
+      "procedencia": {
+        "origen": "detectado",
+        "confianza": 0.9,
+        "metodo": "ejemplo",
+        "handles": [
+          "2A"
+        ]
+      },
+      "tipo": {
+        "valor": "dormitorio",
+        "estado": "detectado",
+        "origen": "texto",
+        "confianza": 0.9
+      },
+      "exterior": {
+        "valor": false,
+        "estado": "detectado",
+        "origen": "geometría",
+        "confianza": 0.9
+      },
+      "poligono": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          0,
+          3
+        ]
+      ]
+    },
+    {
+      "id": "R2",
+      "nivel_id": "N1",
+      "procedencia": {
+        "origen": "detectado",
+        "confianza": 0.9,
+        "metodo": "ejemplo",
+        "handles": [
+          "2B"
+        ]
+      },
+      "tipo": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "exterior": {
+        "valor": false,
+        "estado": "detectado",
+        "origen": "geometría",
+        "confianza": 0.8
+      },
+      "poligono": [
+        [
+          4,
+          0
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          4,
+          3
+        ]
+      ]
+    }
+  ],
+  "aberturas": [
+    {
+      "id": "A1",
+      "nivel_id": "N1",
+      "procedencia": {
+        "origen": "detectado",
+        "confianza": 0.9,
+        "metodo": "ejemplo",
+        "handles": [
+          "3C"
+        ]
+      },
+      "tipo": "puerta",
+      "extremos": [
+        [
+          4,
+          1
+        ],
+        [
+          4,
+          1.8
+        ]
+      ],
+      "recintos": [
+        "R1",
+        "R2"
+      ],
+      "bisagra": [
+        4,
+        1
+      ]
+    }
+  ],
+  "muebles": [
+    {
+      "id": "M1",
+      "nivel_id": "N1",
+      "procedencia": {
+        "origen": "detectado",
+        "confianza": 0.9,
+        "metodo": "ejemplo",
+        "handles": [
+          "4D"
+        ]
+      },
+      "recinto_id": "R1",
+      "tipo": "cama",
+      "posicion": [
+        1,
+        1
+      ],
+      "rotacion_grados": 0
+    }
+  ],
+  "requisitos": {
+    "servicio": {
+      "volts_fase_neutro": 120,
+      "volts_fase_fase": 240,
+      "fases": 1,
+      "hilos": 3,
+      "corriente_cortocircuito_a": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      }
+    },
+    "condiciones": {
+      "material_conductor": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "aislamiento": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "temperatura_ambiente_c": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "canalizacion": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "caida_maxima_pct": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "factor_potencia": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      }
+    },
+    "equipos": [
+      {
+        "id": "E1",
+        "tipo": "tanque de agua",
+        "recinto_id": "R2",
+        "carga_w": {
+          "valor": 4500,
+          "estado": "confirmado",
+          "origen": "ejemplo sintético"
+        },
+        "volts": {
+          "valor": 240,
+          "estado": "confirmado",
+          "origen": "ejemplo sintético"
+        },
+        "con_neutro": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "falta dato"
+        }
+      }
+    ],
+    "fuera_de_alcance": []
+  },
+  "dispositivos": [
+    {
+      "id": "D1",
+      "nivel_id": "N1",
+      "procedencia": {
+        "origen": "propuesto",
+        "confianza": null,
+        "metodo": "ejemplo"
+      },
+      "recinto_id": "R1",
+      "tipo": "luminaria",
+      "existente": false,
+      "posicion": [
+        2,
+        1.5
+      ],
+      "rotacion_grados": 0,
+      "altura_m": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "circuito_id": "C1",
+      "controla": []
+    },
+    {
+      "id": "D2",
+      "nivel_id": "N1",
+      "procedencia": {
+        "origen": "propuesto",
+        "confianza": null,
+        "metodo": "ejemplo"
+      },
+      "recinto_id": "R1",
+      "tipo": "apagador",
+      "existente": false,
+      "posicion": [
+        3.9,
+        2
+      ],
+      "rotacion_grados": 90,
+      "altura_m": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "circuito_id": "C1",
+      "controla": [
+        "D1"
+      ]
+    }
+  ],
+  "tableros": [
+    {
+      "id": "T1",
+      "nivel_id": "N1",
+      "posicion": [
+        5.9,
+        1
+      ],
+      "alimentado_por": null,
+      "longitud_alimentador_m": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "con_neutro": {
+        "valor": true,
+        "estado": "confirmado",
+        "origen": "ejemplo sintético"
+      }
+    }
+  ],
+  "circuitos": [
+    {
+      "id": "C1",
+      "tablero_id": "T1",
+      "descripcion": "Alumbrado",
+      "carga_w": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "volts": 120,
+      "fases": [
+        "A"
+      ],
+      "con_neutro": {
+        "valor": true,
+        "estado": "confirmado",
+        "origen": "ejemplo sintético"
+      },
+      "continua": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "longitud_m": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      }
+    },
+    {
+      "id": "C2",
+      "tablero_id": "T1",
+      "descripcion": "Tanque de agua",
+      "carga_w": {
+        "valor": 4500,
+        "estado": "confirmado",
+        "origen": "ejemplo sintético"
+      },
+      "volts": 240,
+      "fases": [
+        "A",
+        "B"
+      ],
+      "con_neutro": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "continua": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      },
+      "longitud_m": {
+        "valor": null,
+        "estado": "revisar",
+        "origen": "falta dato"
+      }
+    }
+  ],
+  "resultados": {
+    "tableros": {
+      "T1": {
+        "interruptor_a": {
+          "valor": null,
+          "estado": "revisar",
+          "reglas": [],
+          "motivo": "regla en borrador"
+        },
+        "supresor_sobretensiones": {
+          "valor": null,
+          "estado": "revisar",
+          "reglas": [],
+          "motivo": "regla en borrador"
+        }
+      }
+    },
+    "circuitos": {
+      "C1": {
+        "interruptor_a": {
+          "valor": null,
+          "estado": "revisar",
+          "reglas": [],
+          "motivo": "regla en borrador"
+        }
+      },
+      "C2": {
+        "interruptor_a": {
+          "valor": null,
+          "estado": "revisar",
+          "reglas": [],
+          "motivo": "regla en borrador"
+        },
+        "calibre_neutro": {
+          "valor": null,
+          "estado": "revisar",
+          "reglas": [],
+          "motivo": "no se sabe si lleva neutro"
+        }
+      }
+    }
+  },
+  "validaciones": [
+    {
+      "regla_id": "gfci",
+      "regla_version": 1,
+      "objeto_id": "C1",
+      "resultado": "revisar",
+      "motivo": "Regla en borrador"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+# Decisiones técnicas
+
+Estado: propuestas para aprobar con la fase 0. Verificado el 2026-12-29.
+
+| # | Decisión | Razón |
+|---|---|---|
+| 1 | **Railway** con `web`, `worker`, `mcp`, `hermes`, Postgres y bucket privado | Decidido por el dueño. Separar servicios separa permisos |
+| 2 | **Postgres en lugar de SQLite** | Varios servicios comparten datos; en Railway cada servicio monta un solo volumen propio |
+| 3 | Cola de trabajos en Postgres, sin Redis | Volumen bajo y un componente menos |
+| 4 | Archivos en bucket, identificados por SHA-256 | Los originales no se sobrescriben |
+| 5 | **Las aprobaciones no están en el JSON** | Si estuvieran, quien escribe el JSON podría aprobar. Van en la base, ligadas al hash de la revisión |
+| 6 | **Aprobar por la web con sesión personal**; reemplaza a la CLI | Nombre y fecha en una CLI los puede escribir el agente. Se pedirá la clave otra vez al aprobar |
+| 7 | Un rol de base de datos por servicio | `mcp` y `worker` no tienen permiso para insertar aprobaciones |
+| 8 | Dos permisos: aprobar proyectos y aprobar reglas | Una regla afecta a todos los proyectos |
+| 9 | Todo dato lleva valor, estado y origen; sin valor es `revisar` | El esquema impide confirmar un dato vacío |
+| 10 | Todo resultado aprobado cita sus reglas | El esquema rechaza un resultado aprobado sin reglas |
+| 11 | JSON en metros con la transformación al archivo guardada por nivel | Admite varios niveles y láminas por archivo sin perder la ubicación original |
+| 12 | Desde la fase 1 el esquema se genera desde los modelos de pydantic | Una sola definición; una prueba detecta diferencias |
+| 13 | Cada bloque eléctrico lleva su id en XDATA | Permite reconocerlo en el archivo corregido. AutoCAD duplica el id al copiar: el segundo se trata como agregado |
+| 14 | El plano se genera sobre una copia, agregando capas | Pedido original. La referencia externa queda como alternativa |
+| 15 | Interfaz en React y TypeScript; API en FastAPI | El editor necesita arrastrar elementos; la API comparte el núcleo en Python |
+| 16 | El fondo del visor es un SVG hecho en el servidor | El navegador no interpreta DXF y siempre se ve lo mismo |
+| 17 | El orden lo lleva el `worker`; Hermes solo interviene en la etapa 5 | Principio 7 |
+| 18 | Aprendizaje por propuestas versionadas y aprobadas | Mejora sin que el agente se modifique solo |
+| 19 | Piloto solo monofásico 120/240 V, tres hilos | Solar, cargadores, generadores y trifásico se listan como `revisar` |
+
+## Verificado en documentación o código oficial
+
+| Tema | Resultado |
+|---|---|
+| ezdxf 1.4.5 | `recover.readfile` repara DXF dañados; `addons.odafc` llama a ODA y en Linux usa Xvfb; existen `SVGBackend` y `xref.attach`. Comprobé que XDATA se conserva al guardar y releer DXF |
+| MCP Python SDK 2.4.1 | El servidor se crea con `MCPServer` (`mcp.server`), con transporte `streamable-http` y `token_verifier` |
+| Hermes Agent 1.0.6 | Conecta MCP por `url` y `headers`; `tools.include` limita por nombre. Fija `mcp==2.3.0` |
+| Hermes: API | Exige `API_SERVER_KEY` y por defecto **incluye la terminal**: hay que quitarla de forma explícita |
+| Hermes: automejora | Se apaga con `auxiliary.background_review.enabled`, `curator.enabled`, `memory.memory_enabled` y `memory.user_profile_enabled` en `false`, y `creation_nudge_interval` en `0`. El conjunto `skills` incluye `skill_manage`, así que también se quita |
+| Railway | Red privada con nombres `railway.internal`; buckets privados compatibles con S3, accesibles por la red pública con credenciales |
+
+## Sin verificar
+
+| Tema | Por qué | Cuándo hace falta |
+|---|---|---|
+| Licencia de ODA File Converter para uso en servidor | El sitio está bloqueado en este entorno | Antes de instalarlo en Railway |
+| Texto del Decreto 36979-MEIC y sus reformas | Igual | Fase 4 |
+| Reglamento de planos eléctricos del CFIA | Igual | Fase 5 |
+| Que XDATA sobreviva la conversión a DWG y la edición en AutoCAD | Requiere ODA y un archivo real | Fase 5 |
+| Que la lista de herramientas de Hermes quede solo con las del MCP | Requiere ejecutarlo | Fase 6 |

@@ -8,6 +8,6 @@
 |---|---|---|
 | `planta_arquitectonica.py` | `skills/planta-arquitectonica/scripts/generar.py` | Ninguno |
 | `tests/plantas/casa_2_recamaras.json` | `skills/planta-arquitectonica/ejemplos/casa_2_recamaras.json` | Ninguno |
-| `src/electricos/dibujo/unifilar.py` | `skills/diagrama-unifilar/scripts/generar.py` | Solo el dibujo, adaptado. Sin sus cálculos ni tablas |
+| `prototipos/electricos_proto/dibujo/unifilar.py` | `skills/diagrama-unifilar/scripts/generar.py` | Solo el dibujo, adaptado. Sin sus cálculos ni tablas |
 
 `planta_arquitectonica.py` se usa solo en pruebas, para generar DXF sintéticos.

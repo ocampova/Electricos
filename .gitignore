@@ -3,3 +3,9 @@ __pycache__/
 .pytest_cache/
 .venv/
 /salida/
+# Planos: confidenciales, nunca en Git
+/data/
+*.dwg
+*.dxf
+*.bak
+.env

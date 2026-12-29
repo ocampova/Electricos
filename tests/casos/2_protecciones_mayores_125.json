@@ -6,82 +6,182 @@
       "servicio": {
         "volts_fase_neutro": 120,
         "volts_fase_fase": 240,
-        "hilos": 3
+        "fases": 1,
+        "hilos": 3,
+        "corriente_cortocircuito_a": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        }
       },
-      "fp": 1.0,
-      "factor_demanda": 1.0,
       "condiciones": {
-        "material_conductor": null,
-        "aislamiento": null,
-        "temperatura_ambiente_c": null,
-        "canalizacion": null,
-        "caida_maxima_pct": null
+        "material_conductor": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        },
+        "aislamiento": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        },
+        "temperatura_ambiente_c": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        },
+        "canalizacion": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        },
+        "caida_maxima_pct": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        },
+        "factor_potencia": {
+          "valor": 1.0,
+          "estado": "propuesto",
+          "origen": "entrada propuesta"
+        }
       },
-      "longitud_alimentador_m": 10,
+      "tableros": [
+        {
+          "id": "T1",
+          "nivel_id": "N1",
+          "posicion": null,
+          "alimentado_por": null,
+          "longitud_alimentador_m": {
+            "valor": 10,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          },
+          "con_neutro": {
+            "valor": true,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          }
+        }
+      ],
       "circuitos": [
         {
           "id": "C1",
+          "tablero_id": "T1",
           "descripcion": "Carga 1",
-          "watts": 10000,
+          "carga_w": {
+            "valor": 10000,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          },
           "volts": 240,
           "fases": [
             "A",
             "B"
           ],
-          "con_neutro": false,
-          "longitud_m": 10,
-          "continua": null
+          "con_neutro": {
+            "valor": false,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          },
+          "continua": {
+            "valor": null,
+            "estado": "revisar",
+            "origen": "por definir por el ingeniero"
+          },
+          "longitud_m": {
+            "valor": 10,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          }
         },
         {
           "id": "C2",
+          "tablero_id": "T1",
           "descripcion": "Carga 2",
-          "watts": 10000,
+          "carga_w": {
+            "valor": 10000,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          },
           "volts": 240,
           "fases": [
             "A",
             "B"
           ],
-          "con_neutro": false,
-          "longitud_m": 10,
-          "continua": null
+          "con_neutro": {
+            "valor": false,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          },
+          "continua": {
+            "valor": null,
+            "estado": "revisar",
+            "origen": "por definir por el ingeniero"
+          },
+          "longitud_m": {
+            "valor": 10,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          }
         },
         {
           "id": "C3",
+          "tablero_id": "T1",
           "descripcion": "Carga 3",
-          "watts": 10000,
+          "carga_w": {
+            "valor": 10000,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          },
           "volts": 240,
           "fases": [
             "A",
             "B"
           ],
-          "con_neutro": false,
-          "longitud_m": 10,
-          "continua": null
+          "con_neutro": {
+            "valor": false,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          },
+          "continua": {
+            "valor": null,
+            "estado": "revisar",
+            "origen": "por definir por el ingeniero"
+          },
+          "longitud_m": {
+            "valor": 10,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          }
         }
       ]
     },
     "esperado": {
-      "principal": {
-        "corriente_a": null,
-        "amperios": null,
-        "calibre_fase": null,
-        "calibre_neutro": null,
-        "calibre_tierra": null
+      "tableros": {
+        "T1": {
+          "demanda_w": null,
+          "corriente_a": null,
+          "interruptor_a": null,
+          "calibre_fase": null,
+          "calibre_neutro": null,
+          "calibre_tierra": null
+        }
       },
       "circuitos": {
         "C1": {
           "corriente_a": null,
-          "amperios": null,
+          "interruptor_a": null,
           "calibre_fase": null
         },
         "C2": {
           "corriente_a": null,
-          "amperios": null,
+          "interruptor_a": null,
           "calibre_fase": null
         },
         "C3": {
           "corriente_a": null,
-          "amperios": null,
+          "interruptor_a": null,
           "calibre_fase": null
         }
       }
@@ -100,46 +200,112 @@
       "servicio": {
         "volts_fase_neutro": 120,
         "volts_fase_fase": 240,
-        "hilos": 3
+        "fases": 1,
+        "hilos": 3,
+        "corriente_cortocircuito_a": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        }
       },
-      "fp": 1.0,
-      "factor_demanda": 1.0,
       "condiciones": {
-        "material_conductor": null,
-        "aislamiento": null,
-        "temperatura_ambiente_c": null,
-        "canalizacion": null,
-        "caida_maxima_pct": null
+        "material_conductor": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        },
+        "aislamiento": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        },
+        "temperatura_ambiente_c": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        },
+        "canalizacion": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        },
+        "caida_maxima_pct": {
+          "valor": null,
+          "estado": "revisar",
+          "origen": "por definir por el ingeniero"
+        },
+        "factor_potencia": {
+          "valor": 1.0,
+          "estado": "propuesto",
+          "origen": "entrada propuesta"
+        }
       },
-      "longitud_alimentador_m": 10,
+      "tableros": [
+        {
+          "id": "T1",
+          "nivel_id": "N1",
+          "posicion": null,
+          "alimentado_por": null,
+          "longitud_alimentador_m": {
+            "valor": 10,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          },
+          "con_neutro": {
+            "valor": true,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          }
+        }
+      ],
       "circuitos": [
         {
           "id": "C1",
+          "tablero_id": "T1",
           "descripcion": "Subtablero",
-          "watts": 36000,
+          "carga_w": {
+            "valor": 36000,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          },
           "volts": 240,
           "fases": [
             "A",
             "B"
           ],
-          "con_neutro": true,
-          "longitud_m": 10,
-          "continua": null
+          "con_neutro": {
+            "valor": true,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          },
+          "continua": {
+            "valor": null,
+            "estado": "revisar",
+            "origen": "por definir por el ingeniero"
+          },
+          "longitud_m": {
+            "valor": 10,
+            "estado": "propuesto",
+            "origen": "entrada propuesta"
+          }
         }
       ]
     },
     "esperado": {
-      "principal": {
-        "corriente_a": null,
-        "amperios": null,
-        "calibre_fase": null,
-        "calibre_neutro": null,
-        "calibre_tierra": null
+      "tableros": {
+        "T1": {
+          "demanda_w": null,
+          "corriente_a": null,
+          "interruptor_a": null,
+          "calibre_fase": null,
+          "calibre_neutro": null,
+          "calibre_tierra": null
+        }
       },
       "circuitos": {
         "C1": {
           "corriente_a": null,
-          "amperios": null,
+          "interruptor_a": null,
           "calibre_fase": null,
           "calibre_neutro": null,
           "calibre_tierra": null

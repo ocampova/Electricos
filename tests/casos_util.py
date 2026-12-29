@@ -20,13 +20,25 @@ def nulos(valor, ruta=""):
     return [ruta] if valor is None else []
 
 
+def sin_confirmar(valor, ruta=""):
+    """Datos de entrada que el ingeniero todavía no confirmó. Los demás `null` son válidos."""
+    if isinstance(valor, list):
+        return [r for i, v in enumerate(valor) for r in sin_confirmar(v, f"{ruta}[{i}]")]
+    if not isinstance(valor, dict):
+        return []
+    if "origen" in valor and "estado" in valor:
+        return [] if valor["estado"] == "confirmado" and valor["valor"] is not None else [ruta]
+    return [r for k, v in valor.items() for r in sin_confirmar(v, f"{ruta}.{k}")]
+
+
 def errores(caso) -> list[str]:
     """Un caso aprobado debe estar completo; uno pendiente no puede llevar datos de aprobación."""
     aprobacion = caso["aprobacion"]
     faltan = [k for k in DATOS_APROBACION if not aprobacion.get(k)]
     if aprobacion["estado"] == "aprobado":
         return [f"falta aprobacion.{k}" for k in faltan] + [
-            f"sin valor: {r}" for r in nulos({"entrada": caso["entrada"], "esperado": caso["esperado"]})]
+            f"sin valor: {r}" for r in nulos(caso["esperado"], "esperado")] + [
+            f"sin confirmar: {r}" for r in sin_confirmar(caso["entrada"], "entrada")]
     if aprobacion["estado"] == "pendiente":
         return [] if len(faltan) == len(DATOS_APROBACION) else ["caso pendiente con datos de aprobación"]
     return [f"estado no válido: {aprobacion['estado']}"]

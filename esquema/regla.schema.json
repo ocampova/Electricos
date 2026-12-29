@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "regla.schema.json",
+  "title": "Regla normativa",
+  "description": "La descripción va en palabras propias: no se copia texto de la norma.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "norma",
+    "edicion",
+    "articulo",
+    "descripcion",
+    "parametros",
+    "estado",
+    "aprobada_por",
+    "fecha_aprobacion",
+    "pruebas"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "norma": {
+      "type": "string",
+      "minLength": 1
+    },
+    "edicion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "articulo": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "descripcion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "parametros": {
+      "type": "object"
+    },
+    "estado": {
+      "enum": [
+        "borrador",
+        "aprobada"
+      ]
+    },
+    "aprobada_por": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fecha_aprobacion": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "pruebas": {
+      "description": "Ids de los casos que la respaldan.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "estado": {
+        "const": "aprobada"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "articulo": {
+        "type": "string",
+        "minLength": 1
+      },
+      "aprobada_por": {
+        "type": "string",
+        "minLength": 1
+      },
+      "fecha_aprobacion": {
+        "type": "string"
+      },
+      "pruebas": {
+        "minItems": 1
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "aprobada_por": {
+        "type": "null"
+      },
+      "fecha_aprobacion": {
+        "type": "null"
+      }
+    }
+  }
+}

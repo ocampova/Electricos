@@ -32,7 +32,7 @@ import ezdxf
 from ezdxf.document import Drawing
 from ezdxf.enums import TextEntityAlignment as TA
 
-from electricos.reglas import REVISAR, evaluar
+from electricos_proto.reglas import REVISAR, evaluar
 
 H = 2.5  # altura base del texto
 CAPAS = {"E-BUS": 1, "E-CIRCUITOS": 4, "E-SIMBOLOS": 2, "E-TIERRA": 3, "E-TEXTOS": 7, "E-TABLA": 3,

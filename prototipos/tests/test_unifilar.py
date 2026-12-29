@@ -4,9 +4,9 @@ from pathlib import Path
 import ezdxf
 import pytest
 
-from electricos.dibujo.unifilar import dibujar
+from electricos_proto.dibujo.unifilar import dibujar
 
-RAIZ = Path(__file__).parents[1]
+RAIZ = Path(__file__).parents[2]
 
 
 def circuito(id_, volts=120, fases=("A",), con_neutro=True, **extra):
@@ -89,7 +89,7 @@ def test_entrada_no_valida(circuitos):
 
 
 def test_sin_criterios_mexicanos_en_el_codigo():
-    for ruta in (RAIZ / "src").rglob("*"):
+    for ruta in (RAIZ / "prototipos/electricos_proto").rglob("*"):
         if ruta.suffix in (".py", ".json"):
             assert not re.search(r"\b127\b|\b220\b|NOM-001|\bCFE\b|\bUVIE\b", ruta.read_text(encoding="utf-8")), ruta
 
@@ -97,4 +97,4 @@ def test_sin_criterios_mexicanos_en_el_codigo():
 def test_conserva_la_licencia():
     licencia = (RAIZ / "terceros/autocad-claude-skills/LICENSE").read_text(encoding="utf-8")
     assert "Copyright (c) 2026 Santiago" in licencia
-    assert licencia.strip() in (RAIZ / "src/electricos/dibujo/unifilar.py").read_text(encoding="utf-8")
+    assert licencia.strip() in (RAIZ / "prototipos/electricos_proto/dibujo/unifilar.py").read_text(encoding="utf-8")

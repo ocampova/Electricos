@@ -1,4 +1,4 @@
-# Fase 0: revisión de `autocad-claude-skills`
+# Revisión de `autocad-claude-skills`
 
 Repositorio: https://github.com/santmun/autocad-claude-skills (MIT), commit `5151675`.
 Se leyeron completas `diagrama-unifilar` y `planta-arquitectonica`, y se ejecutaron con los casos de este proyecto.
@@ -7,7 +7,7 @@ Se leyeron completas `diagrama-unifilar` y `planta-arquitectonica`, y se ejecuta
 
 | Parte | Uso |
 |---|---|
-| Dibujo de `diagrama-unifilar` | Adaptado en `src/electricos/dibujo/unifilar.py`, con el aviso MIT |
+| Dibujo de `diagrama-unifilar` | Prototipo en `prototipos/electricos_proto/dibujo/unifilar.py`, con el aviso MIT |
 | Cálculos y tablas de `diagrama-unifilar` | **No se usan** (México, 220/127 V, NOM-001-SEDE) |
 | `planta-arquitectonica` | Copia sin cambios en `terceros/`, solo para generar DXF de prueba |
 | Lectura de DWG/DXF | No existe en la referencia. Se construye desde cero, en otra fase |
@@ -23,16 +23,4 @@ Se leyeron completas `diagrama-unifilar` y `planta-arquitectonica`, y se ejecuta
 | GFCI, AFCI y sobretensiones | No aparecen |
 | Caída de tensión sin solución | Si ni el calibre mayor cumple el límite, entrega el resultado sin avisar en la salida ni detenerse |
 
-## Qué debe aprobar el ingeniero
-
-1. **Norma y edición** que rige el proyecto.
-2. **Condiciones** de cada caso (`entrada.condiciones` y `continua`): material, aislamiento, temperatura,
-   canalización, caída máxima y si la carga es continua. Hoy están en `null`.
-3. **Resultados esperados** de los 8 casos de `tests/casos/`. Las entradas son propuestas y también se pueden cambiar.
-4. **Reglas** de GFCI, AFCI y supresor de sobretensiones, en `src/electricos/reglas.json`.
-
-Para aprobar un caso: completar todos los `null`, poner `"estado": "aprobado"` y llenar `ingeniero`, `fecha` y `norma`.
-Los datos incompletos hacen fallar la prueba. Un caso aprobado también falla hasta que exista el cálculo, a propósito.
-
-Para una regla: `"estado": "aprobada"` con `norma`, `aprobada_por` y `fecha`, más su evaluador en `reglas.py`.
-Si falta algo de eso, el resultado sigue siendo "revisar".
+Lo que debe aprobar el ingeniero está en [preguntas-ingenieros.md](preguntas-ingenieros.md).

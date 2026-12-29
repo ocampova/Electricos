@@ -1,15 +1,21 @@
 # Electricos
 
-Planos eléctricos en DXF, para sistemas de 120/240 V, siempre sujetos a la revisión de un ingeniero.
+Borradores de planos eléctricos para viviendas unifamiliares en Costa Rica. Un ingeniero siempre los revisa y corrige.
 
-**Estado: fase 0.** Hay dibujo del unifilar, reglas en "revisar" y casos de prueba. El cálculo todavía no existe:
-espera la norma y los resultados aprobados. Ver [docs/fase-0-referencia.md](docs/fase-0-referencia.md).
+**Estado: fase 0.** Hay plan, esquema y casos de prueba. Todavía no hay código de producción.
+
+- [Plan](docs/plan.md)
+- [Decisiones técnicas](docs/decisiones.md)
+- [Preguntas para los ingenieros](docs/preguntas-ingenieros.md)
+- [Esquema del proyecto](esquema/proyecto.schema.json) y [ejemplo sintético](esquema/ejemplos/proyecto_sintetico.json)
+- [Revisión de autocad-claude-skills](docs/revision-autocad-claude-skills.md)
 
 ```bash
-pip install -e ".[dev]"
+pip install ".[dev]"
 pytest
 ```
 
-Las pruebas omitidas (`skipped`) son casos pendientes de aprobación, no casos correctos.
+Las pruebas omitidas (`skipped`) son casos que esperan la aprobación de un ingeniero, no casos correctos.
+Todas las plantas de prueba son sintéticas. Los planos reales nunca se suben a este repositorio.
 
-Incluye código MIT de terceros: ver [terceros/autocad-claude-skills/ORIGEN.md](terceros/autocad-claude-skills/ORIGEN.md).
+Incluye código MIT de terceros: ver [ORIGEN.md](terceros/autocad-claude-skills/ORIGEN.md).
