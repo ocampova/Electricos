@@ -1,0 +1,124 @@
+# Lo que se puede poner en el plano y cómo se dibuja. Medidas en metros, para verse bien a escala 1:50.
+# El símbolo se define con el muro en y = 0 y el cuarto hacia +y. Los de cielo se centran en el origen.
+#   lineas: [[x, y, x, y, ...]]   circulos: [[x, y, radio]]   rellenos: [[x, y, ...]]   texto: va al centro de `texto_en`
+# altura_m: valor habitual, siempre "propuesto". Sin altura va en el cielo o la fija el equipo.
+
+capas:
+  tomas: {nombre: E-TOMAS, color: 3}
+  luces: {nombre: E-LUCES, color: 2}
+  apagadores: {nombre: E-APAGADORES, color: 4}
+  equipos: {nombre: E-EQUIPOS, color: 30}
+  telecom: {nombre: E-TELECOM, color: 6}
+  tablero: {nombre: E-TABLERO, color: 1}
+  circuitos: {nombre: E-CIRCUITOS, color: 140}
+  control: {nombre: E-CONTROL, color: 8}
+  textos: {nombre: E-TEXTOS, color: 7}
+  cuadros: {nombre: E-CUADROS, color: 7}
+  unifilar: {nombre: E-UNIFILAR, color: 7}
+  borrador: {nombre: E-BORRADOR, color: 1}
+
+tipos:
+  toma:
+    nombre: Tomacorriente doble
+    clase: toma
+    volts: 120
+    muro: true
+    capa: tomas
+    altura_m: 0.4
+    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24]]}
+  toma-alta:
+    nombre: Tomacorriente sobre mueble
+    clase: toma
+    volts: 120
+    muro: true
+    capa: tomas
+    altura_m: 1.1
+    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24], [-0.09, 0.27, 0.09, 0.27]]}
+  toma-exterior:
+    nombre: Tomacorriente para intemperie
+    clase: toma
+    volts: 120
+    muro: true
+    capa: tomas
+    altura_m: 0.5
+    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24], [-0.12, 0, -0.12, 0.23, 0.12, 0.23, 0.12, 0]]}
+  toma-240:
+    nombre: Tomacorriente de 240 V
+    clase: toma
+    volts: 240
+    muro: true
+    capa: tomas
+    altura_m: 0.4
+    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[0, 0, 0, 0.02]], rellenos: [[-0.078, 0.065, 0.078, 0.065, 0, 0.2]]}
+  luz:
+    nombre: Luz de cielo
+    clase: luz
+    volts: 120
+    muro: false
+    capa: luces
+    altura_m: null
+    simbolo: {circulos: [[0, 0, 0.12]], lineas: [[-0.18, 0, 0.18, 0], [0, -0.18, 0, 0.18]]}
+  luz-pared:
+    nombre: Luz de pared
+    clase: luz
+    volts: 120
+    muro: true
+    capa: luces
+    altura_m: 2.0
+    simbolo: {circulos: [[0, 0.13, 0.09]], lineas: [[0, 0, 0, 0.04], [-0.064, 0.066, 0.064, 0.194], [-0.064, 0.194, 0.064, 0.066]]}
+  apagador:
+    nombre: Apagador sencillo
+    clase: apagador
+    volts: 120
+    muro: true
+    capa: apagadores
+    altura_m: 1.2
+    simbolo: {lineas: [[0, 0, 0, 0.06]], texto: S, texto_en: [0, 0.14]}
+  apagador-3v:
+    nombre: Apagador de tres vías
+    clase: apagador
+    volts: 120
+    muro: true
+    capa: apagadores
+    altura_m: 1.2
+    simbolo: {lineas: [[0, 0, 0, 0.06]], texto: S3, texto_en: [0, 0.14]}
+  salida-equipo:
+    nombre: Salida para equipo fijo
+    clase: equipo
+    volts: null
+    muro: true
+    capa: equipos
+    altura_m: null
+    simbolo: {circulos: [[0, 0.12, 0.1]], lineas: [[0, 0, 0, 0.02]], texto: J, texto_en: [0, 0.12]}
+  telecom:
+    nombre: Salida de telecomunicaciones
+    clase: telecom
+    volts: null
+    muro: true
+    capa: telecom
+    altura_m: 0.4
+    simbolo: {lineas: [[-0.1, 0.02, 0.1, 0.02, 0, 0.19, -0.1, 0.02]]}
+  caja-telecom:
+    nombre: Entrada de telecomunicaciones
+    clase: telecom
+    volts: null
+    muro: true
+    capa: telecom
+    altura_m: 1.5
+    simbolo: {lineas: [[-0.16, 0, -0.16, 0.12, 0.16, 0.12, 0.16, 0, -0.16, 0]], texto: T, texto_en: [0, 0.06]}
+  medidor:
+    nombre: Medidor
+    clase: servicio
+    volts: null
+    muro: true
+    capa: tablero
+    altura_m: 1.7
+    simbolo: {circulos: [[0, 0.15, 0.13]], lineas: [[0, 0, 0, 0.02]], texto: M, texto_en: [0, 0.15]}
+  tablero:
+    nombre: Tablero principal
+    clase: tablero
+    volts: null
+    muro: true
+    capa: tablero
+    altura_m: 1.7
+    simbolo: {lineas: [[-0.2, 0, -0.2, 0.12, 0.2, 0.12, 0.2, 0, -0.2, 0]], rellenos: [[-0.2, 0, 0.2, 0.12, -0.2, 0.12]]}

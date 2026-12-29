@@ -114,18 +114,19 @@ def _reconocer(_: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
     return lambda con: revisiones.agregar_extraccion(con, t["proyecto_id"], archivo, e)
 
 
-def _control(cfg: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
-    contrato, salida = carpeta / "proyecto.json", carpeta / "control.dxf"
+def _plano(cfg: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
+    """El plano de control o el eléctrico: la orden de consola se llama como el tipo de trabajo."""
+    contrato, salida = carpeta / "proyecto.json", carpeta / "salida.dxf"
     with conectar(cfg.base_datos) as con:
         fila = con.execute("SELECT contenido FROM revisiones WHERE id = %s", [t["revision_id"]]).fetchone()
     contrato.write_text(fila["contenido"], encoding="utf-8")
-    _aislado(carpeta, "control", original, contrato, t["archivo_id"], salida)
+    _aislado(carpeta, t["tipo"], original, contrato, t["archivo_id"], salida)
     cfg.almacen.guardar(sha := sha256(salida), salida)
-    return lambda con: con.execute("INSERT INTO salidas (revision_id, archivo_id, tipo, sha256) VALUES (%s, %s, 'control', %s)",
-                                   [t["revision_id"], t["archivo_id"], sha])
+    return lambda con: con.execute("INSERT INTO salidas (revision_id, archivo_id, tipo, sha256) VALUES (%s, %s, %s, %s)",
+                                   [t["revision_id"], t["archivo_id"], t["tipo"], sha])
 
 
-ETAPAS = {"diagnosticar": _diagnosticar, "reconocer": _reconocer, "control": _control}
+ETAPAS = {"diagnosticar": _diagnosticar, "reconocer": _reconocer, "control": _plano, "electrico": _plano}
 
 
 def procesar_uno(cfg: Config) -> bool:

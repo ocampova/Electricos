@@ -1,0 +1,190 @@
+"""El plano eléctrico: el DXF original intacto, con la instalación en capas nuevas y los cuadros al lado."""
+import math
+from pathlib import Path
+
+from ezdxf.document import Drawing
+from ezdxf.enums import TextEntityAlignment as TA
+
+from electricos.calc.base import con_supuestos
+from electricos.diseno import cuadros
+from electricos.diseno.asentar import TABLERO, rutas
+from electricos.diseno.catalogo import catalogo
+from electricos.diseno.lienzo import (Lienzo, al_archivo, cajas, crear_bloques, crear_capas, crear_estilo, espacio_libre)
+from electricos.diseno.unifilar import ANCHO as ANCHO_UNIFILAR
+from electricos.diseno.unifilar import dibujar as dibujar_unifilar
+from electricos.extract.control import MARCA
+from electricos.ingest.lectura import abrir
+from electricos.modelo import Dispositivo, Nivel, Proyecto, Punto
+
+LETRA = 0.1  # m: 2 mm en papel a escala 1:50
+FILA = 0.24
+ROJO = 1
+
+
+def _hacia(d: Dispositivo, metros: float) -> Punto:
+    """Un punto hacia dentro del cuarto desde un dispositivo de pared, o a un lado de uno de cielo."""
+    if not catalogo().tipos[d.tipo].muro:
+        return d.posicion[0] + metros * 0.75, d.posicion[1] + metros * 0.5
+    g = math.radians(d.rotacion_grados)
+    return d.posicion[0] - math.sin(g) * metros, d.posicion[1] + math.cos(g) * metros
+
+
+def _cuerpo(d: Dispositivo) -> Punto:
+    """El centro del símbolo, a donde llega el cable."""
+    return _hacia(d, 0.11) if catalogo().tipos[d.tipo].muro else d.posicion
+
+
+def _acortar(a: Punto, b: Punto, m: float) -> tuple[Punto, Punto]:
+    """Quita `m` en cada punta para no pisar los símbolos."""
+    largo = math.dist(a, b)
+    if largo <= 2.2 * m:
+        return a, b
+    x, y = (b[0] - a[0]) / largo * m, (b[1] - a[1]) / largo * m
+    return (a[0] + x, a[1] + y), (b[0] - x, b[1] - y)
+
+
+def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: dict) -> None:
+    tipos = catalogo().tipos
+    suyos = {d.id: d for d in p.dispositivos if d.nivel_id == n.id}
+    for d in suyos.values():
+        t, r = tipos[d.tipo], p.resultados.dispositivos.get(d.id)
+        gfci = bool(r and r.falla_tierra and r.falla_tierra.valor)
+        z.simbolo(bloques[d.tipo], d.posicion, d.rotacion_grados, t.capa, {
+            "ID": d.id, "CIRCUITO": d.circuito_id or "", "ALTURA": "" if d.altura_m.valor is None else f"{d.altura_m.valor:g}", "PROTECCION": "GFCI" if gfci else ""})
+        rotulo = [d.circuito_id] if d.circuito_id and t.clase in ("toma", "equipo", "luz") else []
+        rotulo += ["GFCI"] if gfci else []
+        if t.muro and d.altura_m.valor is not None and d.altura_m.valor != t.altura_m:
+            rotulo.append(f"h={cuadros.numero(d.altura_m.valor, 2)}")
+        if rotulo:
+            z.texto(" ".join(rotulo), _hacia(d, 0.36), 0.09, "textos", TA.MIDDLE_CENTER if t.muro else TA.MIDDLE_LEFT)
+        for i in d.controla:
+            if i in suyos:
+                z.arco(*_acortar(_hacia(d, 0.14), suyos[i].posicion, 0.12), "control", tipo="DASHED")
+    [t] = p.tableros
+    if t.nivel_id == n.id and t.posicion:
+        z.simbolo(bloques["tablero"], t.posicion, t.rotacion_grados, "tablero", {"ID": t.id})
+        g = math.radians(t.rotacion_grados)
+        z.texto(t.id, (t.posicion[0] - math.sin(g) * 0.24, t.posicion[1] + math.cos(g) * 0.24), LETRA, "textos", TA.MIDDLE_CENTER)
+    for c, lista in tramos.items():
+        for desde, hasta, _ in lista:
+            b = suyos.get(hasta)
+            if desde != TABLERO and desde in suyos and b:
+                z.arco(*_acortar(_cuerpo(suyos[desde]), _cuerpo(b), 0.12), "circuitos")
+            elif b and t.posicion and t.nivel_id == n.id and math.dist(_cuerpo(b), t.posicion) < 1.3:
+                z.arco(*_acortar(_cuerpo(b), t.posicion, 0.12), "circuitos")
+            elif b and t.posicion:  # el cable que viene del tablero, o de otra planta, es una flecha
+                _flecha(z, _cuerpo(b), t.posicion, f"{t.id}-{c}")
+    medidor = next((d for d in suyos.values() if d.tipo == "medidor"), None)
+    if medidor and t.nivel_id == n.id and t.posicion:
+        a, b = _cuerpo(medidor), t.posicion
+        z.linea(a, (b[0], a[1]), b, capa="tablero", grosor=50, tipo="DASHED")
+        z.texto("ACOMETIDA", ((a[0] + b[0]) / 2, a[1] + 0.12), LETRA, "tablero", TA.MIDDLE_CENTER)
+
+
+def _flecha(z: Lienzo, a: Punto, hacia: Punto, texto: str) -> None:
+    largo = math.dist(a, hacia) or 1
+    u = (hacia[0] - a[0]) / largo, (hacia[1] - a[1]) / largo
+    r = min(max(largo * 0.6, 0.35), 0.9)
+    ini, fin = (a[0] + u[0] * 0.12, a[1] + u[1] * 0.12), (a[0] + u[0] * r, a[1] + u[1] * r)
+    z.linea(ini, fin, capa="circuitos")
+    base = (fin[0] - u[0] * 0.12, fin[1] - u[1] * 0.12)
+    z.relleno([fin, (base[0] - u[1] * 0.04, base[1] + u[0] * 0.04), (base[0] + u[1] * 0.04, base[1] - u[0] * 0.04)], "circuitos")
+    z.texto(texto, (fin[0] + u[0] * 0.08, fin[1] + u[1] * 0.08 + 0.02), 0.09, "circuitos",
+            TA.MIDDLE_LEFT if u[0] > 0.3 else TA.MIDDLE_RIGHT if u[0] < -0.3 else TA.MIDDLE_CENTER)
+
+
+# --- Cuadros ---
+
+
+def _tabla(z: Lienzo, x: float, y: float, titulo: str, filas: list[list[str]], anchos: list[float], cabeza: bool = False, bloques: dict | None = None) -> float:
+    """Dibuja hacia abajo desde `y` y devuelve dónde termina."""
+    z.texto(titulo, (x, y - 0.12), LETRA * 1.4, "cuadros")
+    y -= 0.3
+    alto, total = FILA * (1.6 if bloques else 1), sum(anchos)
+    for i in range(len(filas) + 1):
+        z.linea((x, y - i * alto), (x + total, y - i * alto), capa="cuadros")
+    cx = x
+    for k, ancho in enumerate([0, *anchos]):
+        cx += ancho
+        z.linea((cx, y), (cx, y - len(filas) * alto), capa="cuadros")
+        for i, f in enumerate(filas):
+            if k == len(anchos):
+                continue
+            s, cy = f[k], y - (i + 0.5) * alto
+            if bloques and k == 0:
+                z.simbolo(bloques[s], (cx + anchos[0] / 2, cy - (0.12 if catalogo().tipos[s].muro else 0)), 0, catalogo().tipos[s].capa)
+                continue
+            # Un texto largo se estrecha para no salir de su columna.
+            cabe = (anchos[k] - 0.1) / (len(s) * LETRA * 0.95) if s else 1
+            z.texto(s, (cx + 0.05, cy), LETRA, "cuadros", color=ROJO if s == cuadros.REVISAR else 256, ancho=round(min(1, cabe), 2))
+    return y - len(filas) * alto
+
+
+ANCHOS = [0.55, 0.55, 3.2, 1.2, 0.45, 0.55, 0.65, 0.95, 1.05, 1.25, 1.05, 1.5, 1.05, 0.65, 0.85, 1.35]
+ANCHO = sum(ANCHOS)
+ALTO_MARCA = 0.8
+
+
+def _alto(p: Proyecto) -> float:
+    return ALTO_MARCA + 0.6 + 13 * FILA + 0.5 + 0.3 + (len(p.circuitos) + 5) * FILA + 0.8 + (len(cuadros.simbologia(p)) + 1) * FILA * 1.6 + 0.8 + 8 * FILA
+
+
+def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
+    """Hacia abajo desde (0, 0). El resumen va primero, como pide el reglamento."""
+    condiciones, supuestos = con_supuestos(p.requisitos.condiciones)
+    z.texto(MARCA, (0, -0.25), 0.25, "borrador")
+    y = -ALTO_MARCA
+    y = min(_tabla(z, ANCHO - 6, y, "TABLA B: RESUMEN DE LA ACOMETIDA", [list(f) for f in cuadros.resumen(p, condiciones)], [3, 3]),
+            _notas(z, 0, y, cuadros.notas(p, condiciones, supuestos), ANCHO - 6.6))
+    [t] = p.tableros
+    y = _tabla(z, 0, y - 0.5, f"TABLERO {t.id}, 120/240 V, 1 FASE, 3 HILOS", [cuadros.CIRCUITOS, *cuadros.de_circuitos(p, condiciones)], ANCHOS)
+    y = _tabla(z, 0, y - 0.2, "", [list(f) for f in cuadros.del_tablero(p, condiciones)], [4.3, 3])
+    _tabla(z, 0, y - 0.5, "SIMBOLOGÍA Y ALTURA DE MONTAJE", [list(f) for f in cuadros.simbologia(p)], [0.8, 4, 1.8], bloques=bloques)
+
+
+def _notas(z: Lienzo, x: float, y: float, notas: list[str], ancho: float) -> float:
+    z.texto("NOTAS", (x, y - 0.12), LETRA * 1.4, "cuadros")
+    y -= 0.42
+    for i, nota in enumerate(notas):
+        linea = f"{i + 1}."
+        for palabra in nota.split():
+            if len(linea) + len(palabra) > ancho / (LETRA * 0.95):
+                z.texto(linea, (x, y), LETRA, "cuadros")
+                y, linea = y - FILA * 0.8, "   "
+            linea += f" {palabra}"
+        z.texto(linea, (x, y), LETRA, "cuadros")
+        y -= FILA
+    return y
+
+
+def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str) -> None:
+    """Solo agrega: capas, bloques y entidades nuevas. Lo que ya estaba no se toca."""
+    niveles = [n for n in p.niveles if n.archivo_id == archivo_id and n.metros_por_unidad.valor]
+    if not niveles or not p.tableros:
+        raise ValueError("La revisión no tiene un diseño para este archivo")
+    ocupado = cajas(doc)
+    if not doc.linetypes.has_entry("DASHED"):
+        doc.linetypes.add("DASHED", [0.75, 0.5, -0.25])
+    estilo, capas = crear_estilo(doc), crear_capas(doc)
+    bloques, tramos = crear_bloques(doc, estilo), rutas(p)
+    for n in niveles:
+        f = n.metros_por_unidad.valor
+        _planta(Lienzo(doc, capas, estilo, al_archivo(n), f, math.radians(n.rotacion_grados)), p, n, bloques, tramos)
+        if n.region:
+            (x0, _), (_, y1) = n.region
+            doc.modelspace().add_text(MARCA, height=0.25 / f, dxfattribs={"layer": capas["borrador"], "style": estilo}).set_placement((x0, y1 + 0.4 / f))
+    if p.niveles[0].archivo_id != archivo_id:
+        return  # los cuadros van una sola vez, con la primera planta
+    n, f = niveles[0], niveles[0].metros_por_unidad.valor
+    (_, _), (x1, y1) = n.region or ((0, 0), (max(c[2] for c in ocupado), max(c[3] for c in ocupado)))
+    alto, ancho = max(_alto(p), 3 + 0.62 * len(p.circuitos) + 6), ANCHO + 1.5 + ANCHO_UNIFILAR
+    x = espacio_libre(ocupado, x1 + 1.5 / f, y1 - alto / f, y1, ancho / f, 1 / f)
+    _cuadros(Lienzo(doc, capas, estilo, lambda q: (x + q[0] / f, y1 + q[1] / f), f), p, bloques)
+    dx = x + (ANCHO + 1.5) / f
+    dibujar_unifilar(Lienzo(doc, capas, estilo, lambda q: (dx + q[0] / f, y1 + q[1] / f), f), p)
+
+
+def escribir_electrico(original: Path, p: Proyecto, archivo_id: str, salida: Path) -> None:
+    with abrir(original) as lectura:
+        agregar_electrico(lectura.doc, p, archivo_id)
+        lectura.doc.saveas(salida)

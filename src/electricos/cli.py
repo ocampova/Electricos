@@ -53,6 +53,26 @@ def _control(a: argparse.Namespace) -> int:
     return 0
 
 
+def _electrico(a: argparse.Namespace) -> int:
+    from electricos.diseno.plano import escribir_electrico
+    from electricos.modelo import Proyecto
+    escribir_electrico(a.original, Proyecto.desde_json(a.proyecto.read_bytes()), a.archivo_id, a.salida)
+    return 0
+
+
+def _proponer(a: argparse.Namespace) -> int:
+    from electricos.diseno.propuesta import proponer
+    from electricos.diseno.revisar import revisar
+    from electricos.modelo import Proyecto
+    p = Proyecto.desde_json(a.proyecto.read_bytes())
+    nuevo = Proyecto(**proponer({k: getattr(p, k) for k in Proyecto.model_fields}))
+    a.salida.write_text(nuevo.model_dump_json(indent=2), encoding="utf-8")
+    print(f"{len(nuevo.dispositivos)} dispositivos y {len(nuevo.circuitos)} circuitos propuestos")
+    for h in revisar(nuevo):
+        print(f"  [{'falta' if h['bloquea'] else 'aviso'}] {h['texto']}")
+    return 0
+
+
 def _calcular(a: argparse.Namespace) -> int:
     from electricos.flujo.calculo import de_proyecto
     from electricos.modelo import Proyecto
@@ -148,13 +168,19 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--metros-por-unidad", type=float, help="escala conocida; sin ella se estima por las puertas")
     c.add_argument("--limite-mb", type=int)
     c.set_defaults(f=_reconocer)
-    c = sub.add_parser("control", help="copia del plano con los recintos dibujados en capas nuevas")
-    c.add_argument("original", type=Path)
+    for orden, ayuda in (("control", "copia del plano con los recintos dibujados en capas nuevas"),
+                         ("electrico", "copia del plano con la instalación, los cuadros y el unifilar en capas nuevas")):
+        c = sub.add_parser(orden, help=ayuda)
+        c.add_argument("original", type=Path)
+        c.add_argument("proyecto", type=Path, help="JSON de la revisión")
+        c.add_argument("archivo_id")
+        c.add_argument("salida", type=Path)
+        c.add_argument("--limite-mb", type=int)
+        c.set_defaults(f={"control": _control, "electrico": _electrico}[orden])
+    c = sub.add_parser("proponer", help="ubica tomacorrientes, luces, equipos y tablero en una revisión")
     c.add_argument("proyecto", type=Path, help="JSON de la revisión")
-    c.add_argument("archivo_id")
-    c.add_argument("salida", type=Path)
-    c.add_argument("--limite-mb", type=int)
-    c.set_defaults(f=_control)
+    c.add_argument("salida", type=Path, help="JSON con la propuesta")
+    c.set_defaults(f=_proponer)
     c = sub.add_parser("calcular", help="cuadro de cargas y validaciones de una revisión")
     c.add_argument("proyecto", type=Path, help="JSON de la revisión")
     c.add_argument("--json", action="store_true")

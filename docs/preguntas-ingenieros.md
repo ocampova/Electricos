@@ -42,7 +42,9 @@ Son 8 casos en `tests/casos/`. Las entradas son propuestas y se pueden cambiar.
 Para aprobar uno: confirmar los datos de entrada, llenar `esperado` y completar `aprobacion`. Si falta algo, la prueba
 falla y dice qué falta.
 
-## Antes de la fase 5
+## Para mejorar la fase 5
+
+Nada de esto detiene el trabajo: hay un valor habitual en uso.
 
 16. ¿Prefieren la arquitectura copiada en el archivo eléctrico o como referencia externa?
 17. ¿Qué alturas y separaciones usan por costumbre?

@@ -247,6 +247,16 @@
           "default": null,
           "description": "Equipo de los requisitos que alimenta.",
           "title": "Equipo Id"
+        },
+        "posiciones": {
+          "default": [],
+          "description": "Espacios que ocupa en el tablero.",
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "title": "Posiciones",
+          "type": "array"
         }
       },
       "required": [
@@ -1352,6 +1362,14 @@
           },
           "title": "Circuitos",
           "type": "object"
+        },
+        "dispositivos": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ResultadosDispositivo"
+          },
+          "default": {},
+          "title": "Dispositivos",
+          "type": "object"
         }
       },
       "required": [
@@ -1462,9 +1480,38 @@
             }
           ],
           "default": null
+        },
+        "falla_arco": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "ResultadosCircuito",
+      "type": "object"
+    },
+    "ResultadosDispositivo": {
+      "additionalProperties": false,
+      "properties": {
+        "falla_tierra": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ResultadosDispositivo",
       "type": "object"
     },
     "ResultadosTablero": {
@@ -1662,6 +1709,11 @@
         },
         "con_neutro": {
           "$ref": "#/$defs/Dato_si_no"
+        },
+        "rotacion_grados": {
+          "default": 0,
+          "title": "Rotacion Grados",
+          "type": "number"
         }
       },
       "required": [

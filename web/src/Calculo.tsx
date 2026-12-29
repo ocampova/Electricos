@@ -9,6 +9,7 @@ interface Circuito { id: string; descripcion: string; uso: string; volts: number
 interface Cuadro {
   numero: number;
   aprobados: boolean;
+  disenado: boolean;
   norma: string;
   area_m2: number;
   supuestos: Record<string, string | number>;
@@ -85,9 +86,9 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
 
   return (
     <main className="pagina calculo">
-      <h1>Cuadro de cargas preliminar</h1>
+      <h1>{c.disenado ? "Cuadro de cargas" : "Cuadro de cargas preliminar"}</h1>
       <p className="suave">
-        Sale del área, los equipos y los circuitos que exige el reglamento. Es un borrador que un ingeniero debe revisar: las reglas de cálculo todavía no están aprobadas.
+        {c.disenado ? "Es el mismo que sale en el plano: usa las longitudes medidas en la instalación." : "Sale del área, los equipos y los circuitos que exige el reglamento."} Es un borrador que un ingeniero debe revisar: las reglas de cálculo todavía no están aprobadas.
       </p>
 
       <dl className="totales">
@@ -178,6 +179,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
       </details>
 
       <div className="acciones">
+        <a className="boton principal" href={`#/proyecto/${p.id}/diseno`}>{c.disenado ? "Ver la instalación" : "Proponer la instalación"}</a>
         <a className="boton" href={`#/proyecto/${p.id}/datos`}>Cambiar los datos</a>
         <a className="boton" href={`#/proyecto/${p.id}`}>Volver al proyecto</a>
       </div>

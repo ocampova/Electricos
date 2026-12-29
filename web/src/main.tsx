@@ -6,6 +6,7 @@ import { ErrorApi, pedir, type Proyecto, type Yo } from "./api";
 import { Alerta, enCurso, mensaje } from "./comun";
 import { Cuenta } from "./Cuenta";
 import { Calculo } from "./Calculo";
+import { Instalacion } from "./Diseno";
 import { DatosElectricos } from "./Datos";
 import { Entrar } from "./Entrar";
 import { VerEquipo } from "./Equipo";
@@ -63,7 +64,7 @@ function App() {
   useEffect(() => {
     if (p) elegir(p.equipo_id);
   }, [p, elegir]);
-  const analizando = p?.archivos.some((a) => enCurso(a.estado) || enCurso(a.reconocimiento));
+  const analizando = p?.archivos.some((a) => enCurso(a.estado) || enCurso(a.reconocimiento)) || p?.diseno?.planos.some((a) => enCurso(a.estado));
   useEffect(() => {
     if (!analizando) return;
     const t = setInterval(cargar, 2000);
@@ -71,7 +72,7 @@ function App() {
   }, [analizando, cargar]);
 
   const abierto = p?.archivos.find((a) => a.id === archivo);
-  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Recintos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : undefined);
+  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Recintos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : parte === "diseno" ? "Instalación" : undefined);
   useEffect(() => {
     document.title = [pagina, p?.nombre, "Eléctricos"].filter(Boolean).join(" · ");
   }, [pagina, p]);
@@ -153,6 +154,8 @@ function App() {
         <Visor key={abierto.id} a={abierto} p={p} cargar={cargar} fallo={fallo} />
       ) : parte === "datos" ? (
         <DatosElectricos key={p.id} p={p} cargar={cargar} fallo={fallo} />
+      ) : parte === "diseno" ? (
+        <Instalacion key={p.id} p={p} admin={yo.equipos.find((e) => e.id === p.equipo_id)?.rol === "admin"} cargar={cargar} fallo={fallo} />
       ) : parte === "calculo" ? (
         <Calculo key={p.id} p={p} fallo={fallo} />
       ) : parte === "recintos" ? (

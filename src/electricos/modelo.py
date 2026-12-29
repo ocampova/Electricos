@@ -150,6 +150,7 @@ class Tablero(Modelo):
     alimentado_por: Id | None = Field(description="null si lo alimenta la acometida.")
     longitud_alimentador_m: Dato[Positivo]
     con_neutro: Dato[bool]
+    rotacion_grados: float = 0
 
 
 Uso = Literal["general", "tomas-cocina", "bano", "lavanderia", "cocina", "calentador", "secadora", "fijo", "incluida", "climatizacion", "motor"]
@@ -171,6 +172,7 @@ class Circuito(Modelo):
     longitud_m: Dato[Positivo]
     uso: Uso | None = Field(default=None, description="Cómo cuenta en la demanda; null cuenta completo. 'incluida': ya está en los generales.")
     equipo_id: Id | None = Field(default=None, description="Equipo de los requisitos que alimenta.")
+    posiciones: list[Annotated[int, Field(ge=1)]] = Field(default=[], description="Espacios que ocupa en el tablero.")
 
     @model_validator(mode="after")
     def _fases_segun_tension(self) -> Self:
@@ -223,6 +225,11 @@ class ResultadosCircuito(Modelo):
     tubo: Resultado | None = None
     caida_pct: Resultado | None = None
     fase_aumentada: Resultado | None = None
+    falla_arco: Resultado | None = None
+
+
+class ResultadosDispositivo(Modelo):
+    falla_tierra: Resultado | None = None
 
 
 class ResultadosTablero(Modelo):
@@ -240,6 +247,7 @@ class ResultadosTablero(Modelo):
 class Resultados(Modelo):
     tableros: dict[str, ResultadosTablero]
     circuitos: dict[str, ResultadosCircuito]
+    dispositivos: dict[str, ResultadosDispositivo] = {}
 
 
 class Validacion(Modelo):
@@ -324,6 +332,8 @@ class Proyecto(Modelo):
             exigir("resultados", clave, tableros)
         for clave in self.resultados.circuitos:
             exigir("resultados", clave, circuitos)
+        for clave in self.resultados.dispositivos:
+            exigir("resultados", clave, dispositivos)
         return self
 
 

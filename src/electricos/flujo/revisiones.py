@@ -12,6 +12,7 @@ from shapely import LineString, Point, Polygon
 from shapely.ops import split
 
 from electricos.calc.reglas import NORMA
+from electricos.diseno.asentar import asentar
 from electricos.extract.extraccion import Aviso, Extraccion
 from electricos.extract.mapeo import cargar
 from electricos.extract.medir import medir
@@ -21,6 +22,7 @@ from electricos.modelo import (Abertura, Archivo, Condiciones, Dato, Id, Modelo,
                                Proyecto, Punto, Recinto, Requisitos, Resultados, Servicio)
 
 ETAPA = "recintos"
+DISENO = "diseno"
 TRASLAPE_MAX = 0.05
 
 
@@ -93,6 +95,16 @@ def huella(p: Proyecto) -> str:
     return hashlib.sha256(json.dumps(datos, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+def huella_diseno(p: Proyecto) -> str:
+    """De todo lo que se dibuja en el plano eléctrico: cualquier cambio obliga a aprobar de nuevo."""
+    datos = p.model_dump(mode="json", exclude={"version_esquema", "proyecto_id", "revision", "revision_anterior"})
+    return hashlib.sha256(json.dumps(datos, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+SALIDAS = {ETAPA: "control", DISENO: "electrico"}  # el plano que genera cada aprobación
+HUELLAS = {ETAPA: huella, DISENO: huella_diseno}
+
+
 def ultima(con: psycopg.Connection, proyecto_id) -> dict | None:
     """La fila de la última revisión, con `proyecto` ya leído."""
     fila = con.execute("SELECT id, numero, contenido, sha256, avisos, archivo_id, creada_por, creada FROM revisiones "
@@ -104,13 +116,14 @@ def ultima(con: psycopg.Connection, proyecto_id) -> dict | None:
 
 def guardar(con: psycopg.Connection, proyecto_id, campos: dict, anterior: dict | None, avisos: list[dict], **autor) -> dict:
     numero = anterior["numero"] + 1 if anterior else 1
-    p = Proyecto(**{**campos, "norma": NORMA, "revision": numero, "revision_anterior": anterior and anterior["numero"]})
+    campos = asentar({**campos, "norma": NORMA})
+    p = Proyecto(**{**campos, "revision": numero, "revision_anterior": anterior and anterior["numero"]})
     contenido = p.model_dump_json()
     fila = con.execute(
-        "INSERT INTO revisiones (proyecto_id, numero, contenido, sha256, avisos, archivo_id, creada_por) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id, numero, sha256",
+        "INSERT INTO revisiones (proyecto_id, numero, contenido, sha256, avisos, archivo_id, creada_por, propuesta) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, numero, sha256",
         [proyecto_id, numero, contenido, hashlib.sha256(contenido.encode()).hexdigest(), Jsonb(avisos),
-         autor.get("archivo_id"), autor.get("usuario_id")]).fetchone()
+         autor.get("archivo_id"), autor.get("usuario_id"), autor.get("propuesta", False)]).fetchone()
     return {**fila, "proyecto": p}
 
 
@@ -302,11 +315,11 @@ def pendientes(p: Proyecto) -> list[dict]:
     return lista
 
 
-def aprobacion(con: psycopg.Connection, proyecto_id, p: Proyecto) -> dict | None:
+def aprobacion(con: psycopg.Connection, proyecto_id, p: Proyecto, etapa: str = ETAPA) -> dict | None:
     """La aprobación que sigue valiendo para este contenido."""
     return con.execute("SELECT a.cuando, u.nombre, a.acierto FROM aprobaciones a JOIN usuarios u ON u.id = a.usuario_id "
                        "WHERE a.proyecto_id = %s AND a.etapa = %s AND a.huella = %s ORDER BY a.id DESC LIMIT 1",
-                       [proyecto_id, ETAPA, huella(p)]).fetchone()
+                       [proyecto_id, etapa, HUELLAS[etapa](p)]).fetchone()
 
 
 def _acierto(con: psycopg.Connection, p: Proyecto) -> dict:
@@ -322,6 +335,10 @@ def _acierto(con: psycopg.Connection, p: Proyecto) -> dict:
 
 
 def aprobar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id) -> None:
+    registrar(con, proyecto_id, sha256, usuario_id, ETAPA, pendientes, _acierto)
+
+
+def registrar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id, etapa: str, pendientes, acierto) -> None:
     """La persona ya demostró quién es. Aprueba exactamente lo que vio: la huella que envía."""
     bloquear(con, proyecto_id)
     r = ultima(con, proyecto_id)
@@ -332,10 +349,10 @@ def aprobar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id) -> No
     fila = con.execute(
         "INSERT INTO aprobaciones (proyecto_id, revision_id, etapa, huella, acierto, usuario_id) VALUES (%s, %s, %s, %s, %s, %s) "
         "ON CONFLICT DO NOTHING RETURNING id",
-        [proyecto_id, r["id"], ETAPA, huella(r["proyecto"]), Jsonb(_acierto(con, r["proyecto"])), usuario_id]).fetchone()
+        [proyecto_id, r["id"], etapa, HUELLAS[etapa](r["proyecto"]), Jsonb(acierto(con, r["proyecto"])), usuario_id]).fetchone()
     if fila is None:
         raise CambioInvalido("Esta revisión ya está aprobada")
     for a in {n.archivo_id for n in r["proyecto"].niveles}:
-        con.execute("INSERT INTO trabajos (tipo, archivo_id, revision_id) VALUES ('control', %s, %s) ON CONFLICT DO NOTHING",
-                    [a, r["id"]])
-    auditar(con, usuario_id, "recintos_aprobados", proyecto_id, revision=r["numero"], sha256=sha256)
+        con.execute("INSERT INTO trabajos (tipo, archivo_id, revision_id) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                    [SALIDAS[etapa], a, r["id"]])
+    auditar(con, usuario_id, f"{etapa}_aprobado" if etapa == DISENO else "recintos_aprobados", proyecto_id, revision=r["numero"], sha256=sha256)

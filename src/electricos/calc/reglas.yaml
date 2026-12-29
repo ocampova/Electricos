@@ -175,10 +175,42 @@
 
 - id: falla-tierra
   articulo: 210.8(A)
-  descripcion: Tomacorrientes que necesitan protección de falla a tierra según el lugar. Se evalúa al ubicarlos.
-  parametros: {}
+  descripcion: Tomacorrientes de hasta 250 V que necesitan protección de falla a tierra según el lugar. Baños, cocheras, lavandería, exteriores, encimeras y cerca del agua.
+  parametros: {recintos: [bano, cochera, cuarto-pilas], altura_encimera_m: 0.9, cerca_del_agua_m: 1.8, agua: [fregadero, lavatorio, ducha, pila]}
 
 - id: falla-arco
   articulo: 210.12(A)
-  descripcion: Salidas que necesitan protección de falla por arco según el recinto. Se evalúa al ubicarlas. Desde 2022 no hay excepción nacional.
+  descripcion: Circuitos de 120 V que necesitan protección de falla por arco según los recintos que alimentan. Desde 2022 no hay excepción nacional.
+  parametros: {recintos: [cocina, desayunador, comedor, sala, sala-comedor, sala-tv, dormitorio, oficina, closet, pasillo, cuarto-pilas]}
+
+- id: tomas-paredes
+  articulo: 210.52(A)
+  descripcion: En los cuartos habitables ningún punto de la pared queda lejos de un tomacorriente. Las puertas y los pasos cortan la pared.
+  parametros: {alcance_m: 1.8, tramo_min_m: 0.6, recintos: [sala, sala-comedor, sala-tv, comedor, desayunador, dormitorio, oficina, cocina]}
+
+- id: tomas-encimera
+  articulo: 210.52(B) y (C)
+  descripcion: La encimera lleva tomacorrientes seguidos. La cocina y el comedor usan los circuitos de cocina.
+  parametros: {cada_m: 1.2, tramo_min_m: 0.3, recintos_circuito: [cocina, desayunador, comedor]}
+
+- id: tomas-lugares
+  articulo: 210.52(D) a (H)
+  descripcion: Tomacorrientes obligatorios junto al lavatorio, afuera al frente y atrás, en la lavandería, en la cochera y en pasillos largos.
+  parametros: {lavatorio_a_m: 0.9, exteriores: 2, pasillo_desde_m: 3.0}
+
+- id: iluminacion-minima
+  articulo: 210.70(A)
+  descripcion: Cada cuarto, baño, pasillo, grada, cochera y salida al exterior lleva al menos una luz con apagador.
+  parametros: {sin_luz: [jardin, closet]}
+
+- id: telecomunicaciones
+  norma: Reglamento para el trámite de planos y la conexión de los servicios eléctricos, CFIA
+  edicion: "2020"
+  articulo: "15"
+  descripcion: La vivienda lleva entrada de telecomunicaciones y al menos una salida.
   parametros: {}
+
+- id: ubicacion-tablero
+  articulo: 110.26(A), 240.24(D), (E) y (F)
+  descripcion: El tablero va en un lugar accesible y con espacio de trabajo al frente. No va en baños, clósets ni sobre gradas.
+  parametros: {prohibidos: [bano, closet, gradas], ancho_m: 0.76, fondo_m: 0.91}

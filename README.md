@@ -2,10 +2,11 @@
 
 Borradores de planos eléctricos para viviendas unifamiliares en Costa Rica. Un ingeniero siempre los revisa y corrige.
 
-**Estado: fase 1.** Se suben planos y se obtiene un reporte de diagnóstico. Todavía no diseña ni calcula nada.
+**Estado: fase 5.** De un plano arquitectónico en DXF sale un borrador eléctrico con circuitos, cuadros y unifilar. Solo se ha
+probado con planos sintéticos y ninguna regla de cálculo está aprobada todavía.
 
 - [Plan](docs/plan.md)
-- [Fase 1: qué hace, resultados y limitaciones](docs/fase-1.md)
+- Qué hace cada fase y sus limitaciones: [1](docs/fase-1.md), [2](docs/fase-2.md), [3](docs/fase-3.md), [4](docs/fase-4.md) y [5](docs/fase-5.md)
 - [Despliegue y uso local](docs/despliegue.md)
 - [Decisiones técnicas](docs/decisiones.md)
 - [Preguntas para los ingenieros](docs/preguntas-ingenieros.md)

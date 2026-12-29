@@ -255,7 +255,7 @@ progress::-moz-progress-bar { background: var(--acento); }
 }
 
 /* Visor */
-.visor { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 23rem; grid-template-rows: minmax(0, 1fr); height: calc(100dvh - 3.25rem); }
+.visor { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 23rem; grid-template-rows: minmax(0, 1fr); height: calc(100dvh - 3.25rem); }
 .plano { position: relative; background: var(--modelo); color: var(--sobre-modelo); border-top: 1px solid var(--modelo-alto); min-height: 0; }
 .lienzo, .lienzo canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 canvas { display: block; cursor: grab; touch-action: none; }
@@ -306,7 +306,8 @@ code { font-size: 0.8125rem; overflow-wrap: anywhere; color: var(--suave); }
 /* Recintos */
 .dibujar { left: auto; right: 1rem; }
 .dibujar button:disabled { opacity: 0.4; }
-.guia button { min-height: 0; margin-left: 0.6rem; padding: 0.15rem 0.6rem; background: none; border-color: var(--sobre-modelo-suave); color: var(--sobre-modelo); }
+.recintos .guia { pointer-events: none; } /* no tapa el plano donde hay que tocar */
+.guia button { pointer-events: auto; min-height: 0; margin-left: 0.6rem; padding: 0.15rem 0.6rem; background: none; border-color: var(--sobre-modelo-suave); color: var(--sobre-modelo); }
 .guia button:hover { color: #fff; border-color: #fff; }
 .recintos .contenido { flex: 1; min-height: 0; overflow-y: auto; padding: 1.25rem; display: grid; align-content: start; gap: 1.75rem; }
 .recintos section { display: grid; gap: 0.6rem; }
@@ -321,6 +322,10 @@ code { font-size: 0.8125rem; overflow-wrap: anywhere; color: var(--suave); }
 .lista-recintos button { width: 100%; justify-content: flex-start; min-height: 2.25rem; padding: 0.25rem 0.5rem; border-color: transparent; background: none; font-weight: 500; }
 .lista-recintos button:hover { background: var(--tenue); }
 .lista-recintos span:first-of-type { flex: 1; text-align: left; }
+.lista-recintos button[aria-pressed="true"] { background: var(--tenue); color: inherit; }
+.lista-recintos .detalle { padding: 0.15rem 0.5rem 0.6rem; }
+.con-icono { display: inline-flex; align-items: center; gap: 0.4rem; }
+.aviso .enlace { font-size: inherit; text-align: left; white-space: normal; }
 .recintos .menor { font-variant-numeric: tabular-nums; }
 aside footer { display: grid; gap: 0.75rem; padding: 1rem 1.25rem calc(1rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--linea); }
 aside footer ul { margin-top: 0.25rem; }
@@ -334,7 +339,7 @@ dialog form { display: grid; gap: 1.1rem; }
   .portada { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(11rem, 1fr) auto; }
   .planta { width: auto; max-width: 92%; height: 100%; max-height: 40dvh; padding: 1.25rem 0; }
   .acceso { justify-self: center; width: min(32rem, 100%); padding: 1.75rem 1.5rem calc(2rem + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; }
-  .visor { grid-template-columns: minmax(0, 1fr); grid-template-rows: 55dvh auto; height: auto; }
+  .visor { grid-template-columns: minmax(0, 1fr); grid-template-rows: 55dvh auto; height: auto; flex: 1; }
   aside { border-left: 0; }
   .dibujar { top: auto; bottom: 3.5rem; right: auto; left: 50%; translate: -50% 0; max-width: calc(100% - 1rem); }
   .dibujar button { min-width: 2.75rem; min-height: 2.75rem; }

@@ -63,6 +63,13 @@ export interface Proyecto {
   archivos: Archivo[];
   recintos: { revision: number; cantidad: number; archivos: string[]; pendientes: number; aprobacion: Aprobacion | null } | null;
   requisitos: { completados: boolean; equipos: number; pendientes: number } | null;
+  diseno: { dispositivos: number; pendientes: number; aprobacion: AprobacionDiseno | null; planos: { id: string; nombre_original: string; estado: Archivo["estado"]; error: string | null }[] } | null;
+}
+
+export interface AprobacionDiseno {
+  cuando: string;
+  nombre: string;
+  acierto: { propuestos: number; sin_cambio: number; movidos: number; cambiados: number; eliminados: number; agregados: number };
 }
 
 export interface Aprobacion {
@@ -127,6 +134,33 @@ export interface Revision {
   tipos: string[];
   exteriores: string[];
   aprobacion: Aprobacion | null;
+}
+
+export interface TipoDispositivo {
+  nombre: string;
+  clase: "toma" | "luz" | "apagador" | "equipo" | "telecom" | "servicio" | "tablero";
+  volts: 120 | 240 | null;
+  muro: boolean;
+  altura_m: number | null;
+  simbolo: { lineas: number[][]; circulos: [number, number, number][]; rellenos: number[][]; texto: string | null; texto_en: Punto };
+}
+
+/** La instalación de la última revisión. Sin propuesta, solo vienen los primeros campos. */
+export interface Diseno {
+  numero: number;
+  sha256: string;
+  recintos_aprobados: boolean;
+  propuesto: boolean;
+  niveles: Nivel[];
+  recintos: Revision["recintos"];
+  dispositivos: { id: string; nivel_id: string; tipo: string; posicion: Punto; rotacion_grados: number; altura_m: Dato<number>; circuito_id: string | null; controla: string[] }[];
+  tableros: { id: string; nivel_id: string; posicion: Punto | null; rotacion_grados: number }[];
+  circuitos: { id: string; descripcion: string; uso: string; volts: number; longitud_m: number | null; interruptor_a: number | null; calibre_fase: string | null; caida_pct: number | null; falla_arco: boolean | null }[];
+  falla_tierra: string[];
+  rutas: Record<string, [string, string][]>;
+  tipos: Record<string, TipoDispositivo>;
+  hallazgos: { codigo: string; texto: string; objetos: string[]; nivel_id: string | null; bloquea: boolean }[];
+  aprobacion: AprobacionDiseno | null;
 }
 
 /** x0, y0, x1, y1 */

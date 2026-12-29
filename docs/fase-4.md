@@ -1,6 +1,6 @@
 # Fase 4: cálculo y reglas
 
-**Estado:** construida. Ningún resultado sale aprobado porque las 26 reglas siguen en borrador y los 8 casos esperan a un ingeniero.
+**Estado:** construida. Ningún resultado sale aprobado porque las reglas siguen en borrador y los 8 casos esperan a un ingeniero.
 
 ## Qué hace
 
@@ -33,8 +33,7 @@ Comprueban el programa; no sustituyen los casos de los ingenieros.
 - Cada circuito va solo en su tubo.
 - La caída usa resistencia en corriente continua, sin reactancia. En calibres grandes queda algo por debajo de la real.
 - La protección de motores y aires acondicionados se deja vacía: sale de la placa.
-- Faltan las longitudes, así que la caída del cuadro preliminar está vacía. Se conocen al ubicar los dispositivos, en la fase 5.
-- GFCI y AFCI se evalúan al ubicar las salidas, en la fase 5.
+- Faltan las longitudes, así que la caída del cuadro preliminar está vacía. Se conocen al ubicar los dispositivos, en la [fase 5](fase-5.md), igual que GFCI y AFCI.
 - El área se toma de los recintos con muros de 15 cm.
 - No aplica el cálculo de vivienda de interés social.
 

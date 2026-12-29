@@ -111,7 +111,7 @@ Cada fase termina con pruebas, resultados reales, supuestos, limitaciones y tu a
 | **6** | MCP, Hermes, automatización completa y ciclo de aprendizaje | El agente no puede aprobar ni salirse de sus herramientas |
 | **7** | Evaluación con los 5 reservados | Reporte de métricas |
 
-En la fase 5 las propuestas llegan por JSON. Eso permite probar todo el sistema antes de conectar al agente.
+En la fase 5 la primera propuesta la hace el código y las correcciones llegan por JSON. Eso permite probar todo el sistema antes de conectar al agente.
 
 ## 7. Pruebas obligatorias
 

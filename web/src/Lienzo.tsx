@@ -165,11 +165,12 @@ export function Lienzo(props: {
     const c = lienzo.current!;
     const [w, h] = [z[2] - z[0] || 1, z[3] - z[1] || 1];
     // Se deja libre el espacio de las herramientas, arriba, y de la regla, abajo.
-    const [arriba, abajo] = [72, 52];
+    // En pantallas angostas la barra de dibujo pasa abajo.
+    const [arriba, abajo] = [72, encima && c.clientWidth < 700 ? 112 : 52];
     const alto = Math.max(80, c.clientHeight - arriba - abajo);
     const k = Math.min((c.clientWidth - 32) / w, alto / h);
     return { k, x: (z[0] + z[2]) / 2 - c.clientWidth / 2 / k, y: (z[1] + z[3]) / 2 - (arriba + alto / 2) / k };
-  }, []);
+  }, [!encima]);
   const todo = useMemo<Zona>(
     () => foco ?? (dibujo.marcas.plantas?.length ? unir(dibujo.marcas.plantas) : [0, 0, dibujo.ancho, dibujo.alto]),
     [dibujo, foco],

@@ -67,7 +67,7 @@ def test_tablas_coherentes():
 
 def test_todo_en_borrador_nunca_aprueba():
     res, val = calcular(servicio(10000), condiciones(), [tablero(metros=5)], [circuito()])
-    todos = [v for x in (*res.tableros.values(), *res.circuitos.values()) for _, v in x]
+    todos = [v for x in (*res.tableros.values(), *res.circuitos.values()) for _, v in x if v]
     assert all(v.estado == "revisar" and "Reglas sin aprobar" in v.motivo for v in todos)
     assert val and all(v.resultado == "revisar" for v in val)
 
@@ -78,7 +78,7 @@ def aprobadas(menos=()):
 
 
 def test_solo_se_aprueba_con_reglas_y_datos_firmes():
-    todos = lambda r: [v for x in (*r.tableros.values(), *r.circuitos.values()) for _, v in x]  # noqa: E731
+    todos = lambda r: [v for x in (*r.tableros.values(), *r.circuitos.values()) for _, v in x if v]  # noqa: E731
     args = servicio(10000), condiciones(), [tablero(metros=5)], [circuito()]
     res, val = calcular(*args, aprobadas())
     assert {v.estado for v in todos(res)} == {"aprobado"}

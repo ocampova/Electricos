@@ -29,7 +29,8 @@ Ubicación, simbología con alturas de montaje, unifilar, planta con todos los c
 puesta a tierra, notas y detalle de tableros. Cada circuito lleva posición, calibre, aislamiento, tubo, protección,
 polos, VA, tensión y **caída de tensión**. La tabla resumen B va arriba a la derecha de la primera lámina. La corriente de
 cortocircuito en cada tablero solo es obligatoria en el plano si hay transformador, pero la memoria de cálculo la pide (art. 32).
-La fase 5 debe generar todo esto.
+La fase 5 genera el unifilar, la planta, los cuadros, la simbología, las notas y la tabla B. Faltan el plano de ubicación,
+el detalle de puesta a tierra y la memoria de cálculo. La tabla B va junto a la planta: colocarla en la lámina final es manual.
 
 ## Valores de las reglas
 
@@ -45,4 +46,7 @@ aprobar cada regla.
 | Áreas de conductores y tubos | Coinciden. Sin segunda fuente: conductores de 250 kcmil en adelante y tubos de 2 1/2" y EMT de 3" |
 | Demanda general, fijos, secadora y cocina de hasta 12 kW o más | Coinciden. Sin segunda fuente: 80 % para una cocina de menos de 8,75 kW y el tramo de más de 120 kVA |
 | Servicio mínimo de 100 A y supresor | Coinciden |
+| Separación en paredes (1,80 m), pared mínima (0,60 m), encimera desde 0,30 m, baño a 0,90 m del lavatorio, pasillo desde 3 m | Coinciden |
+| Lugares con GFCI y con AFCI; tablero fuera de baños y clósets | Coinciden |
+| Separación en encimera (1,20 m), salidas exteriores y de cochera, espacio frente al tablero, iluminación mínima | Sin segunda fuente |
 | Margen de carga continua y de motores, columna de los terminales, lista de protecciones | Sin segunda fuente |

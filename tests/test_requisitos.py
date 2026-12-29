@@ -125,8 +125,8 @@ def test_calculo(web, leido, listo):  # noqa: F811
     d = web.get(ruta).json()
     assert d["aprobados"] and len(d["supuestos"]) == 6 and d["norma"] == "NFPA 70, 2020"
     assert d["tableros"][0]["resultados"]["interruptor_a"]["valor"] >= 100
-    assert {v["estado"] for c in d["circuitos"] for v in c["resultados"].values()} == {"revisar"}
-    usadas = {x for c in d["circuitos"] for v in c["resultados"].values() for x in v["reglas"]}
+    assert {v["estado"] for c in d["circuitos"] for v in c["resultados"].values() if v} == {"revisar"}
+    usadas = {x for c in d["circuitos"] for v in c["resultados"].values() if v for x in v["reglas"]}
     assert usadas <= {x["id"] for x in d["reglas"]}
     web.put(f"/api/proyectos/{p}/requisitos", json=datos(r["numero"], condiciones={**LLENAS, "aislamiento": "THHN"}, corriente_cortocircuito_a=10000))
     d = web.get(ruta).json()

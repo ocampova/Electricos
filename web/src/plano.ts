@@ -68,6 +68,33 @@ export function marco(n: Nivel, dibujo: Dibujo, origen: Punto): Marco | null {
   };
 }
 
+const MURO = 0.15; // m: de la cara interior de una pared a la de afuera
+
+/** Pega un punto a la pared más cercana. El giro deja el símbolo mirando hacia el lado del punto. */
+export function pegar(q: Punto, recintos: { exterior: boolean; poligono: Punto[] }[]): { posicion: Punto; giro: number } | null {
+  const dentro = recintos.filter((r) => !r.exterior && contiene(r.poligono, q)).sort((a, b) => area(a.poligono) - area(b.poligono))[0];
+  let mejor: { posicion: Punto; giro: number } | null = null;
+  let d = Infinity;
+  for (const r of dentro ? [dentro] : recintos.filter((x) => !x.exterior))
+    r.poligono.forEach((v, i) => {
+      const w = r.poligono[(i + 1) % r.poligono.length];
+      const largo = distancia(v, w);
+      const e = alSegmento(q, v, w);
+      if (largo < 0.01 || e >= d) return;
+      const u: Punto = [(w[0] - v[0]) / largo, (w[1] - v[1]) / largo];
+      const t = Math.max(0, Math.min(largo, (q[0] - v[0]) * u[0] + (q[1] - v[1]) * u[1]));
+      // El cuarto queda a la izquierda de la dirección (cos, sen) del giro; afuera, la fachada queda a la izquierda.
+      const lado = Math.sign(u[0] * (q[1] - v[1]) - u[1] * (q[0] - v[0])) || 1;
+      const fuera = dentro ? 0 : MURO;
+      d = e;
+      mejor = {
+        posicion: [v[0] + u[0] * t - u[1] * lado * fuera, v[1] + u[1] * t + u[0] * lado * fuera],
+        giro: ((Math.atan2(u[1] * lado, u[0] * lado) * 180) / Math.PI + 360) % 360,
+      };
+    });
+  return mejor;
+}
+
 const BASE = 2 ** 20;
 /** Busca el extremo de línea del plano más cercano a un punto. */
 export function extremos(dibujo: Dibujo) {

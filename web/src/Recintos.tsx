@@ -1,5 +1,5 @@
 import { AppWindow, Check, CircleCheck, CircleX, Combine, DoorOpen, MousePointer2, Pentagon, RectangleHorizontal, Scissors, Trash2, TriangleAlert, Undo2 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Diagnostico, type Dibujo, ErrorApi, pedir, type Proyecto, type Punto, type Revision, type TipoAbertura, type Zona } from "./api";
 import { Alerta, contar, enCurso, fecha, mensaje } from "./comun";
 import { type Encima, Lienzo } from "./Lienzo";
@@ -46,7 +46,7 @@ const AVISOS: Record<string, string> = {
 const SIN_OCULTAS = new Set<string>();
 const SIN_MARCAS: Zona[] = [];
 const numero = (v: number, d = 2) => v.toLocaleString("es-CR", { maximumFractionDigits: d, minimumFractionDigits: 0 });
-const nuevoId = () => `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+export const nuevoId = () => `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 const porRevisar = (r: Recinto) => r.tipo === null || r.exterior === null;
 
 const aEdicion = (r: Revision): Edicion => ({
@@ -56,7 +56,7 @@ const aEdicion = (r: Revision): Edicion => ({
 });
 
 /** El dibujo y su posición; se vuelve a pedir solo si cambia el archivo. */
-function useDibujo(archivo: string | undefined, fallo: (e: unknown) => void) {
+export function useDibujo(archivo: string | undefined, fallo: (e: unknown) => void) {
   const [d, setD] = useState<{ archivo: string; dibujo: Dibujo; origen: Punto } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -78,7 +78,8 @@ function useDibujo(archivo: string | undefined, fallo: (e: unknown) => void) {
   return { d: d?.archivo === archivo ? d : null, error };
 }
 
-function Aprobar({ r, cerrar, aprobar }: { r: Edicion; cerrar: () => void; aprobar: (clave: string) => Promise<void> }) {
+/** Pide la clave otra vez: aprobar queda a nombre de una persona. */
+export function Aprobar({ titulo, cerrar, aprobar, children }: { titulo: string; cerrar: () => void; aprobar: (clave: string) => Promise<void>; children: ReactNode }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -98,11 +99,8 @@ function Aprobar({ r, cerrar, aprobar }: { r: Edicion; cerrar: () => void; aprob
   return (
     <dialog ref={dialogo} onClose={cerrar} aria-labelledby="titulo-aprobar">
       <form onSubmit={enviar}>
-        <h2 id="titulo-aprobar">Aprobar los recintos</h2>
-        <p>
-          Confirma que {contar(r.recintos.length, "recinto", "recintos")} y la escala de {contar(r.niveles.length, "planta", "plantas")}{" "}
-          están bien. Queda registrado con su nombre y la fecha. Si después cambia algo, habrá que aprobar de nuevo.
-        </p>
+        <h2 id="titulo-aprobar">{titulo}</h2>
+        <p>{children} Queda registrado con su nombre y la fecha. Si después cambia algo, habrá que aprobar de nuevo.</p>
         <label>
           Su clave
           <input name="clave" type="password" autoComplete="current-password" required autoFocus maxLength={200} />
@@ -733,7 +731,11 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
           )}
         </footer>
       </aside>
-      {aprobando && <Aprobar r={ed} cerrar={() => setAprobando(false)} aprobar={aprobar} />}
+      {aprobando && (
+        <Aprobar titulo="Aprobar los recintos" cerrar={() => setAprobando(false)} aprobar={aprobar}>
+          Confirma que {contar(ed.recintos.length, "recinto", "recintos")} y la escala de {contar(ed.niveles.length, "planta", "plantas")} están bien.
+        </Aprobar>
+      )}
     </main>
   );
 }

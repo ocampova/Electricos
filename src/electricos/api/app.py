@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from electricos.config import Config, desde_entorno
 from electricos.extract.mapeo import cargar
-from electricos.flujo import calculo, equipos, requisitos, revisiones, trabajos, usuarios
+from electricos.flujo import calculo, diseno, equipos, requisitos, revisiones, trabajos, usuarios
 from electricos.flujo.base import CONEXION, auditar
 from electricos.modelo import Punto
 
@@ -68,7 +68,12 @@ class Formas(BaseModel):
     corte: tuple[Punto, Punto] | None = None
 
 
+class Propuesta(BaseModel):
+    base: int = Field(ge=1)
+
+
 class Aprobacion(BaseModel):
+    etapa: Literal["recintos", "diseno"] = "recintos"
     sha256: str = Field(max_length=64)
     clave: str = Field(max_length=200)
 
@@ -355,6 +360,7 @@ def crear_app(cfg: Config) -> FastAPI:
         proyecto["requisitos"] = r and {
             "completados": requisitos.completados(r["proyecto"]), "equipos": len(r["proyecto"].requisitos.equipos),
             "pendientes": len(requisitos.pendientes(r["proyecto"]))}
+        proyecto["diseno"] = r and proyecto["uso"] == "operacion" and diseno.resumen(con, id_, r["proyecto"]) or None
         return proyecto
 
     @app.get("/api/proyectos/{id_}/recintos")
@@ -408,6 +414,29 @@ def crear_app(cfg: Config) -> FastAPI:
             raise HTTPException(404, "Primero hay que subir el plano y aprobar los recintos")
         return r
 
+    @app.get("/api/proyectos/{id_}/diseno")
+    def ver_diseno(id_: UUID, con: Con, usuario: Usuario):
+        exigir_operacion(con, usuario, id_)
+        r = diseno.ver(con, id_)
+        if r is None:
+            raise HTTPException(404, "Primero hay que subir el plano y aprobar los recintos")
+        return r
+
+    @app.post("/api/proyectos/{id_}/diseno/propuesta", status_code=201)
+    def proponer_diseno(id_: UUID, datos: Propuesta, con: Con, usuario: Usuario):
+        """Ubica la instalación desde cero. Reemplaza las correcciones; las revisiones anteriores se conservan."""
+        exigir_operacion(con, usuario, id_)
+        return {"numero": diseno.proponer_nueva(con, id_, datos.base, usuario["id"])["numero"]}
+
+    @app.put("/api/proyectos/{id_}/diseno")
+    def guardar_diseno(id_: UUID, cambios: Annotated[bytes, Depends(cuerpo)], con: Con, usuario: Usuario):
+        exigir_operacion(con, usuario, id_)
+        try:
+            c = diseno.Cambios.desde_json(cambios)
+        except ValidationError as e:
+            raise HTTPException(422, "Los cambios no tienen la forma esperada") from e
+        return {"numero": diseno.guardar(con, id_, c, usuario["id"])["numero"]}
+
     @app.post("/api/proyectos/{id_}/recintos/formas")
     def calcular_formas(id_: UUID, datos: Formas, con: Con, usuario: Usuario):
         """Une o divide formas. No guarda nada."""
@@ -427,7 +456,7 @@ def crear_app(cfg: Config) -> FastAPI:
         if error:
             raise HTTPException(*error)
         with pool.connection() as con:
-            revisiones.aprobar(con, id_, datos.sha256, usuario["id"])
+            {"recintos": revisiones, "diseno": diseno}[datos.etapa].aprobar(con, id_, datos.sha256, usuario["id"])
         return {}
 
     @app.post("/api/proyectos/{id_}/archivos", status_code=201)
@@ -491,13 +520,19 @@ def crear_app(cfg: Config) -> FastAPI:
 
     @app.get("/api/archivos/{id_}/control")
     def descargar_control(id_: UUID, con: Con, usuario: Usuario):
-        a = exigir_archivo(con, usuario, id_)
+        return _salida(con, exigir_archivo(con, usuario, id_), "control", "control", "El plano de control se genera al aprobar los recintos")
+
+    @app.get("/api/archivos/{id_}/electrico")
+    def descargar_electrico(id_: UUID, con: Con, usuario: Usuario):
+        return _salida(con, exigir_archivo(con, usuario, id_), "electrico", "eléctrico BORRADOR", "El plano eléctrico se genera al aprobar la instalación")
+
+    def _salida(con: psycopg.Connection, a: dict, tipo: str, rotulo: str, falta: str) -> StreamingResponse:
         fila = con.execute("SELECT s.sha256, r.numero FROM salidas s JOIN revisiones r ON r.id = s.revision_id "
-                           "WHERE s.archivo_id = %s AND s.tipo = 'control' ORDER BY s.id DESC LIMIT 1", [id_]).fetchone()
+                           "WHERE s.archivo_id = %s AND s.tipo = %s ORDER BY s.id DESC LIMIT 1", [a["id"], tipo]).fetchone()
         if fila is None:
-            raise HTTPException(404, "El plano de control se genera al aprobar los recintos")
+            raise HTTPException(404, falta)
         contenido = cfg.almacen.abrir(fila["sha256"])
-        nombre = f"{Path(a['nombre_original']).stem} - control rev {fila['numero']}.dxf"
+        nombre = f"{Path(a['nombre_original']).stem} - {rotulo} rev {fila['numero']}.dxf"
         return StreamingResponse(iter(lambda: contenido.read(1024 * 256), b""), media_type="application/octet-stream",
                                  headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(nombre, safe='')}"})
 

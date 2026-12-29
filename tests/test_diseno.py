@@ -1,0 +1,378 @@
+"""La instalación: qué se propone, qué se corrige, qué se dibuja y qué se aprende."""
+import io
+import json
+import math
+
+import ezdxf
+import pytest
+from ezdxf import bbox
+from shapely import Point, Polygon
+from test_recintos import aprobar, cambios, leido, planta_dxf, procesar  # noqa: F401
+from test_requisitos import datos, equipo, listo  # noqa: F401
+from test_servidor import CLAVE, anonimo, cfg, crear, filas, subir, web  # noqa: F401
+
+from electricos.calc.base import con_supuestos
+from electricos.calc.reglas import cargar
+from electricos.cli import main
+from electricos.diseno import cuadros, paredes
+from electricos.diseno.asentar import CIELO, rutas
+from electricos.diseno.catalogo import catalogo, clase
+from electricos.diseno.lienzo import espacio_libre
+from electricos.diseno.plano import agregar_electrico, escribir_electrico
+from electricos.diseno.propuesta import comparar, proponer
+from electricos.diseno.revisar import revisar
+from electricos.extract.control import MARCA
+from electricos.extract.extraccion import reconocer
+from electricos.flujo import base, revisiones
+from electricos.modelo import Abertura, Archivo, Dato, Equipo, Positivo, Procedencia, Proyecto, Tension
+
+
+def campos_de_plano(ruta):
+    e, campos = reconocer(ezdxf.readfile(ruta), "arq"), revisiones._nuevo("casa")
+    campos.update(archivos=[Archivo(id="arq", rol="arquitectonico", formato="dxf", sha256="0" * 64)],
+                  **{k: getattr(e, k) for k in ("niveles", "recintos", "aberturas", "muebles")})
+    return campos
+
+
+@pytest.fixture(scope="module", params=[0, 1], ids=["casa_2_recamaras", "casa_cochera_terraza"])
+def casa(request, tmp_path_factory):
+    """Las dos plantas sintéticas, con su propuesta."""
+    from conftest import PLANTAS, generar_planta
+    ruta = generar_planta(PLANTAS[request.param], tmp_path_factory.mktemp("plantas"))[1]
+    return ruta, Proyecto(**proponer(campos_de_plano(ruta)))
+
+
+# --- Paredes ---
+
+def abertura(tipo, a, b):
+    return Abertura(id=f"{tipo}{a[0]:.0f}", nivel_id="N1", tipo=tipo, extremos=(a, b), recintos=[], bisagra=None,
+                    procedencia=Procedencia(origen="detectado", confianza=None, metodo="prueba"))
+
+
+def test_paredes_cortadas_por_puertas():
+    w = paredes.Pared(Polygon([(0, 0), (4, 0), (4, 3), (0, 3)]), [
+        abertura("puerta", (1, -0.07), (2, -0.07)), abertura("ventana", (4.07, 1), (4.07, 2)), abertura("puerta", (1, 5), (2, 5)), abertura("vano", (4.07, 3.1), (4.07, 3.9))])
+    assert [(h.desde, h.hasta) for h in w.huecos] == [(1, 2), (5, 6)], "solo cuentan las que están en sus paredes"
+    [(a, b)] = w.tramos()
+    assert (a, b) == (2, 15), "la pared sigue por las esquinas y da la vuelta"
+    lugares = w.repartir((a, b), 1.8)
+    assert paredes.hueco_maximo(lugares, (a, b)) <= 1.8 and len(lugares) == 4
+    for s in lugares:
+        (x, y), giro = w.punto(s)
+        dentro = x - math.sin(math.radians(giro)) * 0.1, y + math.cos(math.radians(giro)) * 0.1
+        assert Polygon([(0, 0), (4, 0), (4, 3), (0, 3)]).contains(Point(dentro)), "el símbolo mira hacia el cuarto"
+    assert paredes.hueco_maximo([], (0, 3)) == math.inf
+
+
+# --- Propuesta ---
+
+def test_propuesta_sin_pendientes(casa):
+    _, p = casa
+    malos = [h for h in revisar(p) if h["bloquea"] or h["regla"] and h["cumple"] is False]
+    assert malos == []
+    recintos = {r.id: r for r in p.recintos}
+    for d in p.dispositivos:
+        assert d.procedencia.origen == "propuesto"
+        if d.recinto_id and not recintos[d.recinto_id].exterior.valor:
+            assert Polygon(recintos[d.recinto_id].poligono).buffer(0.01).contains(Point(d.posicion))
+    for a in p.aberturas:
+        if a.tipo != "ventana":
+            (x0, y0), (x1, y1) = a.extremos
+            medio = Point((x0 + x1) / 2, (y0 + y1) / 2)
+            assert all(medio.distance(Point(d.posicion)) > 0.3 for d in p.dispositivos if catalogo().tipos[d.tipo].muro), "nada en el paso"
+    for i, a in enumerate(p.dispositivos):
+        cerca = [b for b in p.dispositivos[i + 1:] if b.recinto_id == a.recinto_id and math.dist(a.posicion, b.posicion) <= 0.15]
+        assert not cerca, a.id
+
+
+def test_propuesta_determinista(casa):
+    ruta, p = casa
+    assert Proyecto(**proponer(campos_de_plano(ruta))) == p
+
+
+def test_circuitos_y_protecciones(casa):
+    _, p = casa
+    tipos, circuitos = {r.id: r.tipo.valor for r in p.recintos}, {c.id: c for c in p.circuitos}
+    for d in p.dispositivos:
+        lugar, c = tipos.get(d.recinto_id), circuitos.get(d.circuito_id)
+        if clase(d.tipo) == "toma":
+            gfci = p.resultados.dispositivos[d.id].falla_tierra
+            assert gfci.estado == "revisar", "la regla está en borrador"
+            if lugar in ("bano", "cuarto-pilas", "cochera", None):
+                assert gfci.valor is True
+            if lugar == "dormitorio":
+                assert gfci.valor is False
+            if lugar == "bano":
+                assert c.uso == "bano"
+            if lugar == "cocina" and d.tipo != "toma-240":
+                assert c.uso == "tomas-cocina"
+    afci = {c.uso: p.resultados.circuitos[c.id].falla_arco.valor for c in p.circuitos}
+    assert afci["general"] and afci["tomas-cocina"] and not afci["bano"] and not afci["cocina"]
+    assert {v.regla_id for v in p.validaciones} >= {"falla-tierra", "falla-arco", "tomas-paredes", "iluminacion-minima", "ubicacion-tablero"}
+    assert all(v.resultado == "revisar" for v in p.validaciones)
+
+
+def test_longitudes_y_posiciones(casa):
+    _, p = casa
+    [t] = p.tableros
+    lugar, usados = {d.id: d for d in p.dispositivos}, []
+    for c in p.circuitos:
+        tramos = rutas(p)[c.id]
+        assert {h for _, h, _ in tramos} == {d.id for d in p.dispositivos if d.circuito_id == c.id and clase(d.tipo) != "apagador"}
+        # Nunca menos que ir recto a la salida más lejana, ni más que recorrerlas todas dos veces.
+        rectas = [abs(lugar[h].posicion[0] - t.posicion[0]) + abs(lugar[h].posicion[1] - t.posicion[1]) for _, h, _ in tramos]
+        assert max(rectas) <= c.longitud_m.valor + 0.1 and c.longitud_m.valor <= 2 * sum(rectas) + 2 * CIELO
+        assert c.longitud_m.estado == "propuesto"
+        usados += c.posiciones
+        for i, f in zip(c.posiciones, c.fases if c.volts == 120 else []):
+            assert "AB"[(i - 1) // 2 % 2] == f
+        if c.volts == 240:
+            a, b = c.posiciones
+            assert b == a + 2
+        if c.uso != "bano":
+            assert p.resultados.circuitos[c.id].caida_pct.valor <= 3
+    assert len(usados) == len(set(usados))
+    assert t.longitud_alimentador_m.valor is None and p.resultados.tableros["T1"].caida_pct.valor is None, "sin medidor no se inventa"
+
+
+def test_equipos_que_se_agregan_despues(casa):
+    """Un equipo nuevo trae su circuito y su salida. Lo ya ubicado y los números de circuito no cambian."""
+    _, p = casa
+
+    def eq(id_, tipo, w, v, r=None):
+        return Equipo(id=id_, tipo=tipo, recinto_id=r, carga_w=Dato[Positivo](valor=w, estado="confirmado", origen="x"),
+                      volts=Dato[Tension](valor=v, estado="confirmado", origen="x"), con_neutro=Dato[bool](valor=False, estado="confirmado", origen="x"))
+    from electricos.diseno.asentar import asentar
+    cuarto = next(r.id for r in p.recintos if r.tipo.valor == "dormitorio")
+    campos = revisiones.campos_de(p)
+    nuevo = Proyecto(**asentar({**campos, "requisitos": p.requisitos.model_copy(update={"equipos": [
+        eq("e1", "aire-acondicionado", 2000.0, 240, cuarto), eq("e2", "tanque-agua-caliente", 4500.0, 240)]})}))
+    antes, ahora = {c.id: c.uso for c in p.circuitos}, {c.id: c for c in nuevo.circuitos}
+    assert {k: ahora[k].uso for k in antes} == antes
+    [aire] = [c for c in nuevo.circuitos if c.equipo_id == "e1"]
+    [salida] = [d for d in nuevo.dispositivos if d.circuito_id == aire.id]
+    assert salida.recinto_id == cuarto and nuevo.dispositivos[:len(p.dispositivos)] == p.dispositivos
+    sin = Proyecto(**asentar(revisiones.campos_de(nuevo) | {"requisitos": p.requisitos}))
+    assert [d.id for d in sin.dispositivos] == [d.id for d in p.dispositivos], "al quitar el equipo se va su salida"
+
+
+def test_avisos_de_lo_que_se_rompe(casa):
+    _, p = casa
+
+    def codigos(**k):
+        return {h["codigo"] for h in revisar(p.model_copy(update=k))}
+    d = p.dispositivos
+    assert "circuito-vacio" in codigos(dispositivos=[x for x in d if x.tipo != "toma-240"])
+    assert "sin-circuito" in codigos(dispositivos=[d[0].model_copy(update={"circuito_id": None}), *d[1:]])
+    assert {"pared-lejos", "sin-toma"} <= codigos(dispositivos=[x for x in d if clase(x.tipo) != "toma"])
+    assert {"no-controla", "sin-luz"} <= codigos(dispositivos=[x.model_copy(update={"controla": []}) for x in d if clase(x.tipo) != "luz"])
+    assert "sin-apagador" in codigos(dispositivos=[x for x in d if clase(x.tipo) != "apagador"])
+    grande = next(c.id for c in p.circuitos if c.volts == 240)
+    assert "otra-tension" in codigos(dispositivos=[d[0].model_copy(update={"circuito_id": grande}), *d[1:]])
+    bano = next(r for r in p.recintos if r.tipo.valor == "bano")
+    assert "tablero-prohibido" in codigos(tableros=[p.tableros[0].model_copy(update={"posicion": bano.poligono[0]})])
+
+
+def test_comparar_dice_que_se_corrigio(casa):
+    _, p = casa
+    d = list(p.dispositivos)
+    persona = Procedencia(origen="ingeniero", confianza=None, metodo="marcado en la web")
+    x, y = d[0].posicion
+    final = p.model_copy(update={"dispositivos": [
+        d[0].model_copy(update={"posicion": (x, y + 1)}), d[1].model_copy(update={"tipo": "toma-alta"}), *d[3:],
+        d[2].model_copy(update={"id": "nuevo", "procedencia": persona})]})
+    r = comparar(p, final)
+    assert {k: r[k] for k in ("sin_cambio", "movidos", "cambiados", "eliminados", "agregados")} == dict(
+        sin_cambio=len(d) - 3, movidos=1, cambiados=1, eliminados=1, agregados=1)
+    assert next(c for c in r["correcciones"] if c["accion"] == "movidos")["metros"] == 1.0
+    assert comparar(p, p)["correcciones"] == []
+
+
+# --- Plano ---
+
+@pytest.fixture(scope="module")
+def dibujado(casa, tmp_path_factory):
+    ruta, p = casa
+    antes = ruta.read_bytes()
+    escribir_electrico(ruta, p, "arq", salida := tmp_path_factory.mktemp("electrico") / "e.dxf")
+    assert ruta.read_bytes() == antes
+    return ezdxf.readfile(ruta), ezdxf.readfile(salida), p
+
+
+def test_arquitectura_intacta(dibujado):
+    original, plano, _ = dibujado
+    assert not plano.audit().errors and not plano.audit().fixes
+    nuevos = {x.dxf.handle: x for x in plano.modelspace()}
+    for x in original.modelspace():
+        copia = nuevos.pop(x.dxf.handle)
+        assert (copia.dxftype(), copia.dxfattribs()) == (x.dxftype(), x.dxfattribs())
+    assert {x.dxf.layer for x in nuevos.values()} == {c.nombre for c in catalogo().capas.values()}
+    assert {b.name for b in original.blocks} <= {b.name for b in plano.blocks}
+    assert {c.dxf.name for c in original.layers} <= {c.dxf.name for c in plano.layers}
+
+
+def test_plano_y_json_coinciden(dibujado):
+    _, plano, p = dibujado
+    msp, [n] = plano.modelspace(), p.niveles
+    escala = n.metros_por_unidad.valor
+    puestos = {}
+    for x in msp.query("INSERT"):
+        if x.dxf.name.startswith("E_") and x.attribs:
+            puestos[x.get_attrib_text("ID")] = x
+    assert puestos.keys() == {d.id for d in p.dispositivos} | {"T1"}
+    for d in p.dispositivos:
+        x = puestos[d.id]
+        assert x.get_attrib_text("CIRCUITO") == (d.circuito_id or "") and x.dxf.name == f"E_{d.tipo.upper().replace('-', '_')}"
+        esperado = [n.origen_archivo[i] + d.posicion[i] / escala for i in (0, 1)]
+        assert math.dist((x.dxf.insert.x, x.dxf.insert.y), esperado) < 1e-6
+    textos = [t.dxf.text for t in msp.query("TEXT")]
+    assert textos.count(MARCA) == 2, "en la planta y en los cuadros"
+
+
+def test_cuadros_y_json_coinciden(dibujado):
+    _, plano, p = dibujado
+    textos = {t.dxf.text for t in plano.modelspace().query("TEXT[layer=='E-CUADROS']")}
+    condiciones, _ = con_supuestos(p.requisitos.condiciones)
+    filas = cuadros.de_circuitos(p, condiciones)
+    assert len(filas) == len(p.circuitos)
+    for f in filas:
+        c, r = next(c for c in p.circuitos if c.id == f[1]), p.resultados.circuitos[f[1]]
+        assert f[7] == str(r.interruptor_a.valor) and f[8].split()[0] == r.calibre_fase.valor and f[13] == f"{c.longitud_m.valor:.1f}".replace(".", ",")
+        assert set(f) <= textos
+    tabla = dict(cuadros.resumen(p, condiciones))
+    assert tabla["INTERRUPTOR PRINCIPAL"] == f"2P-{p.resultados.tableros['T1'].interruptor_a.valor} A" and tabla["LONGITUD (m)"] == cuadros.REVISAR
+    unifilar = " ".join(t.dxf.text for t in plano.modelspace().query("TEXT[layer=='E-UNIFILAR']"))
+    assert all(f"{c.id}  {c.descripcion.upper()}" in unifilar for c in p.circuitos)
+
+
+def test_cuadros_no_tapan_nada(dibujado):
+    original, plano, _ = dibujado
+    planta = bbox.extents(original.modelspace(), fast=True)
+    lado = bbox.extents(plano.modelspace().query("*[layer=='E-CUADROS'|layer=='E-UNIFILAR']"), fast=True)
+    assert not planta.has_overlap(lado)
+    assert espacio_libre([(0, 0, 10, 10), (12, 0, 13, 5), (30, 20, 40, 30), (900, 0, 901, 1)], 5, 0, 10, 20, 1) == 14
+
+
+def test_dibujar_sobre_uno_ya_dibujado(casa, tmp_path):
+    """Si el original ya trae capas o bloques con nuestros nombres, no se tocan."""
+    ruta, p = casa
+    escribir_electrico(ruta, p, "arq", uno := tmp_path / "uno.dxf")
+    doc = ezdxf.readfile(uno)
+    antes = len(doc.modelspace())
+    agregar_electrico(doc, p, "arq")
+    assert "E-TOMAS_" in doc.layers and "E_TOMA_" in doc.blocks and len(doc.modelspace()) > antes and not doc.audit().errors
+
+
+def test_por_consola(casa, tmp_path, capsys):
+    ruta, _ = casa
+    (tmp_path / "p.json").write_text(Proyecto(**campos_de_plano(ruta)).model_dump_json())
+    assert main(["proponer", str(tmp_path / "p.json"), str(tmp_path / "q.json")]) == 0
+    assert "circuitos propuestos" in capsys.readouterr().out
+    assert main(["electrico", str(ruta), str(tmp_path / "q.json"), "arq", str(tmp_path / "e.dxf")]) == 0
+    assert ezdxf.readfile(tmp_path / "e.dxf").modelspace().query("INSERT[layer=='E-TOMAS']")
+
+
+# --- Servidor ---
+
+def envio(d, **otros):
+    [t] = d["tableros"]
+    return {"base": d["numero"], "tablero": {k: t[k] for k in ("nivel_id", "posicion", "rotacion_grados")},
+            "dispositivos": [{**{k: x[k] for k in ("id", "nivel_id", "tipo", "posicion", "rotacion_grados", "circuito_id", "controla")},
+                              "altura_m": x["altura_m"]["valor"]} for x in d["dispositivos"]], **otros}
+
+
+def test_de_la_propuesta_al_plano(web, cfg, listo):  # noqa: F811
+    p, a, r = listo
+    procesar(cfg)
+    ruta = f"/api/proyectos/{p}/diseno"
+    assert web.get(ruta).json()["propuesto"] is False and web.get(f"/api/proyectos/{p}").json()["diseno"] is None
+    assert web.put(ruta, json={"base": r["numero"], "dispositivos": [], "tablero": None}).status_code == 400
+    assert web.post(f"{ruta}/propuesta", json={"base": r["numero"] + 5}).status_code == 409
+    assert web.post(f"{ruta}/propuesta", json={"base": r["numero"]}).json() == {"numero": r["numero"] + 1}
+    d = web.get(ruta).json()
+    assert d["propuesto"] and d["recintos_aprobados"] and not any(h["bloquea"] for h in d["hallazgos"])
+    assert web.put(ruta, json=envio(d)).json() == {"numero": d["numero"]}, "sin cambios no hay revisión nueva"
+
+    # Corregir: mover uno, quitar otro y poner el medidor.
+    e = envio(d)
+    e["dispositivos"][0]["posicion"][1] += 0.5
+    quitado = e["dispositivos"].pop(1)["id"]
+    e["dispositivos"].append({"id": "m1", "nivel_id": d["niveles"][0]["id"], "tipo": "medidor", "posicion": [2, 1], "rotacion_grados": 0,
+                              "altura_m": 1.7, "circuito_id": None, "controla": []})
+    assert web.put(ruta, json=e).json() == {"numero": d["numero"] + 1}
+    assert web.put(ruta, json=e).status_code == 409
+    n = web.get(ruta).json()
+    assert quitado not in {x["id"] for x in n["dispositivos"]}
+    assert [x["procedencia"]["origen"] for x in (n["dispositivos"][0], n["dispositivos"][1])] == ["ingeniero", "propuesto"]
+    assert n["tableros"][0]["longitud_alimentador_m"]["valor"] > 0
+    calculo = web.get(f"/api/proyectos/{p}/calculo").json()
+    assert calculo["disenado"] and calculo["tableros"][0]["resultados"]["caida_pct"]["valor"] is not None
+
+    aprobar_ = {"sha256": n["sha256"], "clave": CLAVE, "etapa": "diseno"}
+    assert web.get(f"/api/archivos/{a}/electrico").status_code == 404
+    assert web.post(f"/api/proyectos/{p}/aprobaciones", json={**aprobar_, "clave": "otra clave larga"}).status_code == 400
+    assert web.post(f"/api/proyectos/{p}/aprobaciones", json=aprobar_).status_code == 201
+    assert web.get(f"/api/proyectos/{p}").json()["recintos"]["aprobacion"], "la de recintos sigue valiendo"
+    acierto = web.get(ruta).json()["aprobacion"]["acierto"]
+    assert (acierto["movidos"], acierto["eliminados"], acierto["agregados"]) == (1, 1, 1) and "correcciones" not in acierto
+    [guardado] = filas(cfg, "SELECT acierto FROM aprobaciones WHERE etapa = 'diseno'")
+    assert len(guardado["acierto"]["correcciones"]) == 3
+
+    procesar(cfg)
+    [plano] = web.get(f"/api/proyectos/{p}").json()["diseno"]["planos"]
+    assert plano["estado"] == "listo"
+    bajado = web.get(f"/api/archivos/{a}/electrico")
+    assert bajado.status_code == 200 and "BORRADOR" in bajado.headers["content-disposition"]
+    doc = ezdxf.read(io.StringIO(bajado.text))
+    assert {x.get_attrib_text("ID") for x in doc.modelspace().query("INSERT[layer=='E-TOMAS']") if x.attribs} == {
+        x["id"] for x in n["dispositivos"] if x["tipo"].startswith("toma")}
+    assert web.get(f"/api/archivos/{a}/control").status_code == 200, "el de control sigue disponible"
+
+    # Cambiar un dato eléctrico cambia el plano: hay que aprobar de nuevo.
+    web.put(f"/api/proyectos/{p}/requisitos", json=datos(n["numero"], equipos=[equipo(tipo="aire-acondicionado", carga_w=2000, volts=240, con_neutro=False)]))
+    d = web.get(f"/api/proyectos/{p}").json()
+    assert d["diseno"]["aprobacion"] is None and d["recintos"]["aprobacion"]
+    assert d["diseno"]["pendientes"] == 1, "el aire no tiene cuarto: su circuito está vacío"
+    n = web.get(ruta).json()
+    assert web.post(f"/api/proyectos/{p}/aprobaciones", json={**aprobar_, "sha256": n["sha256"]}).status_code == 400
+
+
+def test_cambios_que_no_se_aceptan(web, listo):  # noqa: F811
+    p, _, r = listo
+    ruta = f"/api/proyectos/{p}/diseno"
+    web.post(f"{ruta}/propuesta", json={"base": r["numero"]})
+    d = web.get(ruta).json()
+
+    def con(**k):
+        e = json.loads(json.dumps(envio(d)))
+        e["dispositivos"][0].update(k)
+        return e
+    for malo in (con(tipo="nave"), con(tipo="tablero"), con(nivel_id="otro"), con(circuito_id="C99"), con(controla=["nadie"]), con(posicion=[1e9, 0]),
+                 con(altura_m=-1), con(extra=1), con(id=d["dispositivos"][1]["id"]), envio(d, base=0), envio(d, tablero={"nivel_id": "x", "posicion": [0, 0], "rotacion_grados": 0})):
+        assert web.put(ruta, json=malo).status_code in (400, 422), malo
+    assert web.get(ruta).json()["numero"] == d["numero"]
+
+
+def test_corregir_recintos_despues_del_diseno(web, listo):  # noqa: F811
+    p, _, r = listo
+    ruta = f"/api/proyectos/{p}/diseno"
+    web.post(f"{ruta}/propuesta", json={"base": r["numero"]})
+    n = web.get(ruta).json()
+    c = cambios({**r, "numero": n["numero"]})
+    c["recintos"] = c["recintos"][1:]
+    assert web.put(f"/api/proyectos/{p}/recintos", json=c).status_code == 200
+    d = web.get(ruta).json()
+    assert not d["recintos_aprobados"] and len(d["dispositivos"]) == len(n["dispositivos"])
+    assert any(x["recinto_id"] is None for x in d["dispositivos"][:4])
+    assert web.put(ruta, json=envio(d)).status_code == 400, "primero los recintos"
+
+
+def test_el_worker_no_puede_aprobar_el_diseno(base_datos):
+    """La migración nueva no le da más permisos."""
+    with base.conectar(base_datos) as con:
+        assert not con.execute("SELECT has_table_privilege('electricos_worker', 'aprobaciones', 'INSERT') AS x").fetchone()["x"]
+
+
+def test_reglas_de_ubicacion_en_borrador():
+    r = cargar()
+    assert all(r.por_id[i].estado == "borrador" for i in ("tomas-paredes", "tomas-encimera", "tomas-lugares", "iluminacion-minima", "telecomunicaciones", "ubicacion-tablero"))

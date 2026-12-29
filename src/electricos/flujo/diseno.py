@@ -1,0 +1,169 @@
+"""La instalación en la web: proponerla, corregirla y aprobarla."""
+import math
+
+import psycopg
+from pydantic import Field
+
+from electricos.diseno.asentar import TABLERO, asentar, con_diseno, rutas
+from electricos.diseno.catalogo import catalogo, clase
+from electricos.diseno.propuesta import comparar, proponer
+from electricos.diseno.revisar import revisar
+from electricos.flujo import revisiones
+from electricos.flujo.base import auditar
+from electricos.modelo import Dato, Dispositivo, Id, Modelo, NoNegativo, Procedencia, Proyecto, Punto
+
+
+class DispositivoEditado(Modelo):
+    id: Id = Field(max_length=60)
+    nivel_id: Id
+    tipo: str = Field(max_length=40)
+    posicion: Punto
+    rotacion_grados: float = Field(ge=-360, le=360)
+    altura_m: float | None = Field(ge=0, le=6)
+    circuito_id: Id | None
+    controla: list[Id] = Field(max_length=100)
+
+
+class TableroEditado(Modelo):
+    nivel_id: Id
+    posicion: Punto
+    rotacion_grados: float = Field(ge=-360, le=360)
+
+
+class Cambios(Modelo):
+    """El estado completo de la instalación: lo que no viene se elimina. Es la misma forma que recibirá del agente."""
+
+    base: int = Field(ge=1, description="Número de la revisión sobre la que se trabajó.")
+    dispositivos: list[DispositivoEditado] = Field(max_length=2000)
+    tablero: TableroEditado | None
+
+
+def tiene(p: Proyecto) -> bool:
+    return con_diseno(revisiones.campos_de(p))
+
+
+def editar(p: Proyecto, c: Cambios) -> dict:
+    campos, antes = revisiones.campos_de(p), {d.id: d for d in p.dispositivos}
+    niveles, circuitos, tipos = {n.id for n in p.niveles}, {x.id for x in p.circuitos}, catalogo().tipos
+    luces = {d.id for d in c.dispositivos if clase(d.tipo) == "luz"}
+    if len({d.id for d in c.dispositivos}) != len(c.dispositivos):
+        raise revisiones.CambioInvalido("Hay dispositivos repetidos")
+    campos["dispositivos"] = []
+    for d in c.dispositivos:
+        v = antes.get(d.id)
+        if d.tipo not in tipos or d.tipo == TABLERO:
+            raise revisiones.CambioInvalido("Ese tipo de dispositivo no existe")
+        if d.nivel_id not in niveles or (d.circuito_id and d.circuito_id not in circuitos) or not set(d.controla) <= luces:
+            raise revisiones.CambioInvalido("Un dispositivo usa una planta, un circuito o una luz que ya no existe")
+        if max(map(abs, d.posicion)) > 10_000:
+            raise revisiones.CambioInvalido("Un dispositivo está fuera del plano")
+        posicion = tuple(round(x, 3) for x in d.posicion)
+        igual = v and (v.nivel_id, v.tipo, v.posicion, v.circuito_id, v.controla, v.altura_m.valor) == (
+            d.nivel_id, d.tipo, posicion, d.circuito_id, d.controla, d.altura_m) and math.isclose(v.rotacion_grados % 360, d.rotacion_grados % 360, abs_tol=0.1)
+        altura = v.altura_m if v and v.altura_m.valor == d.altura_m else Dato[NoNegativo](
+            valor=d.altura_m, estado="revisar" if d.altura_m is None else "propuesto" if d.altura_m == tipos[d.tipo].altura_m else "confirmado",
+            origen="sin definir" if d.altura_m is None else "altura habitual" if d.altura_m == tipos[d.tipo].altura_m else "persona")
+        campos["dispositivos"].append(v if igual else Dispositivo(
+            id=d.id, nivel_id=d.nivel_id, tipo=d.tipo, recinto_id=None, existente=v.existente if v else False, posicion=posicion,
+            rotacion_grados=round(d.rotacion_grados % 360, 1), altura_m=altura, circuito_id=d.circuito_id, controla=d.controla,
+            procedencia=Procedencia(origen="ingeniero", confianza=None, metodo=v.procedencia.metodo if v else "marcado en la web")))
+    if c.tablero and c.tablero.nivel_id not in niveles:
+        raise revisiones.CambioInvalido("El tablero está en una planta que ya no existe")
+    if campos["tableros"]:
+        t = c.tablero
+        campos["tableros"] = [campos["tableros"][0].model_copy(update={
+            "posicion": t and tuple(round(x, 3) for x in t.posicion), **({"nivel_id": t.nivel_id, "rotacion_grados": round(t.rotacion_grados % 360, 1)} if t else {})})]
+    return campos
+
+
+def _base(con: psycopg.Connection, proyecto_id, numero: int) -> dict:
+    revisiones.bloquear(con, proyecto_id)
+    r = revisiones.ultima(con, proyecto_id)
+    if r is None or r["numero"] != numero:
+        raise revisiones.Desactualizada
+    if revisiones.aprobacion(con, proyecto_id, r["proyecto"]) is None:
+        raise revisiones.CambioInvalido("Primero hay que aprobar los recintos")
+    return r
+
+
+def proponer_nueva(con: psycopg.Connection, proyecto_id, numero: int, usuario_id) -> dict:
+    """Reemplaza la instalación que hubiera; las revisiones anteriores se conservan."""
+    r = _base(con, proyecto_id, numero)
+    campos = proponer(revisiones.campos_de(r["proyecto"]))
+    if not campos["tableros"]:
+        raise revisiones.CambioInvalido("No hay ningún recinto cerrado donde ubicar la instalación")
+    fila = revisiones.guardar(con, proyecto_id, campos, r, r["avisos"], usuario_id=usuario_id, propuesta=True)
+    auditar(con, usuario_id, "diseno_propuesto", proyecto_id, numero=fila["numero"], sha256=fila["sha256"])
+    return fila
+
+
+def guardar(con: psycopg.Connection, proyecto_id, c: Cambios, usuario_id) -> dict:
+    r = _base(con, proyecto_id, c.base)
+    if not tiene(r["proyecto"]):
+        raise revisiones.CambioInvalido("Primero hay que proponer la instalación")
+    campos = asentar(editar(r["proyecto"], c))
+    if campos == revisiones.campos_de(r["proyecto"]):
+        return r
+    fila = revisiones.guardar(con, proyecto_id, campos, r, r["avisos"], usuario_id=usuario_id)
+    auditar(con, usuario_id, "diseno_guardado", proyecto_id, numero=fila["numero"], sha256=fila["sha256"])
+    return fila
+
+
+def pendientes(p: Proyecto) -> list[dict]:
+    if not tiene(p):
+        return [{"codigo": "sin-diseno", "texto": "Todavía no hay instalación"}]
+    return [h for h in revisar(p) if h["bloquea"]]
+
+
+def _acierto(con: psycopg.Connection, p: Proyecto) -> dict:
+    """Qué hubo que corregir de la última propuesta."""
+    fila = con.execute("SELECT numero, contenido FROM revisiones WHERE proyecto_id = %s AND propuesta ORDER BY numero DESC LIMIT 1",
+                       [p.proyecto_id]).fetchone()
+    return {"revision_propuesta": fila["numero"], **comparar(Proyecto.desde_json(fila["contenido"]), p)}
+
+
+def aprobar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id) -> None:
+    revisiones.bloquear(con, proyecto_id)
+    r = revisiones.ultima(con, proyecto_id)
+    if r and revisiones.aprobacion(con, proyecto_id, r["proyecto"]) is None:
+        raise revisiones.CambioInvalido("Primero hay que aprobar los recintos")
+    revisiones.registrar(con, proyecto_id, sha256, usuario_id, revisiones.DISENO, pendientes, _acierto)
+
+
+def resumen(con: psycopg.Connection, proyecto_id, p: Proyecto) -> dict | None:
+    """Para la página del proyecto."""
+    if not tiene(p):
+        return None
+    aprobada = revisiones.aprobacion(con, proyecto_id, p, revisiones.DISENO)
+    if aprobada:
+        aprobada["acierto"].pop("correcciones", None)
+    planos = con.execute(
+        "SELECT a.id, a.nombre_original, t.estado, t.error FROM archivos a CROSS JOIN LATERAL (SELECT estado, error, revision_id FROM trabajos "
+        "WHERE archivo_id = a.id AND tipo = 'electrico' ORDER BY id DESC LIMIT 1) t WHERE a.id = ANY(%s::uuid[]) ORDER BY a.subido, a.id",
+        [list({n.archivo_id for n in p.niveles})]).fetchall() if aprobada else []
+    return {"dispositivos": len(p.dispositivos), "pendientes": len(pendientes(p)), "aprobacion": aprobada, "planos": planos}
+
+
+def ver(con: psycopg.Connection, proyecto_id) -> dict | None:
+    r = revisiones.ultima(con, proyecto_id)
+    if r is None:
+        return None
+    p = r["proyecto"]
+    resultado = {"numero": r["numero"], "sha256": r["sha256"], "recintos_aprobados": revisiones.aprobacion(con, proyecto_id, p) is not None,
+                 "propuesto": tiene(p)}
+    if not resultado["propuesto"]:
+        return resultado
+    datos = p.model_dump(mode="json", include={"niveles", "recintos", "aberturas", "muebles", "dispositivos", "tableros"})
+    aprobada = revisiones.aprobacion(con, proyecto_id, p, revisiones.DISENO)
+    if aprobada:
+        aprobada["acierto"].pop("correcciones", None)
+    valor = lambda x: x.valor if x else None  # noqa: E731
+    return {**resultado, **datos,
+            "circuitos": [{"id": c.id, "descripcion": c.descripcion, "uso": c.uso, "volts": c.volts, "longitud_m": c.longitud_m.valor,
+                           **{k: valor(getattr(p.resultados.circuitos[c.id], k)) for k in ("interruptor_a", "calibre_fase", "caida_pct", "falla_arco")}}
+                          for c in p.circuitos],
+            "falla_tierra": [i for i, x in p.resultados.dispositivos.items() if valor(x.falla_tierra)],
+            "rutas": {c: [t[:2] for t in tramos] for c, tramos in rutas(p).items()},
+            "tipos": {k: t.model_dump(mode="json") for k, t in catalogo().tipos.items()},
+            "hallazgos": [{k: h[k] for k in ("codigo", "texto", "objetos", "nivel_id", "bloquea")} for h in revisar(p)],
+            "aprobacion": aprobada}
