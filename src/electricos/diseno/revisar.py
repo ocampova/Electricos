@@ -27,6 +27,9 @@ def revisar(p) -> list[dict]:
         nota("sin-area", "Ningún cuarto cerrado da el área para calcular los circuitos", bloquea=True)
     elif p.tableros[0].posicion is None:
         nota("sin-tablero", "Falta ubicar el tablero", bloquea=True)
+    for t in p.tableros[1:]:
+        if not any(c.tablero_id == t.id for c in p.circuitos):
+            nota("tablero-vacio", f"El tablero {t.id} no alimenta ningún circuito", t.id, nivel=t.nivel_id, bloquea=True)
     for d in p.dispositivos:
         t = tipos.get(d.tipo)
         if clase(d.tipo) in CON_CIRCUITO and d.circuito_id is None:
@@ -92,12 +95,11 @@ def revisar(p) -> list[dict]:
     for codigo, texto in (("caja-telecom", "Falta la entrada de telecomunicaciones"), ("telecom", "Falta una salida de telecomunicaciones")):
         if not any(d.tipo == codigo for d in p.dispositivos):
             nota(codigo, texto, regla="telecomunicaciones")
-    if p.tableros and p.tableros[0].posicion:
-        t = p.tableros[0]
+    for t in (t for t in p.tableros if t.posicion):
         r = recinto_de(t.posicion, [r for r in p.recintos if r.nivel_id == t.nivel_id])
         if r and r.tipo.valor in reglas.valor("ubicacion-tablero", "prohibidos"):
-            nota("tablero-prohibido", f"El tablero no puede ir en {NOMBRES[r.tipo.valor]}", t.id, nivel=t.nivel_id, regla="ubicacion-tablero")
-        if not any(d.tipo == "medidor" for d in p.dispositivos):
+            nota("tablero-prohibido", f"El tablero {t.id if len(p.tableros) > 1 else ''}".strip() + f" no puede ir en {NOMBRES[r.tipo.valor]}", t.id, nivel=t.nivel_id, regla="ubicacion-tablero")
+        if t.alimentado_por is None and not any(d.tipo == "medidor" for d in p.dispositivos):
             nota("sin-medidor", "Ubique el medidor para calcular la caída de tensión de la acometida", nivel=t.nivel_id)
     if len(p.niveles) > 1:
         nota("plantas", "Entre plantas se supone que las esquinas de los planos coinciden. Compruebe las longitudes de los circuitos")

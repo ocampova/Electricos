@@ -110,11 +110,11 @@ def leer(con: psycopg.Connection, pedido_id: str) -> dict:
         "cuartos": [{"id": r.id, "planta": r.nivel_id, "tipo": r.tipo.valor, "exterior": bool(r.exterior.valor), "contorno": [corto(q) for q in r.poligono]} for r in p.recintos],
         "aberturas": [{"planta": a.nivel_id, "tipo": a.tipo, "extremos": [corto(q) for q in a.extremos]} for a in p.aberturas],
         "muebles": [{"tipo": m.tipo, "cuarto": m.recinto_id, "posicion": corto(m.posicion)} for m in p.muebles],
-        "tablero": p.tableros[0].posicion and {"id": p.tableros[0].id, "planta": p.tableros[0].nivel_id, "posicion": corto(p.tableros[0].posicion)},
-        "circuitos": [{"id": c.id, "uso": c.uso, "volts": c.volts} for c in p.circuitos],
+        "tableros": [{"id": t.id, "planta": t.nivel_id, "posicion": corto(t.posicion), "viene_de": t.alimentado_por} for t in p.tableros if t.posicion],
+        "circuitos": [{"id": c.id, "uso": c.uso, "volts": c.volts, "tablero": c.tablero_id} for c in p.circuitos],
         "dispositivos": [{"id": d.id, "tipo": d.tipo, "planta": d.nivel_id, "cuarto": d.recinto_id, "posicion": corto(d.posicion), "altura_m": d.altura_m.valor,
                           "circuito": d.circuito_id, **({"controla": d.controla} if d.controla else {})} for d in p.dispositivos],
-        "tipos": {k: {"nombre": t.nombre, "clase": t.clase, "de_pared": t.muro, "altura_m": t.altura_m, "volts": t.volts} for k, t in catalogo().tipos.items() if k != "tablero"},
+        "tipos": {k: {"nombre": t.nombre, "clase": t.clase, "de_pared": t.muro, "altura_m": t.altura_m, "volts": t.volts} for k, t in catalogo().tipos.items()},
         "avisos": _avisos(p)}
 
 

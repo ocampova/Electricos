@@ -3,6 +3,7 @@ import statistics
 
 from electricos.calc.motor import SIN_NEUTRO
 from electricos.calc.reglas import NORMA
+from electricos.diseno.asentar import espacios
 from electricos.diseno.catalogo import catalogo
 
 REVISAR = "REVISAR"
@@ -30,10 +31,19 @@ CIRCUITOS = ["ESP.", "CIRC.", "DESCRIPCIÓN", "VA", "V", "FASE", "POLOS", "PROT.
              "TUBO", "L (m)", "CAÍDA %", "PROTECCIÓN"]
 
 
-def de_circuitos(p, condiciones) -> list[list[str]]:
+def de_circuitos(p, condiciones, t=None) -> list[list[str]]:
+    """Las filas de un tablero: primero lo que alimenta a otros tableros. Sin `t`, el principal."""
+    t = t or p.tableros[0]
     gfci = {d.circuito_id for d in p.dispositivos if (r := p.resultados.dispositivos.get(d.id)) and _v(r.falla_tierra)}
-    filas = []
-    for c in sorted(p.circuitos, key=lambda c: c.posiciones):
+    filas, fp = [], condiciones.factor_potencia.valor
+    for id_, lugar in espacios(p, t).items():
+        r, h = p.resultados.tableros[id_], next(x for x in p.tableros if x.id == id_)
+        demanda = _v(r.demanda_w)
+        filas.append(["-".join(map(str, lugar)), id_, f"TABLERO {id_}", numero(demanda and fp and demanda / fp), "240", "AB", "2", numero(_v(r.interruptor_a)),
+                      calibre(_v(r.calibre_fase)), calibre(_v(r.calibre_neutro)), calibre(_v(r.calibre_tierra)),
+                      (condiciones.aislamiento_acometida.valor or condiciones.aislamiento.valor or REVISAR), REVISAR,
+                      numero(h.longitud_alimentador_m.valor, 1), numero(_v(r.caida_pct), 2), "-"])
+    for c in sorted((c for c in p.circuitos if c.tablero_id == t.id), key=lambda c: c.posiciones):
         r = p.resultados.circuitos[c.id]
         especial = " + ".join([*(["AFCI"] if _v(r.falla_arco) else []), *(["GFCI"] if c.id in gfci else [])]) or "-"
         va = c.carga_w.valor and condiciones.factor_potencia.valor and c.carga_w.valor / condiciones.factor_potencia.valor
@@ -61,18 +71,18 @@ def resumen(p, condiciones) -> list[tuple[str, str]]:
             ("CAÍDA DE TENSIÓN", REVISAR if caida is None else f"{numero(240 * caida / 100, 2)} V ({numero(caida, 2)} %)")]
 
 
-def del_tablero(p, condiciones) -> list[tuple[str, str]]:
+def del_tablero(p, condiciones, t=None) -> list[tuple[str, str]]:
     """Datos del tablero que van con el cuadro de circuitos."""
-    t = p.tableros[0]
-    fp = condiciones.factor_potencia.valor
-    por_fase = {f: [c.carga_w.valor and c.carga_w.valor / len(c.fases) for c in p.circuitos if f in c.fases and c.uso != "bano"] for f in "AB"}
+    t = t or p.tableros[0]
+    fp, suyos = condiciones.factor_potencia.valor, {t.id, *espacios(p, t)}
+    por_fase = {f: [c.carga_w.valor and c.carga_w.valor / len(c.fases) for c in p.circuitos if c.tablero_id in suyos and f in c.fases and c.uso != "bano"] for f in "AB"}
     r = p.resultados.tableros[t.id]
 
     def amperios(f: str) -> str:
         return numero(sum(por_fase[f]) / fp / 120 if fp and None not in por_fase[f] else None, 1)
     return [("CORRIENTE CONECTADA FASE A / B", f"{amperios('A')} / {amperios('B')} A"), ("CORRIENTE DEMANDADA", f"{numero(_v(r.corriente_a), 1)} A"),
             ("CORTOCIRCUITO DISPONIBLE", f"{numero(_v(r.capacidad_interruptiva_a))} A" if _v(r.capacidad_interruptiva_a) else REVISAR),
-            ("SUPRESOR DE SOBRETENSIONES", "SÍ" if _v(r.supresor_sobretensiones) else REVISAR)]
+            *([("SUPRESOR DE SOBRETENSIONES", "SÍ" if _v(r.supresor_sobretensiones) else REVISAR)] if t.alimentado_por is None else [])]
 
 
 def alturas(p) -> dict[str, float | None]:
@@ -100,7 +110,7 @@ def notas(p, condiciones, supuestos: list[str]) -> list[str]:
              f"CIRCUITOS CON CONDUCTORES DE {(condiciones.material_conductor.valor or REVISAR).upper()}. LAS LONGITUDES SE MIDIERON EN EL PLANO.",
              "GFCI: PROTECCIÓN DE FALLA A TIERRA. AFCI: PROTECCIÓN DE FALLA POR ARCO.",
              "LAS RAYAS SOBRE CADA TRAMO SON SUS CONDUCTORES; LA LARGA ES LA TIERRA. NO INCLUYEN LOS RETORNOS DE LOS APAGADORES.",
-             "LA FLECHA DE CADA CIRCUITO APUNTA AL TABLERO. LA LÍNEA DISCONTINUA UNE EL APAGADOR CON SU LUZ."]
+             "LA FLECHA DE CADA CIRCUITO APUNTA A SU TABLERO. LA LÍNEA DISCONTINUA UNE EL APAGADOR CON SU LUZ."]
     if supuestos:
         lista.append(f"SUPUESTO POR FALTA DE DATOS: {', '.join(nombres[k] for k in supuestos)}.")
     return lista

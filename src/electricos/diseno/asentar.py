@@ -3,6 +3,7 @@
 Se ejecuta antes de guardar cada revisión, así el plano, los cuadros y el JSON salen siempre de lo mismo.
 """
 import math
+from collections import Counter
 from types import SimpleNamespace
 
 from electricos.calc.base import circuitos_base, con_supuestos
@@ -23,7 +24,7 @@ def con_diseno(campos: dict) -> bool:
 
 def circuitos_de(campos: dict) -> tuple[list[Tablero], list[Circuito], list[Circuito]]:
     """Los circuitos que tocan con los datos actuales. Uno que ya existía conserva su id. El tercero son los nuevos."""
-    base = circuitos_base(SimpleNamespace(**campos))
+    base = circuitos_base(SimpleNamespace(**campos), hay=Counter(c.uso for c in campos["circuitos"]))
 
     def con_clave(cs: list[Circuito]) -> dict[tuple, Circuito]:
         cuenta, mapa = {}, {}
@@ -43,7 +44,50 @@ def circuitos_de(campos: dict) -> tuple[list[Tablero], list[Circuito], list[Circ
     puestos = {t.id: t for t in campos["tableros"]}
     tableros = [t.model_copy(update={k: getattr(puestos[t.id], k) for k in ("nivel_id", "posicion", "rotacion_grados")})
                 if t.id in puestos else t for t in base.tableros]
+    if tableros:  # los de otras plantas cuelgan del principal; uno sin lugar es uno que se quitó
+        tableros += [t for t in campos["tableros"] if t.id != tableros[0].id and t.posicion]
     return tableros, circuitos, nuevos
+
+
+def otro_tablero(id_: str, nivel: str, posicion: Punto, giro: float, de: str) -> Tablero:
+    return Tablero(id=id_, nivel_id=nivel, posicion=posicion, rotacion_grados=giro, alimentado_por=de,
+                   longitud_alimentador_m=Dato[Positivo](valor=None, estado="revisar", origen="se conoce al ubicar los tableros"),
+                   con_neutro=Dato[bool](valor=True, estado="propuesto", origen="alimentador de cuatro hilos"))
+
+
+def _repartir(p) -> list[Circuito]:
+    """Cada circuito sale del tablero de la planta donde tiene más salidas, y las fases se equilibran en cada tablero."""
+    if len(p.tableros) < 2:
+        return [c.model_copy(update={"tablero_id": t.id}) for t in p.tableros for c in p.circuitos]
+    principal, salidas = p.tableros[0], {}
+    for d in p.dispositivos:
+        if d.circuito_id and clase(d.tipo) in CON_CIRCUITO:
+            salidas.setdefault(d.circuito_id, []).append(d)
+
+    def de(c: Circuito) -> str:
+        suyas = salidas.get(c.id)
+        if not suyas:
+            return principal.id
+        cuenta = Counter(d.nivel_id for d in suyas)
+        planta = max(cuenta, key=lambda k: (cuenta[k], k == principal.nivel_id, k))
+        cerca = [t for t in p.tableros if t.nivel_id == planta and t.posicion]
+        return min(cerca, key=lambda t: sum(_recto(t.posicion, d.posicion) for d in suyas if d.nivel_id == planta), default=principal).id
+    lugar = {c.id: de(c) for c in p.circuitos}
+    total, fases = {"A": 0.0, "B": 0.0}, {}
+    for t in reversed(p.tableros):  # el principal al final: compensa lo que sumen los demás
+        suma = dict(total) if t is principal else {"A": 0.0, "B": 0.0}
+        for c in sorted((c for c in p.circuitos if lugar[c.id] == t.id and c.volts == 120), key=lambda c: -(c.carga_w.valor or 0)):
+            f = min(suma, key=suma.get)
+            fases[c.id] = [f]
+            suma[f] += c.carga_w.valor or 0
+            total[f] += c.carga_w.valor or 0
+    return [c.model_copy(update={"tablero_id": lugar[c.id], "fases": fases.get(c.id, c.fases)}) for c in p.circuitos]
+
+
+def espacios(p, t: Tablero) -> dict[str, list[int]]:
+    """Los primeros espacios de un tablero son para alimentar a los que cuelgan de él."""
+    hijos = [x.id for x in p.tableros if x.alimentado_por == t.id]
+    return {id_: [i := 4 * (k // 2) + k % 2 + 1, i + 2] for k, id_ in enumerate(hijos)}
 
 
 def altura(d: Dispositivo) -> float:
@@ -83,9 +127,9 @@ def rutas(p) -> dict[str, list[tuple[str, str, float]]]:
     return salida
 
 
-def _posiciones(circuitos: list[Circuito]) -> list[Circuito]:
+def _posiciones(circuitos: list[Circuito], apartadas: set[int]) -> list[Circuito]:
     """Espacios del tablero: impares a la izquierda, pares a la derecha, y las fases se alternan por fila."""
-    ocupadas, lugar = set(), {}
+    ocupadas, lugar = set(apartadas), {}
     for c in sorted(circuitos, key=lambda c: c.volts != 240):
         for i in range(1, 1000):
             pedidas = [i, i + 2] if c.volts == 240 else [i]
@@ -109,11 +153,17 @@ def _longitudes(p) -> None:
         "se conoce al ubicar los dispositivos")}) for c in p.circuitos]
     medidor = next((d for d in p.dispositivos if d.tipo == "medidor"), None)
 
+    piso = {n.id: i for i, n in enumerate(p.niveles)}
+    por_id = {t.id: t for t in p.tableros}
+
     def alimentador(t: Tablero) -> float | None:
+        if t.alimentado_por:
+            de = por_id[t.alimentado_por]
+            return _recto(t.posicion, de.posicion) + PLANTA * abs(piso[t.nivel_id] - piso[de.nivel_id]) + 2 * sube if t.posicion and de.posicion else None
         if not (medidor and t.posicion):
             return None
         return _recto(t.posicion, medidor.posicion) + sube + CIELO - altura(medidor)
-    p.tableros = [t.model_copy(update={"longitud_alimentador_m": medida(alimentador(t), "falta ubicar el medidor")}) for t in p.tableros]
+    p.tableros = [t.model_copy(update={"longitud_alimentador_m": medida(alimentador(t), "falta ubicar el tablero principal" if t.alimentado_por else "falta ubicar el medidor")}) for t in p.tableros]
 
 
 def necesita_gfci(p, d: Dispositivo, reglas: Reglas) -> bool:
@@ -155,7 +205,10 @@ def asentar(campos: dict) -> dict:
     p.dispositivos = [d.model_copy(update={"controla": [i for i in d.controla if i in luces],
                                            "circuito_id": next((luces[i] for i in d.controla if luces.get(i)), None)})
                       if clase(d.tipo) == "apagador" else d for d in p.dispositivos]
-    p.circuitos = _posiciones(p.circuitos)
+    p.circuitos = _repartir(p)
+    puestos = {c.id: c for t in p.tableros
+               for c in _posiciones([c for c in p.circuitos if c.tablero_id == t.id], {i for v in espacios(p, t).values() for i in v})}
+    p.circuitos = [puestos[c.id] for c in p.circuitos]
     _longitudes(p)
     condiciones, _ = con_supuestos(p.requisitos.condiciones)
     p.resultados, validaciones = calcular(p.requisitos.servicio, condiciones, p.tableros, p.circuitos)

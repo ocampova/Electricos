@@ -172,5 +172,5 @@ def test_descartar_y_permisos(web, cfg, planta_dxf):  # noqa: F811
 
 
 def test_los_criterios_no_tocan_reglas_ni_calculos():
-    assert set(Criterios.model_fields) == {"alturas", "luces_cada_m", "quitar", "agregar", "tablero"}
+    assert set(Criterios.model_fields) == {"alturas", "luces_cada_m", "quitar", "agregar", "tablero", "un_tablero"}
     assert json.loads(Criterios().model_dump_json())

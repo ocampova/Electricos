@@ -486,3 +486,4 @@ kbd { padding: 0.1rem 0.4rem; font: inherit; font-size: 0.875em; font-weight: 62
 .lista-recintos button { white-space: normal; }
 .lista-recintos button .menor { flex: none; }
 .lista-recintos small { display: block; color: var(--suave); font-size: 0.8125rem; font-weight: 400; }
+aside .lista-recintos + h3, aside h2 + h3 { margin: 1rem 0 0.25rem; font-size: 0.875rem; }

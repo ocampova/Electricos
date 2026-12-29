@@ -9,12 +9,13 @@ from collections import Counter, defaultdict
 from shapely import Point, Polygon
 from shapely.affinity import translate
 
+from electricos.diseno.asentar import otro_tablero
 from electricos.diseno.catalogo import catalogo, clase
 from electricos.diseno.criterios import CERCA, Casa
 from electricos.diseno.paredes import Pared, fachada
 from electricos.diseno.propuesta import proponer
 from electricos.extract.electrico import LecturaElectrica
-from electricos.modelo import Dato, Dispositivo, Nivel, NoNegativo, Procedencia, Proyecto, Punto, Recinto
+from electricos.modelo import Dato, Dispositivo, Nivel, NoNegativo, Procedencia, Proyecto, Punto, Recinto, Tablero
 
 MIN_CUARTOS = 3  # con nombre reconocido
 MIN_DISPOSITIVOS = 5
@@ -168,11 +169,20 @@ def de_plano(id_: str, lectura: LecturaElectrica, dichos: dict[str, str]) -> tup
     propuesto = Proyecto(**proponer(_campos(id_, lectura, copias)))
     if not propuesto.tableros:
         return None, {**resumen, "motivo": "sin-cuartos"}
-    tablero = next((x for x in puestos if x[0] == "tablero"), None)
     finales = _emparejar(propuesto, [x for x in puestos if x[0] != "tablero"])
-    lugar = {"nivel_id": tablero[1].id, "posicion": tablero[3], "rotacion_grados": tablero[4]} if tablero else {"posicion": None}
-    final = propuesto.model_copy(update={"dispositivos": finales, "tableros": [propuesto.tableros[0].model_copy(update=lugar)]})
+    final = propuesto.model_copy(update={"dispositivos": finales, "tableros": _tableros(propuesto, puestos)})
     return Casa(id_, propuesto, final, frozenset(x[0] for x in puestos) | {d.tipo for d in finales}), resumen
+
+
+def _tableros(p: Proyecto, puestos: list) -> list[Tablero]:
+    """Los tableros del plano con el id que traen; si no traen, el de más abajo es el principal."""
+    abajo = {n.id: i for i, n in enumerate(p.niveles)}
+    vistos = sorted((x for x in puestos if x[0] == "tablero"), key=lambda x: (x[6] != p.tableros[0].id, abajo[x[1].id]))
+    if not vistos:
+        return [p.tableros[0].model_copy(update={"posicion": None})]
+    (_, n, _, q, giro, *_), *otros = vistos
+    return [p.tableros[0].model_copy(update={"nivel_id": n.id, "posicion": q, "rotacion_grados": giro}),
+            *(otro_tablero(f"T{i}", x[1].id, x[3], x[4], p.tableros[0].id) for i, x in enumerate(otros, 2))]
 
 
 def con_retoques(propuesto: Proyecto, aprobado: Proyecto, lectura: LecturaElectrica, dichos: dict[str, str]) -> Proyecto | None:
@@ -180,7 +190,7 @@ def con_retoques(propuesto: Proyecto, aprobado: Proyecto, lectura: LecturaElectr
     if len({n.archivo_id for n in aprobado.niveles}) != 1:
         return None
     puestos = _ubicar(lectura, tipos_de(lectura, dichos), aprobado.niveles, aprobado.recintos, _paredes(aprobado.recintos, aprobado.aberturas), {})
-    tablero = next((x for x in puestos if x[0] == "tablero"), None)
+    tableros = _tableros(aprobado, puestos) if any(x[0] == "tablero" for x in puestos) else aprobado.tableros
     puestos = [x for x in puestos if x[0] != "tablero"]
     if len(puestos) * 2 < len(aprobado.dispositivos):
         return None  # símbolos explotados o convertidos: no es que los hayan quitado
@@ -194,8 +204,7 @@ def con_retoques(propuesto: Proyecto, aprobado: Proyecto, lectura: LecturaElectr
             finales[id_] = d
         else:
             finales[id_] = _dispositivo(id_, tipo, n, r, q, giro, altura if altura is not None else d.altura_m.valor)
-    lugar = {"tableros": [aprobado.tableros[0].model_copy(update={"nivel_id": tablero[1].id, "posicion": tablero[3], "rotacion_grados": tablero[4]})]} if tablero else {}
-    return aprobado.model_copy(update={"dispositivos": [*finales.values(), *(_dispositivo(f"h{i}", *x[:6]) for i, x in enumerate(nuevos))], **lugar})
+    return aprobado.model_copy(update={"dispositivos": [*finales.values(), *(_dispositivo(f"h{i}", *x[:6]) for i, x in enumerate(nuevos))], "tableros": tableros})
 
 
 def cuentas(casas: list[Casa]) -> list[dict]:

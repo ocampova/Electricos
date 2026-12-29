@@ -2,6 +2,7 @@
 import io
 import json
 import math
+from types import SimpleNamespace
 
 import ezdxf
 import pytest
@@ -11,12 +12,13 @@ from test_recintos import aprobar, cambios, leido, planta_dxf, procesar  # noqa:
 from test_requisitos import datos, equipo, listo  # noqa: F401
 from test_servidor import CLAVE, anonimo, cfg, crear, filas, subir, web  # noqa: F401
 
-from electricos.calc.base import con_supuestos
+from electricos.calc.base import area_por_planta, con_supuestos
 from electricos.calc.reglas import cargar
 from electricos.cli import main
 from electricos.diseno import cuadros, paredes
-from electricos.diseno.asentar import CIELO, rutas
+from electricos.diseno.asentar import CIELO, asentar, espacios, rutas
 from electricos.diseno.catalogo import catalogo, clase
+from electricos.diseno.criterios import Casa, Criterios, _votos
 from electricos.diseno.lienzo import espacio_libre
 from electricos.diseno.plano import agregar_electrico, escribir_electrico
 from electricos.diseno.propuesta import comparar, proponer
@@ -77,10 +79,79 @@ def test_casa_de_dos_plantas(tmp_path):
     p = Proyecto(**proponer(campos_de_plano(tmp_path / "dos.dxf")))
     baja, alta = p.niveles
     assert (baja.nombre, alta.nombre) == ("Planta baja", "Planta alta") and p.tableros[0].nivel_id == baja.id
-    luces = {(d.nivel_id, d.circuito_id) for d in p.dispositivos if clase(d.tipo) == "luz"}
-    assert len(luces) == 2 and len({c for _, c in luces}) == 2, luces
+    piso = {d.id: d.nivel_id for d in p.dispositivos}
+    for uso in ("iluminacion", "general", "bano"):
+        for c in (c for c in p.circuitos if c.uso == uso):
+            assert len({piso[d.id] for d in p.dispositivos if d.circuito_id == c.id}) == 1, f"{c.descripcion} no cruza de planta"
+    luces = [c for c in p.circuitos if c.uso == "iluminacion"]
+    areas = area_por_planta(p)
+    assert len(luces) == sum(math.ceil(a / 60) for a in areas.values()) and sum(c.uso == "bano" for c in p.circuitos) == 2
     assert {d.nivel_id for d in p.dispositivos if d.tipo == "toma-exterior"} >= {baja.id}
     assert [h for h in revisar(p) if h["bloquea"] or h["regla"] and h["cumple"] is False] == []
+
+
+@pytest.fixture(scope="module")
+def con_dos(tmp_path_factory):
+    """Dos plantas de más de 60 m²: la alta lleva su tablero."""
+    import sinteticos
+    from conftest import PLANTAS, generar_planta
+    d = tmp_path_factory.mktemp("dos")
+    doc = sinteticos.dos_plantas(ezdxf.readfile(generar_planta(PLANTAS[-1], d)[1]))
+    for x, titulo in ((2, "PLANTA BAJA"), (102, "PLANTA ALTA")):
+        doc.modelspace().add_text(titulo, height=0.3).set_placement((x, -1))
+    doc.saveas(ruta := d / "dos.dxf")
+    p = Proyecto(**proponer(campos_de_plano(ruta)))
+    assert area_por_planta(p)[p.niveles[1].id] >= 60
+    return ruta, p
+
+
+def test_tablero_en_la_planta_alta(con_dos):
+    _, p = con_dos
+    t1, t2 = p.tableros
+    baja, alta = p.niveles
+    assert (t1.nivel_id, t2.nivel_id, t2.alimentado_por) == (baja.id, alta.id, "T1") and t2.longitud_alimentador_m.valor >= 3
+    de = {c.id: c.tablero_id for c in p.circuitos}
+    for d in p.dispositivos:
+        c = next((c for c in p.circuitos if c.id == d.circuito_id), None)
+        if c and c.uso in ("iluminacion", "general", "bano"):
+            assert de[c.id] == (t1 if d.nivel_id == baja.id else t2).id
+    r1, r2 = (p.resultados.tableros[t.id] for t in p.tableros)
+    assert r1.demanda_w.valor > r2.demanda_w.valor and r2.interruptor_a.valor == 60 and r2.interruptor_a.estado == "revisar"
+    usados = [i for c in p.circuitos if c.tablero_id == "T1" for i in c.posiciones] + [i for v in espacios(p, t1).values() for i in v]
+    assert len(usados) == len(set(usados)) and espacios(p, t1) == {"T2": [1, 3]}
+    # Guardar sin cambios no cambia nada, y quitar el segundo tablero devuelve todo al principal.
+    campos = {k: getattr(p, k) for k in Proyecto.model_fields}
+    assert Proyecto(**asentar(dict(campos))) == p
+    uno = asentar({**campos, "tableros": [t1]})
+    assert len(uno["tableros"]) == 1 and {c.tablero_id for c in uno["circuitos"]} == {"T1"} and {c.id for c in uno["circuitos"]} == de.keys()
+    solo = proponer(dict(campos), Criterios(un_tablero=True))
+    assert len(solo["tableros"]) == 1
+    # Quitarlo cuenta como una costumbre; dejarlo, no.
+    assert _votos(Casa("a", p, Proyecto(**uno)))["tableros"] == (True, True) and _votos(Casa("b", p, p))["tableros"][0] is False
+
+
+def test_dos_tableros_en_el_plano(con_dos, tmp_path):
+    ruta, p = con_dos
+    escribir_electrico(ruta, p, "arq", tmp_path / "e.dxf")
+    doc = ezdxf.readfile(tmp_path / "e.dxf")
+    textos = [x.dxf.text for x in doc.modelspace().query("TEXT")]
+    assert not doc.audit().errors and {"VA A T2", "VIENE DE T1", "VIENE DEL TABLERO T1", "TABLERO T1", "TABLERO T2"} <= set(textos)
+    condiciones, _ = con_supuestos(p.requisitos.condiciones)
+    filas = [f for t in p.tableros for f in cuadros.de_circuitos(p, condiciones, t)]
+    assert len(filas) == len(p.circuitos) + 1 and all(set(f) <= set(textos) for f in filas)
+    for c in p.circuitos:
+        assert sum(s.startswith(f"{c.id}  ") for s in textos) == 1, "una vez en el unifilar"
+
+
+def test_un_criterio_nuevo_no_agrega_circuitos_a_lo_guardado(casa):
+    """Una casa grande diseñada antes tenía un solo circuito de luces: al guardarla no le aparece uno vacío."""
+    _, p = casa
+    campos = {k: getattr(p, k) for k in Proyecto.model_fields}
+    luces = [c.id for c in p.circuitos if c.uso == "iluminacion"]
+    campos["circuitos"] = [c for c in p.circuitos if c.id not in luces[1:]]
+    campos["dispositivos"] = [d.model_copy(update={"circuito_id": luces[0]}) if d.circuito_id in luces else d for d in p.dispositivos]
+    n = asentar(campos)
+    assert sum(c.uso == "iluminacion" for c in n["circuitos"]) == 1 and not [h for h in revisar(SimpleNamespace(**n)) if h["bloquea"]]
 
 
 def test_propuesta_sin_pendientes(casa):
@@ -328,8 +399,7 @@ def test_por_consola(casa, tmp_path, capsys):
 # --- Servidor ---
 
 def envio(d, **otros):
-    [t] = d["tableros"]
-    return {"base": d["numero"], "tablero": {k: t[k] for k in ("nivel_id", "posicion", "rotacion_grados")},
+    return {"base": d["numero"], "tableros": [{k: t[k] for k in ("id", "nivel_id", "posicion", "rotacion_grados")} for t in d["tableros"]],
             "dispositivos": [{**{k: x[k] for k in ("id", "nivel_id", "tipo", "posicion", "rotacion_grados", "circuito_id", "controla")},
                               "altura_m": x["altura_m"]["valor"]} for x in d["dispositivos"]], **otros}
 

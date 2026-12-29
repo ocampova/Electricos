@@ -208,7 +208,7 @@ def test_manda_la_fase_mas_cargada_y_cuentan_los_subtableros():
     c = [circuito("C1", 1200.0), circuito("C2", 1800.0, fase="B", tab="T2"), circuito("C3", 1800.0), circuito("C4", 4500.0, 240, tab="T2")]
     r = {k: valores(v) for k, v in calcular(servicio(), condiciones(), t, c)[0].tableros.items()}
     assert (r["T1"]["demanda_w"], r["T1"]["corriente_a"], r["T1"]["interruptor_a"]) == (9300, 43.8, 100)
-    assert (r["T2"]["demanda_w"], r["T2"]["corriente_a"], r["T2"]["interruptor_a"]) == (6300, 33.8, 35)
+    assert (r["T2"]["demanda_w"], r["T2"]["corriente_a"], r["T2"]["interruptor_a"]) == (6300, 33.8, 60), "el mínimo de un alimentador"
     assert r["T1"]["calibre_tierra"] == "8" and r["T2"]["calibre_tierra"] == "10" and r["T2"]["supresor_sobretensiones"] is None
 
 
@@ -238,7 +238,7 @@ def test_cuadro_inicial_sin_ningun_dato():
     b = base.circuitos_base(proyecto())
     # Por fuera de los muros: (4 + 0,15 + 4 + 0,30) x (9 + 0,30). La cochera y el patio no cuentan.
     assert b.area_m2 == pytest.approx(8.45 * 9.3, rel=0.001)
-    assert [c.uso for c in b.circuitos] == ["iluminacion", "general"] + ["tomas-cocina"] * 2 + ["lavanderia", "bano", "cocina", "calentador"]
+    assert [c.uso for c in b.circuitos] == ["iluminacion"] * 2 + ["general"] + ["tomas-cocina"] * 2 + ["lavanderia", "bano", "cocina", "calentador"]
     assert sum(c.carga_w.valor for c in b.circuitos if c.uso in ("general", "iluminacion")) == pytest.approx(33 * b.area_m2, abs=0.2)
     assert len(b.supuestos) == 6 and all(d.estado != "confirmado" for c in b.circuitos for d in (c.carga_w, c.longitud_m, c.continua))
     res, val = calcular(servicio(), b.condiciones, b.tableros, b.circuitos)

@@ -29,6 +29,7 @@ SOFTWARE.
 from ezdxf.enums import TextEntityAlignment as TA
 
 from electricos.calc.base import con_supuestos
+from electricos.diseno.asentar import espacios
 from electricos.diseno.cuadros import REVISAR, acometida, calibre, numero
 from electricos.diseno.lienzo import Lienzo
 from electricos.modelo import Proyecto
@@ -44,12 +45,16 @@ def _v(r):
 
 
 def alto(p: Proyecto) -> float:
-    return 3.3 + (len(p.circuitos) + 1) * PASO
+    return sum((1.9 if t.alimentado_por else 3.3) + (_filas(p, t) + 1) * PASO for t in p.tableros)
+
+
+def _filas(p: Proyecto, t) -> int:
+    return len(espacios(p, t)) + sum(c.tablero_id == t.id for c in p.circuitos)
 
 
 def dibujar(z: Lienzo, p: Proyecto) -> None:
     """Hacia abajo desde (0, 0). Todo sale de los resultados guardados; lo que falta dice REVISAR."""
-    [t] = p.tableros
+    t = p.tableros[0]
     r, x = p.resultados.tableros[t.id], 2.6
 
     def txt(s: str, q, alto=L, al=TA.MIDDLE_LEFT):
@@ -84,16 +89,19 @@ def dibujar(z: Lienzo, p: Proyecto) -> None:
     txt(f"CORTOCIRCUITO DISPONIBLE {numero(corte)}{' A' if corte else ''}", (x + 0.35, -2.5))
     linea((x, -2.6), (x, -3), grosor=50)
 
-    # Barras del tablero
-    n = len(p.circuitos)
-    arriba, abajo = -3, -3.2 - (n + 1) * PASO
-    linea((x - 1.3, arriba + 0.2), (ANCHO, arriba + 0.2), (ANCHO, abajo), (x - 1.3, abajo), cerrar=True, tipo="DASHED")
-    txt(f"TABLERO {t.id}", (ANCHO - 0.1, arriba + 0.05), al=TA.MIDDLE_RIGHT)
-    barras = {"A": x - 0.12, "B": x + 0.12}
-    linea((barras["A"], arriba), (barras["B"], arriba), grosor=50)
-    for f, bx in barras.items():
-        linea((bx, arriba), (bx, abajo + 0.3), grosor=70)
-        txt(f, (bx, abajo + 0.17), al=TA.MIDDLE_CENTER)
+    def barras_de(t, arriba: float) -> tuple[dict, float]:
+        """El recuadro de un tablero con sus barras."""
+        abajo = arriba - 0.2 - (_filas(p, t) + 1) * PASO
+        linea((x - 1.3, arriba + 0.2), (ANCHO, arriba + 0.2), (ANCHO, abajo), (x - 1.3, abajo), cerrar=True, tipo="DASHED")
+        txt(f"TABLERO {t.id}", (ANCHO - 0.1, arriba + 0.05), al=TA.MIDDLE_RIGHT)
+        barras = {"A": x - 0.12, "B": x + 0.12}
+        linea((barras["A"], arriba), (barras["B"], arriba), grosor=50)
+        for f, bx in barras.items():
+            linea((bx, arriba), (bx, abajo + 0.3), grosor=70)
+            txt(f, (bx, abajo + 0.17), al=TA.MIDDLE_CENTER)
+        return barras, abajo
+    arriba = -3
+    barras, abajo = barras_de(t, arriba)
     # Neutro y tierra se unen en el principal y van al electrodo
     linea((x, -1.95), (x - 1.8, -1.95), (x - 1.8, -2.5))
     for k, m in enumerate((0.18, 0.12, 0.06)):
@@ -105,17 +113,38 @@ def dibujar(z: Lienzo, p: Proyecto) -> None:
         linea((x - 1.1, y - 0.12), (x - 0.6, y - 0.12), (x - 0.6, y + 0.12), (x - 1.1, y + 0.12), cerrar=True)
         txt("SPD", (x - 0.85, y), al=TA.MIDDLE_CENTER)
 
-    for k, c in enumerate(sorted(p.circuitos, key=lambda c: c.posiciones)):
-        q, y = p.resultados.circuitos[c.id], arriba - 0.35 - (k + 0.5) * PASO
-        for f in c.fases:
+    def salida(barras: dict, y: float, fases, proteccion: str, nombre: str, detalle: str) -> None:
+        for f in fases:
             z.circulo((barras[f], y), 0.03, CAPA)
-        linea((barras[c.fases[0]], y), (x + 0.4, y))
+        linea((barras[fases[0]], y), (x + 0.4, y))
         interruptor((x + 0.4, y))
         linea((x + 0.9, y), (x + 2.6, y))
-        a = _v(q.interruptor_a)
-        txt(f"{len(c.fases)}P-{numero(a)}{' A' if a else ''}{' AFCI' if _v(q.falla_arco) else ''}", (x + 1, y + 0.11))
-        neutro = calibre(_v(q.calibre_neutro))
-        txt(f"{c.id}  {c.descripcion.upper()}", (x + 2.75, y + 0.09))
-        carga = "" if c.uso == "bano" else f"{numero(c.carga_w.valor)} W, "
-        txt(f"{carga}{len(c.fases)} FASE{'S' if len(c.fases) > 1 else ''} {calibre(_v(q.calibre_fase))}, "
-            f"{neutro if neutro == 'SIN NEUTRO' else 'NEUTRO ' + neutro}, TIERRA {calibre(_v(q.calibre_tierra))}, TUBO {_v(q.tubo) or REVISAR}", (x + 2.75, y - 0.09), 0.08)
+        txt(proteccion, (x + 1, y + 0.11))
+        txt(nombre, (x + 2.75, y + 0.09))
+        txt(detalle, (x + 2.75, y - 0.09), 0.08)
+
+    def conductores(r, fases) -> str:
+        neutro = calibre(_v(r.calibre_neutro))
+        return (f"{len(fases)} FASE{'S' if len(fases) > 1 else ''} {calibre(_v(r.calibre_fase))}, "
+                f"{neutro if neutro == 'SIN NEUTRO' else 'NEUTRO ' + neutro}, TIERRA {calibre(_v(r.calibre_tierra))}")
+
+    for t in p.tableros:
+        if t.alimentado_por:
+            arriba = abajo - 1.7
+            linea((x, arriba + 0.6), (x, arriba), grosor=50)
+            txt(f"VIENE DEL TABLERO {t.alimentado_por}", (x, arriba + 0.72), al=TA.MIDDLE_CENTER)
+            barras, abajo = barras_de(t, arriba)
+        k = 0
+        for id_ in espacios(p, t):
+            q, m = p.resultados.tableros[id_], next(h for h in p.tableros if h.id == id_).longitud_alimentador_m.valor
+            a = _v(q.interruptor_a)
+            salida(barras, arriba - 0.35 - (k + 0.5) * PASO, "AB", f"2P-{numero(a)}{' A' if a else ''}", f"{id_}  TABLERO {id_}",
+                   f"{conductores(q, 'AB')}, LONGITUD {numero(m, 1)}{' m' if m else ''}, TUBO {REVISAR}")
+            k += 1
+        for c in sorted((c for c in p.circuitos if c.tablero_id == t.id), key=lambda c: c.posiciones):
+            q = p.resultados.circuitos[c.id]
+            a = _v(q.interruptor_a)
+            carga = "" if c.uso == "bano" else f"{numero(c.carga_w.valor)} W, "
+            salida(barras, arriba - 0.35 - (k + 0.5) * PASO, c.fases, f"{len(c.fases)}P-{numero(a)}{' A' if a else ''}{' AFCI' if _v(q.falla_arco) else ''}",
+                   f"{c.id}  {c.descripcion.upper()}", f"{carga}{conductores(q, c.fases)}, TUBO {_v(q.tubo) or REVISAR}")
+            k += 1

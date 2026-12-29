@@ -254,8 +254,8 @@ class Motor:
             por_fase = {f: sum(demandas[c.id] / len(c.fases) for c in circuitos if f in c.fases) for f in "AB"}
             amperios = max(por_fase.values()) / fp / self.servicio.volts_fase_neutro
         res_a = r.resultado(None if amperios is None else round(amperios, 1), ["corriente", "demanda-suma"], [res_d, cond.factor_potencia], falta)
-        reglas_i = ["protecciones-normalizadas"] + (["servicio-minimo"] if principal else [])
-        interruptor = None if falta else self.protege(max(amperios, r.valor("servicio-minimo", "minimo_a") if principal else 0))
+        reglas_i = ["protecciones-normalizadas", "servicio-minimo" if principal else "criterio-tableros"]
+        interruptor = None if falta else self.protege(max(amperios, r.valor("servicio-minimo", "minimo_a") if principal else r.valor("criterio-tableros", "alimentador_min_a")))
         res_i = r.resultado(interruptor, reglas_i, [res_a], falta or "Mayor que las protecciones de la tabla")
         # Alimentador
         v = r.por_id["servicio-vivienda"].parametros

@@ -90,7 +90,11 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 79 | En teléfono el menú va abajo con nombres, y se oculta sobre los planos | Los íconos solos no se entendían y el plano necesita el espacio |
 | 80 | El logo es una casa cuyas ventanas y puerta forman un tomacorriente. Está en `web/src/logo.svg` | Se reconoce hasta en 16 px |
 | 81 | El nombre de cada planta sale del título escrito junto a ella, y las plantas se ordenan de abajo hacia arriba. Sin títulos se avisa y la persona las nombra | El tablero, el medidor y las salidas de afuera van en la más baja. Antes se ordenaban por cantidad de líneas y el tablero podía quedar arriba |
-| 82 | Por lo menos un circuito de iluminación por planta | Una avería no deja a oscuras toda la casa. Es costumbre y no norma: falta que lo confirmen los ingenieros |
+| 82 | Cada planta tiene sus circuitos de luces, uno por cada 60 m² (unas 15 salidas), y también los suyos de tomacorrientes y de baños | Es la costumbre de la oficina, según el dueño del proyecto: en una planta grande las luces no van en un solo circuito. Los 60 m² son un supuesto y están en una regla. Todos juntos llevan la misma carga que antes |
+| 83 | Una planta alta de 60 m² o más lleva su propio tablero, alimentado desde el principal con 60 A como mínimo | Es costumbre de la oficina, según el dueño: el tablero principal queda más corto y los cables no viajan tanto. Los dos números son supuestos y están en una regla |
+| 84 | Cada circuito sale del tablero de la planta donde tiene más salidas; no se elige a mano | Al mover, agregar o quitar un tablero, todo lo demás se acomoda solo |
+| 85 | Una instalación ya guardada conserva sus circuitos de luces y baños cuando cambia un criterio. Los nuevos salen al proponer de nuevo | Si no, aparecerían circuitos vacíos que impiden aprobar |
+| 86 | Si en la mayoría de las casas corregidas quitan el segundo tablero, el programa sugiere dejar uno solo | Así la costumbre real de la oficina corrige el supuesto |
 
 ## Verificado en documentación o código oficial
 

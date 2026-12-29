@@ -20,7 +20,7 @@ DE_FACHADA = ("toma-exterior", "medidor")
 
 class Operacion(Modelo):
     accion: Literal["agregar", "mover", "eliminar", "cambiar"]
-    id: Id | None = Field(default=None, max_length=60, description="El dispositivo. T1 es el tablero, que solo se puede mover. En «agregar» puede ser un nombre temporal que empiece con «n».")
+    id: Id | None = Field(default=None, max_length=60, description="El dispositivo. T1 es el tablero principal, que solo se puede mover. T2 y los siguientes son de otras plantas. En «agregar» puede ser un nombre temporal que empiece con «n».")
     tipo: str | None = Field(default=None, max_length=40, description="Solo en agregar y cambiar.")
     nivel_id: Id | None = Field(default=None, description="La planta. Solo hace falta si hay varias.")
     # MCP entrega listas ya leídas de JSON; el contrato estricto usa tuplas.
@@ -39,8 +39,7 @@ class _Estado:
         self.p = p
         self.piezas = {d.id: dict(id=d.id, nivel_id=d.nivel_id, tipo=d.tipo, posicion=d.posicion, rotacion_grados=d.rotacion_grados, altura_m=d.altura_m.valor,
                                   circuito_id=d.circuito_id, controla=list(d.controla)) for d in p.dispositivos}
-        t = p.tableros[0]
-        self.tablero = t.posicion and dict(nivel_id=t.nivel_id, posicion=t.posicion, rotacion_grados=t.rotacion_grados)
+        self.tableros = {t.id: dict(id=t.id, nivel_id=t.nivel_id, posicion=t.posicion, rotacion_grados=t.rotacion_grados) for t in p.tableros if t.posicion}
         self.nombres: dict[str, str] = {}
 
     def nuevo_id(self) -> str:
@@ -101,7 +100,19 @@ class _Estado:
         return list(dict.fromkeys(ids))
 
     def hacer(self, o: Operacion) -> None:
-        tipos = {k for k in catalogo().tipos if k != "tablero"}
+        principal = self.p.tableros[0].id
+        if o.accion == "agregar" and o.tipo == TABLERO:
+            nivel = self.nivel(o.nivel_id, None)
+            if not o.posicion:
+                raise NoSePuede("para agregar hacen falta tipo y posicion")
+            if principal not in self.tableros or any(t["nivel_id"] == nivel for t in self.tableros.values()):
+                raise NoSePuede("esa planta ya tiene tablero, o falta ubicar el principal")
+            id_ = next(i for k in range(2, 100) if (i := f"T{k}") not in self.tableros)
+            self.tableros[id_] = {"id": id_, **self.ubicar(TABLERO, nivel, o.posicion)}
+            if o.id:
+                self.nombres[o.id] = id_
+            return
+        tipos = {k for k in catalogo().tipos if k != TABLERO}
         if o.tipo is not None and o.tipo not in tipos:
             raise NoSePuede(f"el tipo {o.tipo} no existe")
         if o.accion == "agregar":
@@ -116,10 +127,14 @@ class _Estado:
                 self.nombres[o.id] = pieza["id"]
             return
         id_ = self.nombres.get(o.id, o.id)
-        if id_ in ("T1", TABLERO):
+        if id_ in (principal, TABLERO, *self.tableros):
+            id_ = principal if id_ == TABLERO else id_
+            if o.accion == "eliminar" and id_ != principal:
+                del self.tableros[id_]
+                return
             if o.accion != "mover" or not o.posicion:
-                raise NoSePuede("el tablero solo se puede mover, y hace falta posicion")
-            self.tablero = self.ubicar("tablero", self.nivel(o.nivel_id, self.tablero and self.tablero["nivel_id"]), o.posicion)
+                raise NoSePuede("un tablero solo se puede mover, y hace falta posicion")
+            self.tableros[id_] = {"id": id_, **self.ubicar(TABLERO, self.nivel(o.nivel_id, self.tableros.get(id_, {}).get("nivel_id")), o.posicion)}
             return
         if (d := self.piezas.get(id_)) is None:
             raise NoSePuede(f"no hay ningún dispositivo {o.id}")
@@ -155,7 +170,7 @@ def aplicar(p: Proyecto, operaciones: list[Operacion]) -> tuple[dict, list[str]]
             e.hacer(o)
         except NoSePuede as x:
             errores.append(f"Operación {i}: {x}")
-    return {"dispositivos": list(e.piezas.values()), "tablero": e.tablero or None}, errores
+    return {"dispositivos": list(e.piezas.values()), "tableros": list(e.tableros.values())}, errores
 
 
 def contar(antes: list[Dispositivo], despues: list[Dispositivo]) -> dict[str, int]:

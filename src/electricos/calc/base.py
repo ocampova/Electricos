@@ -49,11 +49,18 @@ def area_construida(p: Proyecto, excluidos: list[str]) -> float:
     return total
 
 
+def area_por_planta(p) -> dict[str, float]:
+    """Lo que hay que iluminar en cada planta, de abajo hacia arriba: los cuartos bajo techo, cochera incluida."""
+    areas = {n.id: sum(Polygon(r.poligono).area for r in p.recintos if r.nivel_id == n.id and not r.exterior.valor) for n in p.niveles}
+    return {k: v for k, v in areas.items() if v}
+
+
 def _prop[T](t: type[T], valor, origen: str) -> Dato:
     return Dato[t](valor=valor, estado="propuesto" if valor is not None else "revisar", origen=origen)
 
 
-def circuitos_base(p: Proyecto, reglas: Reglas | None = None) -> Base:
+def circuitos_base(p: Proyecto, reglas: Reglas | None = None, hay: dict[str, int] | None = None) -> Base:
+    """`hay` son los circuitos que ya tiene la instalación, por uso: un criterio nuevo no le agrega circuitos vacíos."""
     r = reglas or cargar()
     minimos, general = r.por_id["circuitos-minimos"].parametros, r.por_id["carga-general"].parametros
     condiciones, supuestos = con_supuestos(p.requisitos.condiciones)
@@ -77,13 +84,18 @@ def circuitos_base(p: Proyecto, reglas: Reglas | None = None) -> Base:
     # La carga por área es de luces y tomacorrientes juntos: se reparte igual entre todos sus circuitos.
     va = area * general["va_por_m2"]
     cuantos = max(minimos["cantidad"]["iluminacion"] + minimos["cantidad"]["general"], math.ceil(va / general["va_por_circuito"] - 1e-9))
-    pisos = len({x.nivel_id for x in p.recintos if not x.exterior.valor})
-    de_luz = min(max(minimos["cantidad"]["iluminacion"], cuantos // 4, pisos), cuantos - minimos["cantidad"]["general"])
-    for uso, nombre, n in (("iluminacion", "Iluminación", de_luz), ("general", "Tomacorrientes generales", cuantos - de_luz)):
+    plantas, hay = area_por_planta(p), hay or {}
+    para_luz = min(max(minimos["cantidad"]["iluminacion"], cuantos // 4), cuantos - minimos["cantidad"]["general"])
+    # Las luces se reparten en más circuitos por planta, pero entre todos llevan la misma carga.
+    de_luz = hay.get("iluminacion") or max(para_luz, sum(math.ceil(a / r.valor("criterio-circuitos", "luces_cada_m2") - 1e-9) for a in plantas.values()))
+    de_toma = max(cuantos - para_luz, hay.get("general") or len(plantas))
+    for uso, nombre, n, parte in (("iluminacion", "Iluminación", de_luz, para_luz), ("general", "Tomacorrientes generales", de_toma, cuantos - para_luz)):
         for i in range(n):
-            agregar(f"{nombre} {i + 1}" if n > 1 else nombre, uso, _prop(Positivo, round(va / cuantos, 1), "área construida"), 120, con_neutro)
+            agregar(f"{nombre} {i + 1}" if n > 1 else nombre, uso, _prop(Positivo, round(va * parte / cuantos / n, 1), "área construida"), 120, con_neutro)
     for uso, nombre in (("tomas-cocina", "Tomacorrientes de cocina"), ("lavanderia", "Lavandería"), ("bano", "Baños")):
         n = minimos["cantidad"][uso]
+        if uso == "bano":  # uno por planta con baños
+            n = hay.get(uso) or max(n, len({x.nivel_id for x in p.recintos if x.tipo.valor == "bano"}))
         for i in range(n):
             agregar(f"{nombre} {i + 1}" if n > 1 else nombre, uso, _prop(Positivo, minimos["carga_va"].get(uso), reglamento), 120, con_neutro)
 

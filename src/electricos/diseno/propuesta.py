@@ -9,8 +9,9 @@ from types import SimpleNamespace
 import shapely
 from shapely import LineString, Point, Polygon
 
+from electricos.calc.base import area_por_planta
 from electricos.calc.reglas import cargar
-from electricos.diseno.asentar import asentar, circuitos_de
+from electricos.diseno.asentar import asentar, circuitos_de, otro_tablero
 from electricos.diseno.catalogo import catalogo, clase
 from electricos.diseno.criterios import Criterios, aplicar, separacion_luces
 from electricos.diseno.paredes import Pared, fachada
@@ -43,7 +44,7 @@ class Proponente:
         for d in p.dispositivos:
             self.ocupados[d.nivel_id].append(d.posicion)
         self._usados, self._n = set(usados), 0
-        self.tablero: tuple[str, Punto, float] | None = None
+        self.tableros: dict[str, tuple[Punto, float]] = {}  # por planta; el principal va de primero
         self.paredes, self.fachadas = {}, {}
         for n in p.niveles:
             suyas = [a for a in p.aberturas if a.nivel_id == n.id]
@@ -344,12 +345,24 @@ class Proponente:
             toma = self.en_pared("toma-tv", r, s, "televisor")
             self.en_pared("telecom", r, self.paredes[r.id].lugar(toma.posicion) + APARTE + 0.03, "telecomunicaciones", altura=toma.altura_m.valor)
 
-    def poner_tablero(self) -> None:
-        reg, primero = self.r.por_id["ubicacion-tablero"].parametros, self.p.niveles[0].id
-        opciones = {*PARA_TABLERO, *([self.criterios.tablero] if self.criterios.tablero else [])} - set(reg["prohibidos"])
+    def poner_tableros(self) -> None:
+        """El principal en la planta más baja, y otro en cada planta alta grande."""
+        primero, *otras = [n.id for n in self.p.niveles]
+        self._tablero(primero, self.criterios.tablero)
+        if primero in self.tableros and not self.criterios.un_tablero:
+            areas = area_por_planta(self.p)
+            for n in otras:
+                if areas.get(n, 0) >= self.r.valor("criterio-tableros", "planta_desde_m2"):
+                    self._tablero(n, None)
+
+    def _tablero(self, nivel: str, preferido: str | None) -> None:
+        reg = self.r.por_id["ubicacion-tablero"].parametros
+        opciones = {*PARA_TABLERO, *([preferido] if preferido else [])} - set(reg["prohibidos"])
+        # Los de arriba, cerca del principal: el cable entre los dos sale más corto.
+        principal = next(iter(self.tableros.values()), None)
         mejor = None
         for r in self.p.recintos:
-            if r.nivel_id != primero or r.tipo.valor not in opciones or r.exterior.valor:
+            if r.nivel_id != nivel or r.tipo.valor not in opciones or r.exterior.valor:
                 continue
             w = self.paredes[r.id]
             for a, b in w.tramos(ventanas=True):
@@ -361,7 +374,7 @@ class Proponente:
                         for i in range(1, 8):
                             s = x0 + reg["ancho_m"] / 2 + (x1 - x0 - reg["ancho_m"]) * (i - 1) / 6
                             punto, giro = w.punto(s)
-                            if not self._desocupado(primero, punto):
+                            if not self._desocupado(nivel, punto):
                                 continue
                             g = math.radians(giro)
                             u, v = (math.cos(g), math.sin(g)), (-math.sin(g), math.cos(g))
@@ -369,14 +382,15 @@ class Proponente:
                             frente = Polygon([(punto[0] + u[0] * x + v[0] * y, punto[1] + u[1] * x + v[1] * y) for x, y in ((-m, 0), (m, 0), (m, d), (-m, d))])
                             cabe = Polygon(r.poligono).buffer(0.02).contains(frente)
                             estorba = any(k.recinto_id == r.id and frente.buffer(0.3).contains(Point(k.posicion)) for k in self.p.muebles)
-                            nota = not cabe, estorba, r.tipo.valor != self.criterios.tablero, PARA_TABLERO.index(r.tipo.valor) if r.tipo.valor in PARA_TABLERO else -1, r.id, i
+                            nota = not cabe, estorba, r.tipo.valor != preferido, PARA_TABLERO.index(r.tipo.valor) if r.tipo.valor in PARA_TABLERO else -1, *((round(math.dist(punto, principal[0]), 2),) if principal else ()), r.id, i
                             if mejor is None or nota < mejor[0]:
                                 mejor = nota, r, punto, giro, s
         if mejor:
             _, r, punto, giro, s = mejor
-            self.tablero = primero, punto, giro
-            self.ocupados[primero] += [punto, *(self.paredes[r.id].punto(s + k)[0] for k in (-0.2, 0.2))]
-            self.en_pared("caja-telecom", r, s + 0.55, "telecomunicaciones")
+            self.tableros[nivel] = punto, giro
+            self.ocupados[nivel] += [punto, *(self.paredes[r.id].punto(s + k)[0] for k in (-0.2, 0.2))]
+            if principal is None:
+                self.en_pared("caja-telecom", r, s + 0.55, "telecomunicaciones")
 
 
 def _en_orden(recintos: list[Recinto], niveles: list[str], inicio: Punto) -> list[Recinto]:
@@ -392,6 +406,17 @@ def _en_orden(recintos: list[Recinto], niveles: list[str], inicio: Punto) -> lis
     return lista
 
 
+def _por_planta(ids: list[str], salidas: dict[str, int]) -> list[tuple[list[str], list[str]]]:
+    """Reparte circuitos entre las plantas según sus salidas, por lo menos uno a cada una. Si no alcanzan, son de todas."""
+    if len(ids) < len(salidas):
+        return [(list(salidas), ids)]
+    cuantos = dict.fromkeys(salidas, 1)
+    for _ in range(len(ids) - len(salidas) if salidas else 0):
+        cuantos[max(cuantos, key=lambda n: salidas[n] / cuantos[n])] += 1
+    quedan = iter(ids)
+    return [([n], [next(quedan) for _ in range(k)]) for n, k in cuantos.items()]
+
+
 def _circuitos(pr: Proponente, circuitos: list[Circuito]) -> None:
     """Asigna cada salida a un circuito. Los de cocina, baño, lavandería y equipos son exclusivos."""
     por_uso = defaultdict(list)
@@ -400,7 +425,7 @@ def _circuitos(pr: Proponente, circuitos: list[Circuito]) -> None:
     tipos = {r.id: r.tipo.valor for r in pr.p.recintos}
     de_cocina, k = pr.r.valor("tomas-encimera", "recintos_circuito"), 0
     asignado: dict[str, str] = {}
-    comunes = {uso: defaultdict(list) for uso in ("general", "iluminacion", "humo")}
+    comunes = {uso: defaultdict(list) for uso in ("general", "iluminacion", "humo", "bano")}
     for d in pr.salida:
         if d.circuito_id or clase(d.tipo) not in ("toma", "luz", "detector"):
             continue
@@ -412,27 +437,25 @@ def _circuitos(pr: Proponente, circuitos: list[Circuito]) -> None:
             asignado[d.id] = por_uso["tomas-cocina"][k % len(por_uso["tomas-cocina"])]
             k += 1
         elif tipo == "bano" and por_uso["bano"]:
-            asignado[d.id] = por_uso["bano"][0]
+            comunes["bano"][d.recinto_id].append(d.id)
         elif (tipo == "cuarto-pilas" or d.procedencia.metodo == "lavanderia") and por_uso["lavanderia"]:
             asignado[d.id] = por_uso["lavanderia"][0]
         else:
             comunes["general"][d.recinto_id or d.nivel_id].append(d.id)
-    inicio = pr.tablero[1] if pr.tablero else (0.0, 0.0)
-    pisos = [n.id for n in pr.p.niveles if any(d.nivel_id == n.id and clase(d.tipo) == "luz" for d in pr.salida)]
-    # Lo de afuera va con su planta, para que un circuito no salte de una a otra sin necesidad.
-    orden = [x for n in pr.p.niveles for x in (n.id, *(r.id for r in _en_orden(pr.p.recintos, [n.id], inicio)))]
+    # Lo de afuera va con su planta. Cada planta tiene sus circuitos, si alcanzan.
+    inicio = next(iter(pr.tableros.values()), ((0.0, 0.0), 0))
+    orden = {n.id: [n.id, *(r.id for r in _en_orden(pr.p.recintos, [n.id], pr.tableros.get(n.id, inicio)[0]))] for n in pr.p.niveles}
     for uso, por_recinto in comunes.items():
         if not (ids := por_uso[uso]):
             continue
-        if uso == "iluminacion" and len(ids) == len(pisos) > 1:  # una avería no deja a oscuras toda la casa
-            asignado.update({d.id: ids[pisos.index(d.nivel_id)] for d in pr.salida if clase(d.tipo) == "luz"})
-            continue
-        total, llevamos = sum(map(len, por_recinto.values())), 0
-        for r in orden:
-            suyos = por_recinto.get(r, [])
-            g = ids[min(len(ids) - 1, int((llevamos + len(suyos) / 2) * len(ids) / max(total, 1)))]
-            asignado.update(dict.fromkeys(suyos, g))
-            llevamos += len(suyos)
+        cuenta = {n: k for n, l in orden.items() if (k := sum(len(por_recinto.get(r, [])) for r in l))}
+        for plantas, suyas in _por_planta(ids, cuenta):
+            total, llevamos = sum(cuenta[n] for n in plantas), 0
+            for r in (r for n in plantas for r in orden[n]):
+                suyos = por_recinto.get(r, [])
+                g = suyas[min(len(suyas) - 1, int((llevamos + len(suyos) / 2) * len(suyas) / total))]
+                asignado.update(dict.fromkeys(suyos, g))
+                llevamos += len(suyos)
     pr.salida = [d.model_copy(update={"circuito_id": asignado[d.id]}) if d.id in asignado else d for d in pr.salida]
     de = {d.id: d.circuito_id for d in pr.salida}
     pr.salida = [d.model_copy(update={"circuito_id": de[d.controla[0]]}) if d.controla else d for d in pr.salida]
@@ -444,7 +467,7 @@ def proponer(campos: dict, criterios: Criterios | None = None) -> dict:
     pr = Proponente(SimpleNamespace(**campos), criterios=criterios)
     tableros, circuitos, _ = circuitos_de(campos)
     pr.tomas()
-    pr.poner_tablero()
+    pr.poner_tableros()
     pr.exterior()
     pr.luces()
     if any(c.uso == "humo" for c in circuitos):
@@ -456,9 +479,10 @@ def proponer(campos: dict, criterios: Criterios | None = None) -> dict:
     pr.telecom()
     aplicar(pr, pr.criterios)
     _circuitos(pr, circuitos)
-    if pr.tablero and tableros:
-        nivel, punto, giro = pr.tablero
-        tableros = [tableros[0].model_copy(update={"nivel_id": nivel, "posicion": punto, "rotacion_grados": giro})]
+    if pr.tableros and tableros:
+        (nivel, (punto, giro)), *otros = pr.tableros.items()
+        tableros = [tableros[0].model_copy(update={"nivel_id": nivel, "posicion": punto, "rotacion_grados": giro}),
+                    *(otro_tablero(f"T{i}", n, *lugar, tableros[0].id) for i, (n, lugar) in enumerate(otros, 2))]
     return asentar({**campos, "dispositivos": pr.salida, "tableros": tableros, "circuitos": circuitos})
 
 

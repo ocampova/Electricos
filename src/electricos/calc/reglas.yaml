@@ -283,6 +283,20 @@
   descripcion: Los circuitos de 120 V de uso general llevan al menos 20 A y calibre 12, aunque la norma permita menos.
   parametros: {calibre: "12", interruptor_a: 20, usos: [iluminacion, general, humo, fijo, incluida, motor, climatizacion]}
 
+- id: criterio-circuitos
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Cada planta tiene sus propios circuitos de luces, uno por cada cierta área.
+  parametros: {luces_cada_m2: 60}
+
+- id: criterio-tableros
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Una planta alta grande lleva su propio tablero, alimentado desde el principal. Así los circuitos son más cortos.
+  parametros: {planta_desde_m2: 60, alimentador_min_a: 60}
+
 - id: criterio-luces
   norma: Criterio de diseño
   edicion: "1"

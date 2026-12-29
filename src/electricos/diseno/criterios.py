@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pydantic import Field
 from shapely import Polygon
 
+from electricos.calc.base import area_por_planta
 from electricos.calc.reglas import cargar
 from electricos.diseno.catalogo import catalogo
 from electricos.modelo import Modelo, Proyecto
@@ -33,6 +34,7 @@ class Criterios(Modelo):
     quitar: dict[str, list[str]] = Field(default_factory=dict, description="Por tipo de cuarto, lo que no se propone.")
     agregar: dict[str, dict[str, int]] = Field(default_factory=dict, description="Por tipo de cuarto, lo que se agrega y cuánto.")
     tablero: str | None = Field(default=None, description="El tipo de cuarto preferido para el tablero.")
+    un_tablero: bool = Field(default=False, description="No proponer otro tablero en las plantas altas.")
 
 
 @dataclass(frozen=True)
@@ -110,6 +112,11 @@ def _votos(c: Casa) -> dict[str, tuple[bool, object]]:
         ra, rb = (recinto_de(t[0], [r for r in p.recintos if r.nivel_id == t[1]]) for p, t in ((c.propuesto, a), (c.final, b)))
         if rb and rb.tipo.valor:
             votos["tablero"] = not ra or ra.tipo.valor != rb.tipo.valor, rb.tipo.valor
+    if a[0] and sabe("tablero"):
+        # Solo opina una casa con una planta alta tan grande como para llevar el suyo.
+        areas, desde = area_por_planta(c.final), cargar().valor("criterio-tableros", "planta_desde_m2")
+        if grandes := {n.id for n in c.final.niveles if n.id != b[1] and areas.get(n.id, 0) >= desde}:
+            votos["tableros"] = not grandes & {t.nivel_id for t in c.final.tableros if t.posicion}, True
     return votos
 
 
@@ -128,6 +135,9 @@ def _con(base: Criterios, clave: str, valores: list) -> tuple[Criterios, dict] |
     if que == "tablero":
         c.tablero, n = Counter(valores).most_common(1)[0]
         return (c, {"cuarto": c.tablero}) if n >= len(valores) * MIN_PARTE else None
+    if que == "tableros":
+        c.un_tablero = True
+        return c, {}
     cuarto, tipo = partes
     if que == "quitar":
         c.quitar[cuarto] = sorted({*c.quitar.get(cuarto, []), tipo})
@@ -156,7 +166,8 @@ def diferencia(propuesto: Proyecto, final: Proyecto) -> float:
         movidos = min(lejos, len(libres))
         total += 0.5 * movidos + (lejos - movidos) + (len(libres) - movidos)
     ta, tb = (p.tableros[0].posicion if p.tableros else None for p in (propuesto, final))
-    return total + 0.5 * bool(ta and tb and math.dist(ta, tb) > CERCA)
+    otros = [sum(bool(t.posicion) for t in p.tableros[1:]) for p in (propuesto, final)]
+    return total + 0.5 * bool(ta and tb and math.dist(ta, tb) > CERCA) + abs(otros[0] - otros[1])
 
 
 def _medir(casas: list[Casa], c: Criterios) -> tuple[list[float], int]:
@@ -206,7 +217,7 @@ def describir(c: Criterios) -> list[dict]:
             + [{"que": "luces", "cuarto": k, "valor": v} for k, v in sorted(c.luces_cada_m.items())]
             + [{"que": "quitar", "cuarto": k, "tipo": t} for k, v in sorted(c.quitar.items()) for t in v]
             + [{"que": "agregar", "cuarto": k, "tipo": t, "valor": n} for k, v in sorted(c.agregar.items()) for t, n in sorted(v.items())]
-            + ([{"que": "tablero", "cuarto": c.tablero}] if c.tablero else []))
+            + ([{"que": "tablero", "cuarto": c.tablero}] if c.tablero else []) + ([{"que": "tableros"}] if c.un_tablero else []))
 
 
 def separacion_luces(c: Criterios, cuarto: str | None, afuera: bool) -> float:

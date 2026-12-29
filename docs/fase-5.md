@@ -59,7 +59,7 @@ Salen de un solo proyecto real, un edificio de apartamentos. Son valores en `cal
 ## Limitaciones
 
 - El medidor lo ubica la persona. Sin él, la longitud y la caída de la acometida quedan en `REVISAR`.
-- Un solo tablero: diseña un apartamento a la vez, no el edificio.
+- Diseña una vivienda a la vez, no el edificio. Una planta alta grande lleva su propio tablero.
 - Las rayas de conductores no cuentan los retornos de los apagadores.
 - Las instalaciones hechas antes de separar la iluminación deben proponerse de nuevo y aprobarse otra vez.
 - Solo DXF. El DWG necesita ODA, que no está instalado.

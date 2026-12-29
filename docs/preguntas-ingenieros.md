@@ -49,4 +49,6 @@ Nada de esto detiene el trabajo: hay un valor habitual en uso.
 16. ¿Prefieren la arquitectura copiada en el archivo eléctrico o como referencia externa?
 17. Las alturas y separaciones se tomaron de un proyecto de apartamentos. ¿Cuáles cambian en una casa?
 18. ¿Cuántas horas toma hoy un plano eléctrico de vivienda, hecho a mano?
-19. Una casa de dos plantas sale con un circuito de luces por planta. ¿Ponen más en una casa grande?
+19. ¿Cuántas salidas de luces ponen como máximo en un circuito? Hoy sale un circuito por cada 60 m² de cada planta, unas 15 salidas.
+20. ¿Desde qué tamaño ponen un tablero en la planta alta, y con qué interruptor lo alimentan? Hoy es desde 60 m² y con 60 A como mínimo.
+21. ¿Suman la caída de tensión del alimentador del segundo tablero con la de sus circuitos? Hoy cada tramo se compara por aparte con el máximo.

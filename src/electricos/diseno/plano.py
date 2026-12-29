@@ -100,12 +100,21 @@ def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: d
             z.texto(" ".join(rotulo), _hacia(d, 0.36), 0.09, "textos-luces" if _de_luces(d) else "textos-tomas", TA.MIDDLE_CENTER if t.muro else TA.MIDDLE_LEFT)
     for a, b in _control(suyos):
         z.arco(*_acortar(_hacia(a, 0.14) if clase(a.tipo) == "apagador" else a.posicion, b.posicion, 0.12), "control", tipo="DASHED")
-    [t] = p.tableros
-    if t.nivel_id == n.id and t.posicion:
+    por_id = {t.id: t for t in p.tableros}
+    for t in (t for t in p.tableros if t.nivel_id == n.id and t.posicion):
         z.simbolo(bloques["tablero"], t.posicion, t.rotacion_grados, "tablero", {"ID": t.id})
         g = math.radians(t.rotacion_grados)
         z.texto(t.id, (t.posicion[0] - math.sin(g) * 0.24, t.posicion[1] + math.cos(g) * 0.24), LETRA, "tablero", TA.MIDDLE_CENTER)
+        # Lo que une dos tableros de distinta planta es una flecha en cada una.
+        for otro in p.tableros:
+            if otro.posicion and otro.nivel_id != n.id and (otro.alimentado_por == t.id or t.alimentado_por == otro.id):
+                g, q = math.radians(t.rotacion_grados + 45), otro.posicion
+                if math.dist(q, t.posicion) < 0.8:  # uno encima del otro: la flecha sale hacia el cuarto
+                    q = t.posicion[0] - math.sin(g), t.posicion[1] + math.cos(g)
+                _flecha(z, t.posicion, q, f"{'VA A' if otro.alimentado_por == t.id else 'VIENE DE'} {otro.id}", "tablero")
+    de = {c.id: por_id[c.tablero_id] for c in p.circuitos}
     for c, lista in tramos.items():
+        t = de[c]
         r = p.resultados.circuitos[c].conductores_totales
         for desde, hasta, _ in lista:
             if not (b := suyos.get(hasta)):
@@ -119,6 +128,7 @@ def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: d
             elif t.posicion:  # el cable que viene del tablero, o de otra planta, es una flecha
                 _flecha(z, _cuerpo(b), t.posicion, f"{t.id}-{c}", capa)
     medidor = next((d for d in suyos.values() if d.tipo == "medidor"), None)
+    t = p.tableros[0]
     if medidor and t.nivel_id == n.id and t.posicion:
         a, b = _cuerpo(medidor), t.posicion
         z.linea(a, (b[0], a[1]), b, capa="tablero", grosor=50, tipo="DASHED")
@@ -170,7 +180,7 @@ ALTO_MARCA = 0.8
 
 
 def _alto(p: Proyecto) -> float:
-    return ALTO_MARCA + 0.6 + 14 * FILA + 0.5 + 0.3 + (len(p.circuitos) + 5) * FILA + 0.8 + (len(cuadros.simbologia(p)) + 1) * FILA * 1.6 + 0.8 + 8 * FILA
+    return ALTO_MARCA + 0.6 + 14 * FILA + (len(p.circuitos) + 7 * len(p.tableros)) * FILA + 1.3 * len(p.tableros) + 0.3 + (len(cuadros.simbologia(p)) + 1) * FILA * 1.6 + 0.8 + 8 * FILA
 
 
 def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
@@ -180,9 +190,12 @@ def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
     y = -ALTO_MARCA
     y = min(_tabla(z, ANCHO - 6, y, "TABLA B: RESUMEN DE LA ACOMETIDA", [list(f) for f in cuadros.resumen(p, condiciones)], [3, 3]),
             _notas(z, 0, y, cuadros.notas(p, condiciones, supuestos), ANCHO - 6.6))
-    [t] = p.tableros
-    y = _tabla(z, 0, y - 0.5, f"TABLERO {t.id}, 120/240 V, 1 FASE, 3 HILOS", [cuadros.CIRCUITOS, *cuadros.de_circuitos(p, condiciones)], ANCHOS)
-    y = _tabla(z, 0, y - 0.2, "", [list(f) for f in cuadros.del_tablero(p, condiciones)], [4.3, 3])
+    plantas = {n.id: n.nombre.upper() for n in p.niveles}
+    for t in p.tableros:
+        titulo = f"TABLERO {t.id}, 120/240 V, 1 FASE, 3 HILOS"
+        titulo += f", {plantas[t.nivel_id]}{f', VIENE DE {t.alimentado_por}' if t.alimentado_por else ''}" if len(p.tableros) > 1 else ""
+        y = _tabla(z, 0, y - 0.5, titulo, [cuadros.CIRCUITOS, *cuadros.de_circuitos(p, condiciones, t)], ANCHOS)
+        y = _tabla(z, 0, y - 0.2, "", [list(f) for f in cuadros.del_tablero(p, condiciones, t)], [4.3, 3])
     _tabla(z, 0, y - 0.5, "SIMBOLOGÍA Y ALTURA DE MONTAJE", [list(f) for f in cuadros.simbologia(p)], [0.8, 4, 1.8], bloques=bloques)
 
 

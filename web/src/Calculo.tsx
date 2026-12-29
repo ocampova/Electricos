@@ -5,7 +5,7 @@ import { ALCANCE, EQUIPOS } from "./Datos";
 
 interface Resultado { valor: number | string | boolean | null; motivo: string | null }
 type Resultados = Record<string, Resultado>;
-interface Circuito { id: string; descripcion: string; uso: string; volts: number; fases: string[]; carga_w: { valor: number | null }; resultados: Resultados }
+interface Circuito { id: string; tablero_id: string; descripcion: string; uso: string; volts: number; fases: string[]; carga_w: { valor: number | null }; resultados: Resultados }
 interface Cuadro {
   numero: number;
   aprobados: boolean;
@@ -65,6 +65,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
       </main>
     );
   const t = c.tableros[0]?.resultados;
+  const otros = c.tableros.slice(1);
   if (!t)
     return (
       <main className="pagina angosta">
@@ -78,6 +79,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
   const faltas = new Map<string, string[]>();
   const anotar = (motivo: string | null, quien: string) => motivo && faltas.set(motivo, [...new Set([...(faltas.get(motivo) ?? []), quien])]);
   for (const v of Object.values(t)) if (v && v.valor === null) anotar(v.motivo, "Tablero principal");
+  for (const x of otros) for (const v of Object.values(x.resultados)) if (v && v.valor === null) anotar(v.motivo, `Tablero ${x.id}`);
   for (const x of c.circuitos)
     for (const k of ["interruptor_a", "calibre_fase", "calibre_neutro", "tubo", "caida_pct"]) if (x.resultados[k].valor === null && x.uso !== "bano") anotar(x.resultados[k].motivo, x.descripcion);
   const supuestos = Object.entries(c.supuestos).map(([k, v]) => SUPUESTOS[k]?.(v) ?? k);
@@ -109,9 +111,33 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
         </p>
       )}
 
-      <section>
-        <h2>Circuitos</h2>
-        <div className="tabla" tabIndex={0} role="region" aria-label="Circuitos del tablero">
+      {otros.length > 0 && (
+        <section>
+          <h2>Otros tableros</h2>
+          <p className="suave">Los alimenta el principal, y su carga ya está en la demanda de arriba.</p>
+          <div className="tabla" tabIndex={0} role="region" aria-label="Otros tableros">
+            <table>
+              <thead><tr><th scope="col">Tablero</th><th scope="col" className="num">Demanda</th><th scope="col" className="num">Protección</th><th scope="col">Fase, neutro y tierra (AWG)</th><th scope="col" className="num">Caída</th></tr></thead>
+              <tbody>
+                {otros.map(({ id, resultados: x }) => (
+                  <tr key={id}>
+                    <th scope="row">{id}</th>
+                    <td className="num"><Valor r={x.demanda_w} texto={x.demanda_w.valor === null ? null : `${n(x.demanda_w.valor)} W`} /></td>
+                    <td className="num"><Valor r={x.interruptor_a} texto={x.interruptor_a.valor === null ? null : `${x.interruptor_a.valor} A`} /></td>
+                    <td><Valor r={x.calibre_fase} texto={x.calibre_fase.valor === null ? null : [x.calibre_fase, x.calibre_neutro, x.calibre_tierra].map((v) => v.valor ?? "falta").join(" · ")} /></td>
+                    <td className="num"><Valor r={x.caida_pct} texto={x.caida_pct.valor === null ? null : `${n(x.caida_pct.valor, 2)} %`} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {c.tableros.map((tab) => (
+      <section key={tab.id}>
+        <h2>Circuitos{otros.length > 0 && ` del tablero ${tab.id}`}</h2>
+        <div className="tabla" tabIndex={0} role="region" aria-label={`Circuitos del tablero ${tab.id}`}>
           <table>
             <thead>
               <tr>
@@ -120,7 +146,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
               </tr>
             </thead>
             <tbody>
-              {c.circuitos.map((x) => {
+              {c.circuitos.filter((x) => x.tablero_id === tab.id).map((x) => {
                 const r = x.resultados;
                 const cables = r.calibre_fase.valor === null ? null
                   : [r.calibre_fase, r.calibre_neutro, r.calibre_tierra].map((v) => (v.valor === "no lleva" ? "sin neutro" : v.valor ?? "falta")).join(" · ");
@@ -141,6 +167,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
           </table>
         </div>
       </section>
+      ))}
 
       <section>
         <h2>Qué falta</h2>

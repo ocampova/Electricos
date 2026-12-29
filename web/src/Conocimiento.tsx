@@ -17,6 +17,7 @@ function frase(c: Costumbre, tipos: Record<string, string>): string {
   if (c.que === "luces") return `Luces en ${cuarto}: una cada ${metros(c.valor!)}`;
   if (c.que === "quitar") return `En ${cuarto}, no poner ${minuscula(tipo)}`;
   if (c.que === "agregar") return `En cada ${cuarto}, agregar ${c.valor! > 1 ? `${c.valor} de ` : ""}${minuscula(tipo)}`;
+  if (c.que === "tableros") return "Un solo tablero para toda la casa";
   if (c.que === "tablero") return `Tablero en ${cuarto}`;
   return c.valor ? `Se volvió a la versión ${c.valor}` : "Se volvió a la propuesta original";
 }

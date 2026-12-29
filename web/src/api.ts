@@ -166,7 +166,7 @@ export interface Diseno {
   recintos: Revision["recintos"];
   dispositivos: { id: string; nivel_id: string; tipo: string; posicion: Punto; rotacion_grados: number; altura_m: Dato<number>; circuito_id: string | null; controla: string[] }[];
   tableros: { id: string; nivel_id: string; posicion: Punto | null; rotacion_grados: number }[];
-  circuitos: { id: string; descripcion: string; uso: string; volts: number; longitud_m: number | null; interruptor_a: number | null; calibre_fase: string | null; caida_pct: number | null; falla_arco: boolean | null }[];
+  circuitos: { id: string; descripcion: string; uso: string; volts: number; tablero_id: string; longitud_m: number | null; interruptor_a: number | null; calibre_fase: string | null; caida_pct: number | null; falla_arco: boolean | null }[];
   falla_tierra: string[];
   rutas: Record<string, [string, string][]>;
   tipos: Record<string, TipoDispositivo>;
@@ -191,7 +191,7 @@ export interface Pedido {
 }
 
 export interface Costumbre {
-  que: "altura" | "luces" | "quitar" | "agregar" | "tablero" | "volver";
+  que: "altura" | "luces" | "quitar" | "agregar" | "tablero" | "tableros" | "volver";
   tipo?: string;
   cuarto?: string;
   valor?: number;

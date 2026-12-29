@@ -1,5 +1,5 @@
 import { CircleCheck, CircleX, Gauge, Lightbulb, MousePointer2, Plug, Plus, RotateCw, SendHorizontal, ToggleRight, Trash2, TriangleAlert, Undo2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Diseno, ErrorApi, pedir, type Pedido, type Proyecto, type Punto, type TipoDispositivo, type Zona } from "./api";
 import { Plantas, Alerta, contar, fecha, mensaje } from "./comun";
 import { type Encima, Lienzo } from "./Lienzo";
@@ -17,7 +17,8 @@ interface Pieza {
   controla: string[];
 }
 
-const TABLERO = "tablero"; // el tablero se edita como una pieza más
+const TABLERO = "tablero"; // un tablero se edita como una pieza más
+const PRINCIPAL = "T1";
 const COLOR: Record<TipoDispositivo["clase"], string> = {
   toma: "#7ee0a0", luz: "#ffe08a", apagador: "#7fd6f5", equipo: "#ffb27a", detector: "#ffc48f", telecom: "#e2a6f0", servicio: "#ff9a8c", tablero: "#ff9a8c",
 };
@@ -36,7 +37,7 @@ const cable = (c: string) => (Number(c) >= 250 ? `${c} kcmil` : `${c} AWG`);
 
 const aPiezas = (d: Diseno): Pieza[] => [
   ...d.dispositivos.map((x) => ({ id: x.id, nivel_id: x.nivel_id, tipo: x.tipo, posicion: x.posicion, rotacion_grados: x.rotacion_grados, altura_m: x.altura_m.valor, circuito_id: x.circuito_id, controla: x.controla })),
-  ...d.tableros.flatMap((t) => (t.posicion ? [{ id: TABLERO, nivel_id: t.nivel_id, tipo: TABLERO, posicion: t.posicion, rotacion_grados: t.rotacion_grados, altura_m: null, circuito_id: null, controla: [] }] : [])),
+  ...d.tableros.flatMap((t) => (t.posicion ? [{ id: t.id, nivel_id: t.nivel_id, tipo: TABLERO, posicion: t.posicion, rotacion_grados: t.rotacion_grados, altura_m: null, circuito_id: null, controla: [] }] : [])),
 ];
 
 /** Un punto a `s` metros de la pared, hacia donde mira la pieza. */
@@ -248,7 +249,8 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
     return cerca(cuarto ? iguales.filter((x) => contiene(cuarto.poligono, x.posicion)) : []) ?? cerca([...iguales]) ?? null;
   };
   const poner = (tipo: string, q: Punto) => {
-    const id = tipo === TABLERO ? TABLERO : nuevoId();
+    const tableros = new Set(ed.filter((x) => x.tipo === TABLERO).map((x) => x.id));
+    const id = tipo === TABLERO ? Array.from({ length: 99 }, (_, i) => `T${i + 1}`).find((i) => !tableros.has(i))! : nuevoId();
     const lugar = ubicar(tipo, q);
     cambiar((v) => [...v.filter((x) => x.id !== id), { id, nivel_id: nivel.id, tipo, ...lugar, altura_m: r.tipos[tipo].altura_m, circuito_id: sugerido(tipo, q), controla: [] }]);
     setAgregar(null);
@@ -290,7 +292,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
         g.lineWidth = activos ? 2 : 1;
         for (const [i, j] of tramos) {
           const [a, b] = [porId.get(i), porId.get(j)];
-          if (a && b && visible(b) && b.circuito_id === c && (a.id === TABLERO || a.circuito_id === c)) curva(cuerpo(a, k), cuerpo(b, k));
+          if (a && b && visible(b) && b.circuito_id === c && (a.tipo === TABLERO || a.circuito_id === c)) curva(cuerpo(a, k), cuerpo(b, k));
         }
       }
       g.setLineDash([5, 4]);
@@ -309,7 +311,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
         const giro = (x.rotacion_grados * Math.PI) / 180;
         const [co, se] = [Math.cos(giro) * k, Math.sin(giro) * k];
         const lugar = (a: number, b: number) => px([x.posicion[0] + a * co - b * se, x.posicion[1] + a * se + b * co]);
-        const apagado = luces ? t.clase !== "luz" && x.id !== elegido : activos && x.circuito_id !== activos && x.id !== TABLERO && x.id !== elegido;
+        const apagado = luces ? t.clase !== "luz" && x.id !== elegido : activos && x.circuito_id !== activos && !(x.tipo === TABLERO && (!activos || r.circuitos.find((c) => c.id === activos)?.tablero_id === x.id)) && x.id !== elegido;
         if (x.id === elegido || luces?.has(x.id)) {
           g.fillStyle = "rgb(255 255 255 / 0.22)";
           g.beginPath();
@@ -393,11 +395,10 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   }
 
   const guardar = async () => {
-    const t = ed.find((x) => x.id === TABLERO);
     await pedir("PUT", `/proyectos/${p.id}/diseno`, {
       base: r.numero,
-      dispositivos: ed.filter((x) => x.id !== TABLERO),
-      tablero: t ? { nivel_id: t.nivel_id, posicion: t.posicion, rotacion_grados: t.rotacion_grados } : null,
+      dispositivos: ed.filter((x) => x.tipo !== TABLERO),
+      tableros: ed.filter((x) => x.tipo === TABLERO).map((t) => ({ id: t.id, nivel_id: t.nivel_id, posicion: t.posicion, rotacion_grados: t.rotacion_grados })),
     });
     const nuevo = await traer();
     await cargar();
@@ -428,6 +429,10 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
       return !lista ? [] : r.niveles.length > 1 ? [`${n.nombre}: ${lista}`] : [lista[0].toUpperCase() + lista.slice(1)];
     }).join(". ");
   }
+  const variosTableros = ed.filter((x) => x.tipo === TABLERO).length > 1;
+  // Con varios tableros, los circuitos se agrupan como en el cuadro del plano.
+  const grupos = r.tableros.map((t) => ({ t, circuitos: r.circuitos.filter((c) => c.tablero_id === t.id) }));
+  const sinTablero = ed.some((x) => x.id === PRINCIPAL) && !ed.some((x) => x.tipo === TABLERO && x.nivel_id === nivel.id);
   const conversa = r.asistente && r.recintos_aprobados;
   const faltan = r.hallazgos.filter((h) => h.bloquea);
   const avisos = r.hallazgos.filter((h) => !h.bloquea);
@@ -501,12 +506,15 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
           </fieldset>
           {pieza ? (
             <section className="ficha-recinto">
-              <h2>{tipoDe(pieza).nombre}</h2>
+              <h2>{pieza.tipo !== TABLERO ? tipoDe(pieza).nombre : pieza.id === PRINCIPAL ? "Tablero principal (T1)" : `Tablero ${pieza.id}`}</h2>
               <p className="menor">
                 {nombreTipo(recintos.find((x) => contiene(x.poligono, cuerpo(pieza)))?.tipo ?? "Exterior")}. Arrástrelo para moverlo{tipoDe(pieza).muro ? "; se pega a la pared" : ""}.
                 {!sucio && r.falla_tierra.includes(pieza.id) && " Necesita protección de falla a tierra (GFCI) por su lugar."}
               </p>
-              {pieza.id !== TABLERO && (
+              {pieza.tipo === TABLERO && variosTableros && (
+                <p className="menor">{pieza.id === PRINCIPAL ? "Alimenta a los demás tableros." : "Lo alimenta el T1."} Cada circuito sale del tablero de su planta.</p>
+              )}
+              {pieza.tipo !== TABLERO && (
                 <>
                   <label>
                     ¿Qué es?
@@ -547,7 +555,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                 {tipoDe(pieza).muro && (
                   <button onClick={() => enPieza(pieza.id, { rotacion_grados: (pieza.rotacion_grados + 90) % 360 })}><RotateCw aria-hidden />Girar</button>
                 )}
-                {pieza.id !== TABLERO && <button onClick={() => eliminar(pieza.id)}><Trash2 aria-hidden />Eliminar</button>}
+                {pieza.id !== PRINCIPAL && <button onClick={() => eliminar(pieza.id)}><Trash2 aria-hidden />Eliminar</button>}
               </div>
               <button className="enlace" onClick={() => elegir(null)}>Ver todos los circuitos</button>
             </section>
@@ -556,8 +564,11 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
               <p>Arrastre un símbolo para moverlo, o tóquelo para cambiarlo. Toque un circuito de la lista para verlo en el plano.</p>
               <section>
                 <h2>{contar(r.circuitos.length, "circuito", "circuitos")}</h2>
+                {grupos.map(({ t, circuitos }) => (
+                <Fragment key={t.id}>
+                {grupos.length > 1 && <h3>Tablero {t.id}, {r.niveles.find((n) => n.id === t.nivel_id)?.nombre.toLowerCase()}</h3>}
                 <ul className="lista-recintos">
-                  {r.circuitos.map((c) => (
+                  {circuitos.map((c) => (
                     <li key={c.id}>
                       <button aria-pressed={circuito === c.id} onClick={() => {
                         setCircuito(circuito === c.id ? null : c.id);
@@ -578,12 +589,14 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                     </li>
                   ))}
                 </ul>
+                </Fragment>
+                ))}
                 <a href={`#/proyecto/${p.id}/calculo`} className="con-icono"><Gauge aria-hidden />Ver el cuadro de cargas</a>
               </section>
               <details className="simbologia">
                 <summary>Qué significa cada símbolo</summary>
                 <ul>
-                  {Object.entries(r.tipos).map(([k, t]) => [t, k === TABLERO ? r.tableros.length : ed.filter((x) => x.tipo === k).length] as const).filter(([, n]) => n).map(([t, n]) => (
+                  {Object.entries(r.tipos).map(([k, t]) => [t, ed.filter((x) => x.tipo === k).length] as const).filter(([, n]) => n).map(([t, n]) => (
                     <li key={t.nombre}><Dibujo t={t} /><span>{t.nombre}</span><span className="menor">{n}</span></li>
                   ))}
                 </ul>
@@ -597,6 +610,13 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                       {lleva(h) ? <button className="enlace" onClick={() => ir(h)}>{h.texto}</button> : <span>{h.texto}.</span>}
                     </p>
                   ))}
+                </section>
+              )}
+              {sinTablero && (
+                <section>
+                  <h2>Tablero</h2>
+                  <p className="menor">Esta planta no tiene tablero propio. Si le pone uno, sus circuitos salen de él.</p>
+                  <div className="acciones"><button onClick={() => usar(TABLERO)}>Poner un tablero aquí</button></div>
                 </section>
               )}
               <section>
@@ -667,7 +687,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
       )}
       <Teclas activo={!aprobando} accion={(e) => {
         if (e.key === "Escape") return agregar || enlazando ? (setAgregar(null), setEnlazando(false)) : elegir(null), true;
-        if ((e.key === "Delete" || e.key === "Backspace") && pieza && pieza.id !== TABLERO) return eliminar(pieza.id), true;
+        if ((e.key === "Delete" || e.key === "Backspace") && pieza && pieza.id !== PRINCIPAL) return eliminar(pieza.id), true;
         if (e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey)) return deshacer(), true;
         return false;
       }} />

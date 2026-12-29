@@ -5,7 +5,7 @@ from typing import Literal
 import psycopg
 from pydantic import Field
 
-from electricos.diseno.asentar import TABLERO, asentar, con_diseno, rutas
+from electricos.diseno.asentar import TABLERO, asentar, con_diseno, otro_tablero, rutas
 from electricos.diseno.catalogo import catalogo, clase
 from electricos.diseno.propuesta import comparar, proponer
 from electricos.diseno.revisar import revisar
@@ -26,6 +26,7 @@ class DispositivoEditado(Modelo):
 
 
 class TableroEditado(Modelo):
+    id: Id = Field(pattern=r"^T[1-9]\d?$", description="T1 es el principal; los demás cuelgan de él.")
     nivel_id: Id
     posicion: Punto
     rotacion_grados: float = Field(ge=-360, le=360)
@@ -36,7 +37,7 @@ class Cambios(Modelo):
 
     base: int = Field(ge=1, description="Número de la revisión sobre la que se trabajó.")
     dispositivos: list[DispositivoEditado] = Field(max_length=2000)
-    tablero: TableroEditado | None
+    tableros: list[TableroEditado] = Field(max_length=10)
 
 
 def tiene(p: Proyecto) -> bool:
@@ -68,12 +69,18 @@ def editar(p: Proyecto, c: Cambios, origen: Literal["ingeniero", "propuesto"] = 
             id=d.id, nivel_id=d.nivel_id, tipo=d.tipo, recinto_id=None, existente=v.existente if v else False, posicion=posicion,
             rotacion_grados=round(d.rotacion_grados % 360, 1), altura_m=altura, circuito_id=d.circuito_id, controla=d.controla,
             procedencia=Procedencia(origen=origen, confianza=None, metodo=v.procedencia.metodo if v else "marcado en la web" if origen == "ingeniero" else "asistente")))
-    if c.tablero and c.tablero.nivel_id not in niveles:
-        raise revisiones.CambioInvalido("El tablero está en una planta que ya no existe")
+    if any(t.nivel_id not in niveles for t in c.tableros):
+        raise revisiones.CambioInvalido("Un tablero está en una planta que ya no existe")
+    if len({t.id for t in c.tableros} | {d.id for d in c.dispositivos}) != len(c.tableros) + len(c.dispositivos):
+        raise revisiones.CambioInvalido("Hay tableros repetidos")
     if campos["tableros"]:
-        t = c.tablero
-        campos["tableros"] = [campos["tableros"][0].model_copy(update={
-            "posicion": t and tuple(round(x, 3) for x in t.posicion), **({"nivel_id": t.nivel_id, "rotacion_grados": round(t.rotacion_grados % 360, 1)} if t else {})})]
+        principal, *otros = campos["tableros"]
+        otros, pedidos = {t.id: t for t in otros}, {t.id: t for t in sorted(c.tableros, key=lambda t: int(t.id[1:]))}
+        campos["tableros"] = [] if principal.id in pedidos else [principal.model_copy(update={"posicion": None})]
+        for id_, t in pedidos.items():
+            lugar = {"nivel_id": t.nivel_id, "posicion": tuple(round(x, 3) for x in t.posicion), "rotacion_grados": round(t.rotacion_grados % 360, 1)}
+            v = principal if id_ == principal.id else otros.get(id_)
+            campos["tableros"].append(v.model_copy(update=lugar) if v else otro_tablero(id_, *lugar.values(), principal.id))
     return campos
 
 
@@ -187,13 +194,13 @@ def ver(con: psycopg.Connection, proyecto_id) -> dict | None:
     if aprobada:
         aprobada["acierto"].pop("correcciones", None)
     alturas = aprender.de_proyecto(con, proyecto_id)["criterios"].alturas
-    valor = lambda x: x.valor if x else None  # noqa: E731
+    valor, de = lambda x: x.valor if x else None, {c.id: c.tablero_id for c in p.circuitos}  # noqa: E731
     return {**resultado, **datos,
-            "circuitos": [{"id": c.id, "descripcion": c.descripcion, "uso": c.uso, "volts": c.volts, "longitud_m": c.longitud_m.valor,
+            "circuitos": [{"id": c.id, "descripcion": c.descripcion, "uso": c.uso, "volts": c.volts, "tablero_id": c.tablero_id, "longitud_m": c.longitud_m.valor,
                            **{k: valor(getattr(p.resultados.circuitos[c.id], k)) for k in ("interruptor_a", "calibre_fase", "caida_pct", "falla_arco")}}
                           for c in p.circuitos],
             "falla_tierra": [i for i, x in p.resultados.dispositivos.items() if valor(x.falla_tierra)],
-            "rutas": {c: [t[:2] for t in tramos] for c, tramos in rutas(p).items()},
+            "rutas": {c: [(de[c] if a == TABLERO else a, b) for a, b, _ in tramos] for c, tramos in rutas(p).items()},
             "tipos": {k: {**t.model_dump(mode="json"), "altura_m": alturas.get(k, t.altura_m)} for k, t in catalogo().tipos.items()},
             "hallazgos": [{k: h[k] for k in ("codigo", "texto", "objetos", "nivel_id", "bloquea")} for h in revisar(p)],
             "aprobacion": aprobada}

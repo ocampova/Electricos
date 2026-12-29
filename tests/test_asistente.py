@@ -54,7 +54,7 @@ def test_agregar_mover_cambiar_y_eliminar(p):
     from shapely import Point, Polygon
     assert Polygon(cuarto.poligono).exterior.distance(Point(d["A2"]["posicion"])) < 0.01, "lo de pared queda en la pared"
     assert d[toma.id]["altura_m"] == 0.9 and luz.id not in d and not [x for x in d.values() if luz.id in x["controla"]]
-    assert estado["tablero"]["posicion"] != p.tableros[0].posicion
+    assert estado["tableros"][0]["posicion"] != p.tableros[0].posicion
 
 
 def test_no_queda_una_cosa_encima_de_otra(p):
@@ -64,6 +64,18 @@ def test_no_queda_una_cosa_encima_de_otra(p):
     d = {x["id"]: x["posicion"] for x in estado["dispositivos"]}
     for a, b in (("A1", toma.id), ("A2", toma.id), ("A1", "A2")):
         assert 0.24 < ((d[a][0] - d[b][0]) ** 2 + (d[a][1] - d[b][1]) ** 2) ** 0.5 < 1.5
+
+
+def test_otro_tablero(p):
+    """Se puede pedir un tablero en una planta que no tiene, moverlo y quitarlo."""
+    arriba = p.niveles[0].model_copy(update={"id": "arriba"})
+    copia = p.model_copy(update={"niveles": [*p.niveles, arriba], "recintos": [*p.recintos, *(
+        r.model_copy(update={"id": f"{r.id}-2", "nivel_id": "arriba"}) for r in p.recintos)]})
+    q = p.tableros[0].posicion
+    estado, errores = aplicar(copia, [op("agregar", id="n1", tipo="tablero", posicion=q, nivel_id="arriba"), op("mover", id="n1", posicion=(q[0] + 1, q[1]))])
+    assert errores == [] and [(t["id"], t["nivel_id"]) for t in estado["tableros"]] == [("T1", p.niveles[0].id), ("T2", "arriba")]
+    estado, errores = aplicar(copia, [op("agregar", id="n1", tipo="tablero", posicion=q, nivel_id="arriba"), op("eliminar", id="T2")])
+    assert errores == [] and len(estado["tableros"]) == 1
 
 
 def test_operaciones_que_no_se_pueden(p):
