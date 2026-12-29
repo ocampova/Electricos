@@ -90,15 +90,14 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
   ) : r?.aprobacion && !sinLeer.length ? (
     <>
       <p>
-        {r.aprobacion.nombre} aprobó {contar(r.cantidad, "recinto", "recintos")} el {fecha(r.aprobacion.cuando)}. El programa había
-        acertado {r.aprobacion.acierto.con_tipo} de {r.aprobacion.acierto.recintos} sin ayuda.
+        {r.aprobacion.nombre} aprobó {contar(r.cantidad, "cuarto", "cuartos")} el {fecha(r.aprobacion.cuando)}. 
       </p>
       <div className="acciones">
-        {revisar("Ver los recintos", false)}
+        {revisar("Ver los cuartos", false)}
         {legibles.map((a) => (
           <a key={a.id} className="boton" href={`/api/archivos/${a.id}/control`} download>
             <Download aria-hidden />
-            Plano de control{legibles.length > 1 && `: ${a.nombre_original}`}
+            DXF con los cuartos marcados{legibles.length > 1 && `: ${a.nombre_original}`}
           </a>
         ))}
       </div>
@@ -107,7 +106,7 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
     <>
       {r && (
         <p>
-          {r.cantidad ? `Se encontraron ${contar(r.cantidad, "recinto", "recintos")}. Compruebe que estén bien y apruébelos.` : "No se encontraron recintos. Puede dibujarlos sobre el plano."}
+          {r.cantidad ? `Se encontraron ${contar(r.cantidad, "cuarto", "cuartos")}. Compruebe que estén bien y apruébelos.` : "No se encontraron cuartos. Puede dibujarlos sobre el plano."}
         </p>
       )}
       {sinLeer.map((a) => (
@@ -116,7 +115,7 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
         </p>
       ))}
       <div className="acciones">
-        {r && revisar("Revisar los recintos", true)}
+        {r && revisar("Revisar los cuartos", true)}
         {sinLeer.map((a) => (
           <button key={a.id} onClick={() => reconocer(a)}>
             {a.reconocimiento === "fallido" ? "Intentar de nuevo" : "Buscar los cuartos"}
@@ -141,7 +140,7 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
   ) : (
     actual >= 2 && (
       <>
-        <p>Opcional. Sin ellos se usan valores habituales, marcados para revisar. Si agrega un equipo, la instalación se pone al día.</p>
+        <p>Opcional. Si no los llena, se usan los valores habituales. Agregue aquí equipos como aire acondicionado o bomba de agua.</p>
         <div className="acciones">
           <a className="boton" href={`#/proyecto/${p.id}/datos`}>Llenar los datos</a>
           <a className="boton" href={`#/proyecto/${p.id}/calculo`}>Ver el cuadro de cargas</a>
@@ -161,7 +160,7 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
   ) : (
     <>
       <p>
-        {!z ? "No se pudo ubicar sola: hace falta al menos un recinto cerrado bajo techo."
+        {!z ? "No se pudo ubicar sola: hace falta al menos un cuarto cerrado bajo techo."
           : z.pendientes ? `${contar(z.dispositivos, "dispositivo ubicado", "dispositivos ubicados")}. ${z.pendientes === 1 ? "Falta resolver 1 punto" : `Faltan resolver ${z.pendientes} puntos`} para aprobar.`
           : `${contar(z.dispositivos, "dispositivo ubicado", "dispositivos ubicados")}. Compruébelos y apruebe la instalación.`}
       </p>
@@ -186,19 +185,21 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
       </div>
     </>
   );
+  // Los datos eléctricos son opcionales: sin llenarlos no llevan la marca de hecho.
+  const saltado = p.uso === "operacion" && actual > 2 && !p.requisitos?.completados ? 2 : -1;
   const listos = p.uso === "operacion" ? 6 : 3;
 
   const pasos: [string, ReactNode][] = [
     [p.uso === "patrones" ? "Subir los dos planos" : "Subir el plano arquitectónico", subir],
-    ["Confirmar los recintos", actual > 0 && recintos],
-    ...(p.uso === "operacion" ? ([["Datos eléctricos y cuadro de cargas", datos], ["Revisar la instalación", instalacion], ["Descargar el plano eléctrico", planos_], ["Dar por entregado", actual >= 4 && <Entrega p={p} admin={admin} cargar={cargar} />]] as [string, ReactNode][]) : []),
+    ["Confirmar los cuartos", actual > 0 && recintos],
+    ...(p.uso === "operacion" ? ([["Equipos y datos eléctricos", datos], ["Revisar la instalación", instalacion], ["Descargar el plano eléctrico", planos_], ["Dar por entregado", actual >= 4 && <Entrega p={p} admin={admin} cargar={cargar} />]] as [string, ReactNode][]) : []),
     ...(p.uso === "patrones" ? ([["Aprender del diseño eléctrico", <p>El plano eléctrico ya está en la <a href={`#/equipo/${p.equipo_id}/conocimiento`}>base de conocimiento</a>.</p>]] as [string, ReactNode][]) : []),
   ];
   return (
     <ol className="pasos" aria-label="Pasos del proyecto">
       {pasos.map(([nombre, contenido], i) => (
-        <li key={nombre} className={i < actual ? "hecho" : i >= listos ? "futuro" : ""} aria-current={i === actual && i < listos ? "step" : undefined}>
-          <i>{i < actual ? <Check aria-label="Hecho" /> : i + 1}</i>
+        <li key={nombre} className={i === saltado ? "hecho saltado" : i < actual ? "hecho" : i >= listos ? "futuro" : ""} aria-current={i === actual && i < listos ? "step" : undefined}>
+          <i>{i < actual && i !== saltado ? <Check aria-label="Hecho" /> : i + 1}</i>
           <div>
             <h2>{nombre}</h2>
             {contenido}

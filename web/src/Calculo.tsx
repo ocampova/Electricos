@@ -60,8 +60,8 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
     return (
       <main className="pagina angosta">
         <h1>Cuadro de cargas</h1>
-        <p className="suave">El cálculo usa el área y los recintos, así que primero hay que aprobarlos.</p>
-        <a className="boton principal" href={`#/proyecto/${p.id}/recintos`}>Revisar los recintos</a>
+        <p className="suave">El cálculo usa el área y los cuartos, así que primero hay que aprobarlos.</p>
+        <a className="boton principal" href={`#/proyecto/${p.id}/recintos`}>Revisar los cuartos</a>
       </main>
     );
   const t = c.tableros[0]?.resultados;
@@ -69,8 +69,8 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
     return (
       <main className="pagina angosta">
         <h1>Cuadro de cargas</h1>
-        <p className="suave">No hay ningún recinto cerrado del que tomar el área.</p>
-        <a className="boton principal" href={`#/proyecto/${p.id}/recintos`}>Revisar los recintos</a>
+        <p className="suave">No hay ningún cuarto cerrado del que tomar el área.</p>
+        <a className="boton principal" href={`#/proyecto/${p.id}/recintos`}>Revisar los cuartos</a>
       </main>
     );
 

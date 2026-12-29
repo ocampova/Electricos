@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { type Condiciones, ErrorApi, pedir, type Proyecto, type Requisitos } from "./api";
 import { Alerta, contar, mensaje } from "./comun";
 import { nombreTipo } from "./plano";
@@ -40,10 +40,10 @@ const aDatos = (r: Requisitos): Datos => ({
   fuera_de_alcance: r.fuera_de_alcance,
 });
 
-function Numero({ valor, cambiar, unidad, ...resto }: { valor: number | null; cambiar: (v: number | null) => void; unidad: string; min: number; max: number; "aria-label"?: string }) {
+function Numero({ valor, cambiar, unidad, habitual, ...resto }: { habitual?: string; valor: number | null; cambiar: (v: number | null) => void; unidad: string; min: number; max: number; "aria-label"?: string }) {
   return (
     <span className="con-unidad">
-      <input type="number" inputMode="decimal" step="any" value={valor ?? ""} onChange={(e) => cambiar(Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)} {...resto} />
+      <input type="number" inputMode="decimal" step="any" placeholder={habitual} value={valor ?? ""} onChange={(e) => cambiar(Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)} {...resto} />
       <span aria-hidden>{unidad}</span>
     </span>
   );
@@ -51,6 +51,7 @@ function Numero({ valor, cambiar, unidad, ...resto }: { valor: number | null; ca
 
 export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () => Promise<void>; fallo: (e: unknown) => void }) {
   const [r, setR] = useState<Requisitos | null>(null);
+  const tecnicos = useRef<boolean | null>(null); // abiertos solo si al entrar ya había algo
   const [d, setD] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -82,8 +83,8 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
     return (
       <main className="pagina angosta">
         <h1>Datos eléctricos</h1>
-        <p className="suave">Los equipos se ubican en los recintos, así que primero hay que aprobarlos. {r.completados && "Los datos que ya guardó se conservan."}</p>
-        <a className="boton principal" href={`#/proyecto/${p.id}/recintos`}>Revisar los recintos</a>
+        <p className="suave">Los equipos se ubican en los cuartos, así que primero hay que aprobarlos. {r.completados && "Los datos que ya guardó se conservan."}</p>
+        <a className="boton principal" href={`#/proyecto/${p.id}/recintos`}>Revisar los cuartos</a>
       </main>
     );
 
@@ -122,12 +123,13 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
       setOcupado(false);
     }
   };
+  tecnicos.current ??= d.corriente_cortocircuito_a !== null || Object.values(c).some((v) => v !== null);
   const texto = (v: string) => (v.trim() ? v : null);
 
   return (
     <main className="pagina datos">
       <h1>Datos eléctricos</h1>
-      <p className="suave">Llene lo que sepa. Con lo que deje vacío se calcula usando valores habituales, y el cuadro dice cuáles se supusieron.</p>
+      <p className="suave">Llene lo que sepa. Lo que deje vacío se calcula con valores habituales. El servicio es monofásico, 120/240 V, tres hilos.</p>
       <form onSubmit={guardar}>
         <section>
           <h2>Vivienda</h2>
@@ -144,8 +146,8 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
         </section>
 
         <section>
-          <h2>Equipos con carga propia</h2>
-          <p className="menor">Los tomacorrientes y las luces no van aquí. Use los vatios de la placa o de la ficha del equipo.</p>
+          <h2>Equipos</h2>
+          <p className="menor">Aires, calentadores, bombas y similares. Los tomacorrientes y las luces no van aquí. Use los vatios de la placa o de la ficha del equipo.</p>
           {d.equipos.length > 0 && (
             <ul className="equipos">
               {d.equipos.map((e) => {
@@ -229,8 +231,9 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
           )}
         </section>
 
-        <section>
-          <h2>Conductores y canalización</h2>
+        <details className="tecnicos" open={tecnicos.current}>
+          <summary>Datos técnicos</summary>
+          <p className="menor">Si no los llena, se usa lo que dice en gris.</p>
           {r.anterior && (
             <div className="acciones">
               <button type="button" onClick={() => setD({ ...d, condiciones: r.anterior!.condiciones })}>Usar los de «{r.anterior.proyecto}»</button>
@@ -240,32 +243,32 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
             <label>
               Material del conductor
               <select value={c.material_conductor ?? ""} onChange={(e) => condicion({ material_conductor: e.target.value || null })}>
-                <option value="">No sé</option>
+                <option value="">Cobre, lo habitual</option>
                 <option value="cobre">Cobre</option>
                 <option value="aluminio">Aluminio</option>
               </select>
             </label>
             <label>
               Aislamiento
-              <input list="aislamientos" maxLength={40} value={c.aislamiento ?? ""} onChange={(e) => condicion({ aislamiento: texto(e.target.value) })} />
+              <input list="aislamientos" maxLength={40} placeholder="THHN/THWN-2" value={c.aislamiento ?? ""} onChange={(e) => condicion({ aislamiento: texto(e.target.value) })} />
               <datalist id="aislamientos">{["THHN", "THWN", "THWN-2", "THHN/THWN-2", "XHHW-2", "RHW-2"].map((x) => <option key={x} value={x} />)}</datalist>
             </label>
             <label>
               Canalización
-              <input list="canalizaciones" maxLength={40} value={c.canalizacion ?? ""} onChange={(e) => condicion({ canalizacion: texto(e.target.value) })} />
+              <input list="canalizaciones" maxLength={40} placeholder="PVC" value={c.canalizacion ?? ""} onChange={(e) => condicion({ canalizacion: texto(e.target.value) })} />
               <datalist id="canalizaciones">{["PVC", "EMT", "ENT", "IMC", "Tubo metálico flexible"].map((x) => <option key={x} value={x} />)}</datalist>
             </label>
             <label>
               Temperatura ambiente
-              <Numero valor={c.temperatura_ambiente_c} cambiar={(v) => condicion({ temperatura_ambiente_c: v })} unidad="°C" min={-10} max={70} />
+              <Numero valor={c.temperatura_ambiente_c} cambiar={(v) => condicion({ temperatura_ambiente_c: v })} habitual="30" unidad="°C" min={-10} max={70} />
             </label>
             <label>
               Caída de tensión máxima
-              <Numero valor={c.caida_maxima_pct} cambiar={(v) => condicion({ caida_maxima_pct: v })} unidad="%" min={0.1} max={20} />
+              <Numero valor={c.caida_maxima_pct} cambiar={(v) => condicion({ caida_maxima_pct: v })} habitual="3" unidad="%" min={0.1} max={20} />
             </label>
             <label>
               Factor de potencia
-              <Numero valor={c.factor_potencia} cambiar={(v) => condicion({ factor_potencia: v })} unidad="" min={0.1} max={1} />
+              <Numero valor={c.factor_potencia} cambiar={(v) => condicion({ factor_potencia: v })} habitual="1" unidad="" min={0.1} max={1} />
             </label>
             <label>
               Material de la acometida
@@ -279,24 +282,17 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
               Aislamiento de la acometida
               <input list="aislamientos" maxLength={40} placeholder="Igual que los circuitos" value={c.aislamiento_acometida ?? ""} onChange={(e) => condicion({ aislamiento_acometida: texto(e.target.value) })} />
             </label>
-          </div>
-        </section>
-
-        <section>
-          <h2>Servicio</h2>
-          <p>Monofásico, 120/240 V, tres hilos. Es el único que diseña este piloto.</p>
-          <div className="campos">
             <label>
               Corriente de cortocircuito disponible
               <Numero valor={d.corriente_cortocircuito_a} cambiar={(v) => poner({ corriente_cortocircuito_a: v })} unidad="A" min={100} max={200000} />
               <span className="menor">La indica la compañía eléctrica.</span>
             </label>
           </div>
-        </section>
+        </details>
 
         <fieldset>
           <legend>¿La vivienda tiene algo de esto?</legend>
-          <p className="menor">El piloto no lo diseña: quedará anotado en el borrador para que lo resuelva el ingeniero.</p>
+          <p className="menor">El programa no lo diseña: quedará anotado en el borrador para que lo resuelva el ingeniero.</p>
           {r.alcance.map((x) => (
             <label key={x} className="opcion">
               <input type="checkbox" checked={d.fuera_de_alcance.includes(x)}

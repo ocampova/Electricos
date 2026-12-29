@@ -1,9 +1,10 @@
 import "@fontsource-variable/archivo/wght.css";
-import { ChevronRight, LibraryBig, LogOut, UserRound, UsersRound } from "lucide-react";
+import { ChevronRight, CircleHelp, FolderOpen, LibraryBig, UserRound, UsersRound } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ErrorApi, pedir, type Proyecto, type Yo } from "./api";
 import { Alerta, enCurso, mensaje } from "./comun";
+import { Ayuda } from "./Ayuda";
 import { Cuenta } from "./Cuenta";
 import { Calculo } from "./Calculo";
 import { Instalacion } from "./Diseno";
@@ -17,6 +18,7 @@ import { Proyectos } from "./Proyectos";
 import { Recintos } from "./Recintos";
 import { ClaveNueva, ConfirmarCorreo, Olvide, PedirCuenta } from "./Recuperar";
 import { Visor } from "./Visor";
+import logo from "./logo.svg";
 import "./estilo.css";
 
 /** La dirección es #/proyecto/<id>/archivo/<id>, para que el botón Atrás funcione. */
@@ -33,7 +35,7 @@ function useRuta() {
 
 function App() {
   const [yo, setYo] = useState<Yo | null | undefined>(undefined); // undefined: aún no se sabe
-  const [error, setError] = useState<string | null>(null);
+  const [conError, setConError] = useState<{ donde: string; texto: string } | null>(null);
   const [cargado, setCargado] = useState<Proyecto | null>(null);
   const [elegido, setElegido] = useState(() => localStorage.getItem("equipo"));
   const { seccion, id, proyecto, archivo, parte } = useRuta();
@@ -46,7 +48,7 @@ function App() {
 
   const fallo = useCallback((e: unknown) => {
     if (e instanceof ErrorApi && e.estado === 401) setYo(null);
-    else setError(mensaje(e));
+    else setConError({ donde: e instanceof ErrorApi ? e.donde : location.hash, texto: mensaje(e) });
   }, []);
   const quien = useCallback(() => pedir<Yo>("GET", "/yo").then(setYo).catch(fallo), [fallo]);
   const cargar = useCallback(
@@ -59,7 +61,7 @@ function App() {
     quien();
   }, [quien]);
   useEffect(() => {
-    setError(null);
+    setConError(null);
     if (yo) cargar();
   }, [yo, seccion, id, cargar]);
   // Un proyecto abierto por enlace puede ser de otro equipo: al volver se muestran los suyos.
@@ -74,11 +76,12 @@ function App() {
   }, [analizando, cargar]);
 
   const enBase = seccion === "equipo" && (parte === "conocimiento" || parte === "aprendizaje");
+  const error = conError?.donde === location.hash ? conError.texto : null; // el de otra página ya no importa
   const abierto = p?.archivos.find((a) => a.id === archivo);
-  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Recintos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : parte === "diseno" ? "Instalación" : enBase ? "Base de conocimiento" : undefined);
+  const pagina = abierto?.nombre_original ?? (parte === "recintos" ? "Cuartos" : parte === "datos" ? "Datos eléctricos" : parte === "calculo" ? "Cuadro de cargas" : parte === "diseno" ? "Instalación" : undefined);
   useEffect(() => {
-    document.title = [pagina, p?.nombre, "Eléctricos"].filter(Boolean).join(" · ");
-  }, [pagina, p]);
+    document.title = [pagina ?? (enBase ? "Base de conocimiento" : seccion === "ayuda" ? "Ayuda" : undefined), p?.nombre, "Eléctricos"].filter(Boolean).join(" · ");
+  }, [pagina, p, enBase, seccion]);
 
   if (seccion === "invitacion" && yo !== undefined)
     return (
@@ -105,52 +108,48 @@ function App() {
       />
     );
   if (seccion === "correo") return <ConfirmarCorreo key={id} token={id} listo={quien} />;
+  if (yo === null && seccion === "ayuda") return <Ayuda />;
   if (yo === null && seccion === "olvide") return <Olvide />;
   if (yo === null && seccion === "crear-cuenta") return <PedirCuenta />;
   if (yo === null) return <Entrar listo={quien} />;
   return (
     <>
       <header>
-        <nav aria-label="Ubicación">
-          <a href="#/">{seccion ? "Proyectos" : "Eléctricos"}</a>
-          {p && (
-            <>
-              <ChevronRight aria-hidden />
-              <a href={p.uso === "biblioteca" ? `#/equipo/${p.equipo_id}/conocimiento` : `#/proyecto/${p.id}`} aria-current={pagina ? undefined : "page"}>
-                {p.nombre}
-              </a>
-            </>
-          )}
-          {pagina && (
-            <>
-              <ChevronRight aria-hidden />
-              <span aria-current="page">{pagina}</span>
-            </>
-          )}
-        </nav>
-        {yo && (
-          <div className="cuenta">
-            {equipo && (
-              <a href={`#/equipo/${equipo}/conocimiento`} aria-current={enBase ? "page" : undefined}>
-                <LibraryBig aria-hidden />
-                <span>Base de conocimiento</span>
-              </a>
-            )}
-            {equipo && (
-              <a href={`#/equipo/${equipo}`} aria-current={seccion === "equipo" && !enBase ? "page" : undefined}>
-                <UsersRound aria-hidden />
-                <span>Equipo</span>
-              </a>
-            )}
-            <a href="#/cuenta" aria-current={seccion === "cuenta" ? "page" : undefined}>
-              <UserRound aria-hidden />
-              <span>{yo.nombre}</span>
+        <a className="marca" href="#/">
+          <img src={logo} alt="" width="28" height="28" />
+          <span>Eléctricos</span>
+        </a>
+        {p && (
+          <nav className="migas" aria-label="Ubicación">
+            <ChevronRight aria-hidden />
+            <a href={p.uso === "biblioteca" ? `#/equipo/${p.equipo_id}/conocimiento` : `#/proyecto/${p.id}`} aria-current={pagina ? undefined : "page"}>
+              {p.nombre}
             </a>
-            <button onClick={() => pedir("DELETE", "/sesion").then(() => setYo(null), fallo)}>
-              <LogOut aria-hidden />
-              <span>Salir</span>
-            </button>
-          </div>
+            {pagina && (
+              <>
+                <ChevronRight aria-hidden />
+                <span aria-current="page">{pagina}</span>
+              </>
+            )}
+          </nav>
+        )}
+        {yo && (
+          <nav className="menu" aria-label="Secciones">
+            {([
+              ["#/", "Proyectos", FolderOpen, !seccion || (!!proyecto && p?.uso !== "biblioteca")],
+              ...(equipo ? [
+                [`#/equipo/${equipo}/conocimiento`, "Conocimiento", LibraryBig, enBase || p?.uso === "biblioteca"],
+                [`#/equipo/${equipo}`, "Equipo", UsersRound, seccion === "equipo" && !enBase],
+              ] : []),
+              ["#/ayuda", "Ayuda", CircleHelp, seccion === "ayuda"],
+              ["#/cuenta", "Mi cuenta", UserRound, seccion === "cuenta"],
+            ] as [string, string, typeof FolderOpen, boolean][]).map(([a, nombre, Icono, aqui]) => (
+              <a key={nombre} href={a} aria-current={aqui ? "page" : undefined}>
+                <Icono aria-hidden />
+                <span>{nombre}</span>
+              </a>
+            ))}
+          </nav>
         )}
       </header>
       {p?.entrega && ["recintos", "datos", "diseno"].includes(parte ?? "") && (
@@ -163,8 +162,10 @@ function App() {
           <Alerta>{error}</Alerta>
           <a href="#/">Volver a los proyectos</a>
         </main>
-      ) : !yo ? null : seccion === "cuenta" ? (
-        <Cuenta yo={yo} elegir={elegir} recargar={quien} />
+      ) : !yo ? null : seccion === "ayuda" ? (
+        <Ayuda equipo={equipo} />
+      ) : seccion === "cuenta" ? (
+        <Cuenta yo={yo} elegir={elegir} recargar={quien} salir={() => pedir("DELETE", "/sesion").then(() => setYo(null), fallo)} />
       ) : enBase ? (
         <BaseConocimiento key={id} id={id} admin={yo.equipos.find((e) => e.id === id)?.rol === "admin"} fallo={fallo} />
       ) : seccion === "equipo" ? (

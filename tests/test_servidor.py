@@ -124,7 +124,7 @@ def test_flujo_completo(web, cfg, planta_dxf):
     assert ficha["miniatura"].startswith("M") and ficha["hallazgos"] == []
     equipo = web.get("/api/yo").json()["equipos"][0]["id"]
     [resumen] = web.get(f"/api/proyectos?equipo={equipo}").json()
-    assert (resumen["archivos"], resumen["analizando"], resumen["por_revisar"]) == (1, 0, 0)
+    assert (resumen["archivos"], resumen["analizando"], resumen["por_revisar"], resumen["paso"]) == (1, 0, 0, "cuartos")
     assert resumen["miniatura"] == ficha["miniatura"]
 
     r = web.get(f"/api/archivos/{a}/original")

@@ -84,6 +84,11 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 73 | Un símbolo se reconoce por el nombre del bloque o por la simbología. Si no, se le pregunta a una persona, una vez por equipo | Cada oficina tiene sus bloques. No se adivina |
 | 74 | Lo que un plano no dibuja no cuenta como costumbre de no ponerlo | Puede estar en otra lámina |
 | 75 | De los proyectos solo enseñan los entregados. Entregar cierra el proyecto; reabrir lo saca de la base | Una casa aprobada todavía puede cambiar en la obra |
+| 76 | La escala no se confirma aparte: al aprobar los cuartos se muestra cuánto mide la casa y la clave confirma ambas cosas | Antes había que confirmar dos veces, y «1 unidad = 0,001 m» no dice nada a quien revisa |
+| 77 | En pantalla se dice «cuarto», «medida» y «nueva casa»; en el código siguen `recinto`, `escala` y `proyecto` | Son las palabras de quien usa el programa |
+| 78 | Un proyecto nuevo se crea soltando el plano. «Reservado» queda dentro de «Opciones» | Es lo que se hace casi siempre; reservar es para la evaluación |
+| 79 | En teléfono el menú va abajo con nombres, y se oculta sobre los planos | Los íconos solos no se entendían y el plano necesita el espacio |
+| 80 | El logo es una casa cuyas ventanas y puerta forman un tomacorriente. Está en `web/src/logo.svg` | Se reconoce hasta en 16 px |
 
 ## Verificado en documentación o código oficial
 

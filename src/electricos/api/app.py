@@ -504,7 +504,7 @@ def crear_app(cfg: Config) -> FastAPI:
     @app.get("/api/proyectos")
     def listar(equipo: UUID, con: Con, usuario: Usuario):
         exigir_equipo(con, usuario, equipo)
-        return con.execute(
+        filas = con.execute(
             "SELECT p.id, p.nombre, p.uso, p.creado, EXISTS (SELECT FROM entregas WHERE proyecto_id = p.id AND reabierta IS NULL) AS entregado, s.* FROM proyectos p CROSS JOIN LATERAL ("
             "SELECT count(*) AS archivos, count(*) FILTER (WHERE t.estado IN ('pendiente', 'en_curso') "
             "OR r.estado IN ('pendiente', 'en_curso')) AS analizando, "
@@ -512,6 +512,19 @@ def crear_app(cfg: Config) -> FastAPI:
             "(array_agg(d.miniatura ORDER BY a.rol, a.subido) FILTER (WHERE d.miniatura IS NOT NULL))[1] AS miniatura "
             f"FROM archivos a {ULTIMO} WHERE a.proyecto_id = p.id) s WHERE p.equipo_id = %s AND p.uso <> 'biblioteca' "
             "ORDER BY p.creado DESC", [equipo]).fetchall()
+        return [{**f, "paso": _paso(con, f) if f["uso"] == "operacion" else None} for f in filas]
+
+    def _paso(con: psycopg.Connection, f: dict) -> str:
+        """Lo que sigue en una casa por diseñar."""
+        if f["entregado"]:
+            return "entregado"
+        if f["analizando"]:
+            return "leyendo"
+        if (r := revisiones.ultima(con, f["id"])) is None:
+            return "plano"
+        if revisiones.aprobacion(con, f["id"], r["proyecto"]) is None:
+            return "cuartos"
+        return "entregar" if revisiones.aprobacion(con, f["id"], r["proyecto"], revisiones.DISENO) else "instalacion"
 
     @app.post("/api/proyectos", status_code=201)
     def crear_proyecto(datos: ProyectoNuevo, con: Con, usuario: Usuario):
@@ -547,7 +560,7 @@ def crear_app(cfg: Config) -> FastAPI:
         exigir_proyecto(con, usuario, id_)
         r = revisiones.ultima(con, id_)
         if r is None:
-            raise HTTPException(404, "Todavía no hay recintos reconocidos")
+            raise HTTPException(404, "Todavía no hay cuartos reconocidos")
         p = r["proyecto"]
         autor = con.execute("SELECT nombre FROM usuarios WHERE id = %s", [r["creada_por"]]).fetchone()
         return {"numero": r["numero"], "sha256": r["sha256"], "creada": r["creada"], "autor": autor and autor["nombre"],
@@ -574,7 +587,7 @@ def crear_app(cfg: Config) -> FastAPI:
         exigir_operacion(con, usuario, id_)
         r = requisitos.ver(con, id_)
         if r is None:
-            raise HTTPException(404, "Primero hay que subir el plano y aprobar los recintos")
+            raise HTTPException(404, "Primero hay que subir el plano y aprobar los cuartos")
         return r
 
     @app.put("/api/proyectos/{id_}/requisitos")
@@ -592,7 +605,7 @@ def crear_app(cfg: Config) -> FastAPI:
         exigir_operacion(con, usuario, id_)
         r = calculo.ver(con, id_)
         if r is None:
-            raise HTTPException(404, "Primero hay que subir el plano y aprobar los recintos")
+            raise HTTPException(404, "Primero hay que subir el plano y aprobar los cuartos")
         return r
 
     @app.get("/api/proyectos/{id_}/diseno")
@@ -600,7 +613,7 @@ def crear_app(cfg: Config) -> FastAPI:
         exigir_operacion(con, usuario, id_)
         r = diseno.ver(con, id_)
         if r is None:
-            raise HTTPException(404, "Primero hay que subir el plano y aprobar los recintos")
+            raise HTTPException(404, "Primero hay que subir el plano y aprobar los cuartos")
         return {**r, "asistente": cfg.hermes_url is not None, "pedidos": pedidos.conversacion(con, id_)}
 
     @app.post("/api/proyectos/{id_}/pedidos", status_code=202)

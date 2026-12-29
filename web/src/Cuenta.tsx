@@ -1,8 +1,9 @@
+import { LogOut } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { pedir, type Yo } from "./api";
 import { Alerta, CAMPO_CLAVE, mensaje } from "./comun";
 
-export function Cuenta({ yo, elegir, recargar }: { yo: Yo; elegir: (equipo: string) => void; recargar: () => Promise<unknown> }) {
+export function Cuenta({ yo, elegir, recargar, salir }: { yo: Yo; salir: () => void; elegir: (equipo: string) => void; recargar: () => Promise<unknown> }) {
   const [error, setError] = useState<string | null>(null);
   const [cambiada, setCambiada] = useState(false);
   const [errorEquipo, setErrorEquipo] = useState<string | null>(null);
@@ -50,7 +51,10 @@ export function Cuenta({ yo, elegir, recargar }: { yo: Yo; elegir: (equipo: stri
   };
   return (
     <main className="pagina angosta">
-      <h1>{yo.nombre}</h1>
+      <div className="titulo">
+        <h1>{yo.nombre}</h1>
+        <button onClick={salir}><LogOut aria-hidden />Cerrar sesión</button>
+      </div>
       <p className="suave">Usuario: {yo.usuario}</p>
       <section>
         <h2>Equipos</h2>

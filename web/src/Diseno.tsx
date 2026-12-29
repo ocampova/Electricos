@@ -59,11 +59,30 @@ function Vacia({ p, d, proponer, ocupado, error }: { p: Proyecto; d: Diseno; pro
         </>
       ) : (
         <>
-          <p className="suave">La propuesta sale de los recintos, así que primero hay que aprobarlos.</p>
-          <a className="boton principal" href={`#/proyecto/${p.id}/recintos`}>Revisar los recintos</a>
+          <p className="suave">La propuesta sale de los cuartos, así que primero hay que aprobarlos.</p>
+          <a className="boton principal" href={`#/proyecto/${p.id}/recintos`}>Revisar los cuartos</a>
         </>
       )}
     </main>
+  );
+}
+
+/** El símbolo tal como sale en el plano. */
+function Dibujo({ t }: { t: TipoDispositivo }) {
+  const ruta = (l: number[]) => l.reduce((s, v, i) => s + (i % 2 ? ` ${-v}` : `${i ? "L" : "M"}${v}`), "");
+  const { lineas, circulos, rellenos, texto, texto_en } = t.simbolo;
+  const puntos = [...lineas, ...rellenos].flatMap((l) => l.reduce<Punto[]>((s, v, i) => (i % 2 ? [...s.slice(0, -1), [s[s.length - 1][0], v]] : [...s, [v, 0]]), []))
+    .concat(circulos.flatMap(([a, b, c]): Punto[] => [[a - c, b - c], [a + c, b + c]]), texto ? [[texto_en[0] - 0.1, texto_en[1] - 0.08], [texto_en[0] + 0.1, texto_en[1] + 0.08]] : []);
+  const [xs, ys] = [puntos.map((q) => q[0]), puntos.map((q) => -q[1])];
+  const lado = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 0.3) * 1.25;
+  const [cx, cy] = [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2];
+  return (
+    <svg viewBox={`${cx - lado / 2} ${cy - lado / 2} ${lado} ${lado}`} aria-hidden stroke={COLOR[t.clase]} fill="none">
+      {lineas.map((l, i) => <path key={i} d={ruta(l)} />)}
+      {circulos.map(([a, b, c], i) => <circle key={i} cx={a} cy={-b} r={c} />)}
+      {rellenos.map((l, i) => <path key={i} d={ruta(l)} fill={COLOR[t.clase]} />)}
+      {texto && <text x={texto_en[0]} y={-texto_en[1] + 0.055} fontSize={0.15} textAnchor="middle" fill={COLOR[t.clase]} stroke="none" fontWeight="700">{texto}</text>}
+    </svg>
   );
 }
 
@@ -530,6 +549,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
             </section>
           ) : (
             <>
+              <p>Arrastre un símbolo para moverlo, o tóquelo para cambiarlo. Toque un circuito de la lista para verlo en el plano.</p>
               <section>
                 <h2>{contar(r.circuitos.length, "circuito", "circuitos")}</h2>
                 <ul className="lista-recintos">
@@ -551,6 +571,14 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                 </ul>
                 <a href={`#/proyecto/${p.id}/calculo`} className="con-icono"><Gauge aria-hidden />Ver el cuadro de cargas</a>
               </section>
+              <details className="simbologia">
+                <summary>Qué significa cada símbolo</summary>
+                <ul>
+                  {Object.entries(r.tipos).map(([k, t]) => [t, k === TABLERO ? r.tableros.length : ed.filter((x) => x.tipo === k).length] as const).filter(([, n]) => n).map(([t, n]) => (
+                    <li key={t.nombre}><Dibujo t={t} /><span>{t.nombre}</span><span className="menor">{n}</span></li>
+                  ))}
+                </ul>
+              </details>
               {avisos.length > 0 && (
                 <section>
                   <h2>Conviene revisar</h2>
@@ -575,7 +603,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
           {!r.recintos_aprobados ? (
             <p className="aviso">
               <CircleX className="atencion" aria-hidden />
-              <span>Los recintos cambiaron. <a href={`#/proyecto/${p.id}/recintos`}>Apruébelos de nuevo</a> para seguir.</span>
+              <span>Los cuartos cambiaron. <a href={`#/proyecto/${p.id}/recintos`}>Apruébelos de nuevo</a> para seguir.</span>
             </p>
           ) : r.aprobacion && !sucio ? (
             <p className="aviso">

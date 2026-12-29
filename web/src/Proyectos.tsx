@@ -1,64 +1,93 @@
-import { Lightbulb, Mail, Plus, Search, UserPlus } from "lucide-react";
+import { FileCheck, LibraryBig, Lightbulb, Mail, Plus, Search, Upload, UserPlus } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
-import { type Aprendizaje, pedir, type Resumen, type Uso, type Yo } from "./api";
+import { type Aprendizaje, pedir, type Resumen, subirArchivo, type Yo } from "./api";
 import { Alerta, contar, fecha, mensaje, Miniatura, USOS } from "./comun";
 
 function Nuevo({ equipo, cerrar }: { equipo: string; cerrar?: () => void }) {
   const [error, setError] = useState<string | null>(null);
-  const [ocupado, setOcupado] = useState(false);
+  const [nombre, setNombre] = useState("");
+  const [planos, setPlanos] = useState<File[]>([]);
+  const [avance, setAvance] = useState<number | null>(null);
+  const [encima, setEncima] = useState(false);
+  const [creado, setCreado] = useState<string | null>(null); // si falla la subida, no se crea dos veces
+  const elegir = (lista: FileList | null) => {
+    const nuevos = [...(lista ?? [])];
+    if (!nuevos.length) return;
+    const malo = nuevos.find((a) => !/\.dxf$/i.test(a.name));
+    setError(malo ? `${malo.name} no es un DXF.` : null);
+    if (malo) return;
+    setPlanos(nuevos);
+    if (!nombre.trim()) setNombre(nuevos[0].name.replace(/\.dxf$/i, "").replace(/[_-]+/g, " ").trim().replace(/^./, (x) => x.toUpperCase()));
+  };
   const crear = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    setOcupado(true);
+    const reservado = new FormData(e.currentTarget).has("reservado");
+    setError(null);
+    setAvance(0);
     try {
-      const { id } = await pedir<{ id: string }>("POST", "/proyectos", { equipo, nombre: f.get("nombre"), uso: f.get("uso") });
+      const id = creado ?? (await pedir<{ id: string }>("POST", "/proyectos", { equipo, nombre, uso: reservado ? "reservado" : "operacion" })).id;
+      setCreado(id);
+      for (const [i, a] of planos.entries()) await subirArchivo(`/proyectos/${id}/archivos`, a, (v) => setAvance((i + v) / planos.length), "arquitectonico");
       location.hash = `#/proyecto/${id}`;
     } catch (e) {
       setError(mensaje(e));
-      setOcupado(false);
+      setAvance(null);
     }
   };
   return (
     <form className="nuevo" onSubmit={crear}>
+      <div className={`soltar ${encima ? "encima" : ""}`}
+        onDragOver={(e) => { e.preventDefault(); setEncima(true); }}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setEncima(false)}
+        onDrop={(e) => { e.preventDefault(); setEncima(false); elegir(e.dataTransfer.files); }}>
+        {planos.length ? <FileCheck className="bien" aria-hidden /> : <Upload aria-hidden />}
+        <p>
+          {planos.length ? <strong>{planos.map((a) => a.name).join(", ")}</strong> : <><strong>Plano arquitectónico en DXF</strong><br />Arrástrelo aquí o elíjalo. <a href="#/ayuda">¿Cómo saco el DXF?</a></>}
+        </p>
+        <label className="boton">
+          {planos.length ? "Cambiar" : "Elegir archivo"}
+          <input type="file" accept=".dxf" multiple onChange={(e) => { elegir(e.target.files); e.target.value = ""; }} />
+        </label>
+      </div>
       <label>
-        Nombre del proyecto
-        <input name="nombre" required maxLength={200} autoFocus placeholder="Casa de dos niveles" />
+        Nombre de la casa
+        <input name="nombre" required maxLength={200} value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Casa de dos niveles" />
       </label>
-      <fieldset>
-        <legend>Para qué es. No se puede cambiar después.</legend>
-        {(["operacion", "reservado"] as Uso[]).map((u) => (
-          <label key={u} className="opcion">
-            <input type="radio" name="uso" value={u} defaultChecked={u === "operacion"} />
-            <span>
-              <strong>{USOS[u].nombre}</strong>
-              {USOS[u].ayuda}
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <p className="menor">Los planos eléctricos ya hechos no necesitan proyecto: súbalos en la <a href={`#/equipo/${equipo}/conocimiento`}>base de conocimiento</a>.</p>
+      <details>
+        <summary>Opciones</summary>
+        <label className="opcion">
+          <input type="checkbox" name="reservado" />
+          <span>Guardar sin analizar. Sirve para apartar planos y evaluar el programa al final.</span>
+        </label>
+      </details>
       <Alerta>{error}</Alerta>
       <div className="acciones">
-        <button className="principal" disabled={ocupado}>
-          Crear proyecto
+        <button className="principal" disabled={avance !== null}>
+          {avance === null ? "Empezar" : planos.length ? "Subiendo…" : "Un momento…"}
         </button>
         {cerrar && (
           <button type="button" onClick={cerrar}>
             Cancelar
           </button>
         )}
+        {avance !== null && planos.length > 0 && <progress value={avance} aria-label="Subiendo el plano" />}
       </div>
     </form>
   );
 }
 
+const PASO: Record<NonNullable<Resumen["paso"]>, string> = {
+  plano: "Falta un plano legible",
+  leyendo: "Leyendo el plano…",
+  cuartos: "Sigue: confirmar los cuartos",
+  instalacion: "Sigue: revisar la instalación",
+  entregar: "Plano eléctrico listo",
+  entregado: "Entregado",
+};
+
 function resumen(p: Resumen) {
-  if (p.entregado) return "Entregado";
-  if (!p.archivos) return "Sin planos";
-  const planos = contar(p.archivos, "plano", "planos");
-  if (p.uso === "reservado") return `${planos}, sin analizar`;
-  if (p.analizando) return `${planos}, analizando`;
-  return p.por_revisar ? `${planos}, ${p.por_revisar} por revisar` : `${planos}, sin pendientes`;
+  if (p.paso) return PASO[p.paso];
+  return `${p.archivos ? contar(p.archivos, "plano", "planos") : "Sin planos"}, ${USOS[p.uso].nombre.toLowerCase()}`;
 }
 
 /** Con un solo equipo no hay nada que elegir. */
@@ -131,12 +160,15 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
         {yo.equipos.length > 1 && <div className="titulo">{titulo}</div>}
         {solicitudes}
         {sinCorreo}
-        <h2 className="grande">Empiece con un proyecto</h2>
-        <p>
-          Cada proyecto guarda los planos de una casa. Al subir uno verá el plano en pantalla, su escala, sus capas y lo que
-          haya que corregir antes de diseñar.
-        </p>
+        <h1>Su primera casa</h1>
+        <p>Suba el plano arquitectónico. El programa encuentra los cuartos y propone la instalación eléctrica; usted la revisa y descarga el plano.</p>
         <Nuevo equipo={equipo} />
+        <p className="aviso novedad">
+          <LibraryBig aria-hidden />
+          <span>
+            ¿Tiene planos eléctricos ya hechos? <a href={`#/equipo/${equipo}/conocimiento`}>Súbalos a la base de conocimiento</a> para que el programa aprenda cómo trabajan ustedes.
+          </span>
+        </p>
       </main>
     );
   const visibles = proyectos.filter((p) => p.nombre.toLowerCase().includes(busca.trim().toLowerCase()));
@@ -153,7 +185,7 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
         {!creando && (
           <button className="principal" onClick={() => setCreando(true)}>
             <Plus aria-hidden />
-            Nuevo proyecto
+            Nueva casa
           </button>
         )}
       </div>
@@ -175,9 +207,9 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
             <a href={`#/proyecto/${p.id}`}>
               <Miniatura ruta={p.miniatura} reservado={p.uso === "reservado"} vacio={!p.archivos} />
               <strong>{p.nombre}</strong>
-              <span className={p.por_revisar && !p.entregado ? "atencion" : undefined}>{resumen(p)}</span>
+              <span className={p.paso === "plano" ? "atencion" : p.paso === "entregar" || p.paso === "entregado" ? "bien" : undefined}>{resumen(p)}</span>
               <span>
-                {USOS[p.uso].nombre}, {fecha(p.creado)}
+                {fecha(p.creado)}
               </span>
             </a>
           </li>

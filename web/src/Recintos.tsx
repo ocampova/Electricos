@@ -1,4 +1,4 @@
-import { AppWindow, Check, CircleCheck, CircleX, Combine, DoorOpen, MousePointer2, Pentagon, RectangleHorizontal, Scissors, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { AppWindow, CircleCheck, CircleX, Combine, DoorOpen, MousePointer2, Pentagon, RectangleHorizontal, Scissors, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Diagnostico, type Dibujo, ErrorApi, pedir, type Proyecto, type Punto, type Revision, type TipoAbertura, type Zona } from "./api";
 import { Alerta, contar, enCurso, fecha, mensaje } from "./comun";
@@ -28,9 +28,9 @@ type Herramienta = "elegir" | "recinto" | "dividir" | "unir" | "escala" | TipoAb
 const ABERTURAS: Record<TipoAbertura, string> = { puerta: "Puerta", ventana: "Ventana", vano: "Paso sin puerta" };
 const COLOR = { puerta: "#ff9f7a", ventana: "#8cc4ff", vano: "#f3b95f" };
 const GUIA: Partial<Record<Herramienta, [string, string]>> = {
-  recinto: ["Marque la primera esquina del recinto", "Siga con las demás esquinas. Toque la primera para cerrar."],
-  dividir: ["Marque un punto en una pared del recinto elegido", "Marque el punto de enfrente"],
-  unir: ["Toque el recinto vecino que quiere unir", ""],
+  recinto: ["Marque la primera esquina del cuarto", "Siga con las demás esquinas. Toque la primera para cerrar."],
+  dividir: ["Marque un punto en una pared del cuarto elegido", "Marque el punto de enfrente"],
+  unir: ["Toque el cuarto vecino que quiere unir", ""],
   puerta: ["Marque un lado de la puerta", "Marque el otro lado"],
   ventana: ["Marque un lado de la ventana", "Marque el otro lado"],
   vano: ["Marque un lado del paso", "Marque el otro lado"],
@@ -38,7 +38,7 @@ const GUIA: Partial<Record<Herramienta, [string, string]>> = {
 };
 const AVISOS: Record<string, string> = {
   sin_capas_de_muros: "Las capas no dicen cuáles líneas son muros. Se dedujo por la forma: revise con más cuidado.",
-  sin_recintos: "No se encontraron recintos cerrados. Puede dibujarlos.",
+  sin_recintos: "No se encontraron cuartos cerrados. Puede dibujarlos.",
   sin_escala: "No se sabe cuánto mide el plano. Indique una medida que conozca y se buscarán los cuartos.",
   muy_grande: "Este dibujo tiene demasiadas líneas para reconocerlo. Límpielo con PURGE y OVERKILL.",
   vacio: "El modelo está vacío.",
@@ -445,7 +445,13 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
     setOcupado(false);
   };
   const aprobar = async (clave: string) => {
-    await pedir("POST", `/proyectos/${p.id}/aprobaciones`, { sha256: r!.sha256, clave });
+    let sha256 = r!.sha256;
+    // Quien aprueba acaba de leer las medidas de la casa: ahí las confirma.
+    if (ed!.niveles.some((n) => !n.escala_confirmada)) {
+      await pedir("PUT", `/proyectos/${p.id}/recintos`, { base: r!.numero, ...ed, niveles: ed!.niveles.map((n) => ({ ...n, escala_confirmada: true })) });
+      sha256 = (await traer())!.sha256;
+    }
+    await pedir("POST", `/proyectos/${p.id}/aprobaciones`, { sha256, clave });
     await cargar();
     location.hash = `#/proyecto/${p.id}`;
   };
@@ -482,21 +488,25 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
       setElegido(id);
       usar("elegir");
     };
-    if (!n.escala_confirmada) faltan.push([`Confirmar la escala${donde}`, ir(null)]);
-    if (!suyos.length) faltan.push([`Dibujar al menos un recinto${donde}`, ir(null)]);
+    if (!r!.niveles.find((x) => x.id === n.id)?.metros_por_unidad.valor) faltan.push([`Indicar cuánto mide el plano${donde}`, ir(null)]);
+    if (!suyos.length) faltan.push([`Dibujar al menos un cuarto${donde}`, ir(null)]);
     const sinTipo = suyos.filter(porRevisar);
-    if (sinTipo.length) faltan.push([`${contar(sinTipo.length, "recinto sin nombre", "recintos sin nombre")}${donde}`, ir(sinTipo[0].id)]);
+    if (sinTipo.length) faltan.push([`${contar(sinTipo.length, "cuarto sin nombre", "cuartos sin nombre")}${donde}`, ir(sinTipo[0].id)]);
     if (!sucio)
       for (const t of r!.pendientes)
-        if (t.codigo === "se_traslapan" && t.nivel_id === n.id) faltan.push([`Dos recintos se traslapan${donde}`, ir(t.objetos[0])]);
+        if (t.codigo === "se_traslapan" && t.nivel_id === n.id) faltan.push([`Dos cuartos se traslapan${donde}`, ir(t.objetos[0])]);
   }
 
-  const casa = recintos.filter((x) => !x.exterior).flatMap((x) => x.poligono);
-  const lado = (i: 0 | 1) => numero(Math.max(...casa.map((q) => q[i])) - Math.min(...casa.map((q) => q[i])), 1);
+  const medidas = (nivel_id?: string) => {
+    const q = (ed?.recintos ?? []).filter((x) => x.nivel_id === nivel_id && !x.exterior).flatMap((x) => x.poligono);
+    const lado = (i: 0 | 1) => numero(Math.max(...q.map((v) => v[i])) - Math.min(...q.map((v) => v[i])), 1);
+    return q.length ? `${lado(0)} × ${lado(1)} m` : null;
+  };
+  const mide = medidas(nivel?.id);
   const guia = herramienta === "escala" && trazo.length > 1 ? "Escriba en el panel cuánto mide" : GUIA[herramienta]?.[Math.min(trazo.length, 1)];
   const herramientas: [Herramienta, string, typeof Pentagon][] = [
     ["elegir", "Elegir", MousePointer2],
-    ["recinto", "Recinto", Pentagon],
+    ["recinto", "Cuarto", Pentagon],
     ["puerta", "Puerta", DoorOpen],
     ["ventana", "Ventana", AppWindow],
     ["vano", "Paso", RectangleHorizontal],
@@ -505,13 +515,13 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
   if (leyendo || !r || !ed)
     return (
       <main className="pagina" aria-busy>
-        {error ? <Alerta>{error}</Alerta> : <p role="status">{leyendo ? "Buscando cuartos, puertas y ventanas…" : "Cargando los recintos…"}</p>}
+        {error ? <Alerta>{error}</Alerta> : <p role="status">{leyendo ? "Buscando cuartos, puertas y ventanas…" : "Cargando los cuartos…"}</p>}
         <a href={`#/proyecto/${p.id}`}>Volver al proyecto</a>
       </main>
     );
   return (
     <main className="visor recintos">
-      <h1 className="solo-lector">Recintos de {p.nombre}</h1>
+      <h1 className="solo-lector">Cuartos de {p.nombre}</h1>
       <div className="plano">
         {d ? (
           <Lienzo dibujo={d.dibujo} ocultas={SIN_OCULTAS} resaltada={null} marcas={SIN_MARCAS} medida={medida} encima={encima} foco={foco} />
@@ -542,7 +552,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
           </p>
         )}
       </div>
-      <aside aria-label="Recintos">
+      <aside aria-label="Cuartos">
         <div className="contenido">
           {ed.niveles.length > 1 && (
             <label>
@@ -585,7 +595,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                   Eliminar
                 </button>
               </div>
-              <button className="enlace" onClick={() => { setElegido(null); usar("elegir"); }}>Ver todos los recintos</button>
+              <button className="enlace" onClick={() => { setElegido(null); usar("elegir"); }}>Ver todos los cuartos</button>
             </section>
           ) : abertura ? (
             <section className="ficha-recinto">
@@ -605,16 +615,16 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                   Eliminar
                 </button>
               </div>
-              <button className="enlace" onClick={() => setElegido(null)}>Ver todos los recintos</button>
+              <button className="enlace" onClick={() => setElegido(null)}>Ver todos los cuartos</button>
             </section>
           ) : (
             <>
               <section>
-                <h2>Escala</h2>
+                <h2>Medidas</h2>
                 {f ? (
                   <p>
-                    {casa.length > 0 && <>Con esta escala, la casa mide {lado(0)} × {lado(1)} m por dentro. </>}
-                    <span className="suave">1 unidad del archivo = {numero(f, 6)} m, según {nivel!.metros_por_unidad.origen}.</span>
+                    {mide && <>La casa mide <strong>{mide}</strong> por dentro. Si no es así, corríjalo antes de seguir. </>}
+                    <span className="suave">Se calculó según {nivel!.metros_por_unidad.origen}.</span>
                   </p>
                 ) : (
                   <p>{AVISOS.sin_escala}</p>
@@ -633,20 +643,15 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                   </form>
                 ) : (
                   <div className="acciones">
-                    {f && (
-                      <button aria-pressed={en!.escala_confirmada} onClick={() => cambiarNivel({ escala_confirmada: !en!.escala_confirmada })}>
-                        <Check aria-hidden />
-                        {en!.escala_confirmada ? "Escala confirmada" : "Es correcta"}
-                      </button>
-                    )}
                     <button className={f ? "" : "principal"} aria-pressed={herramienta === "escala"} onClick={() => usar(herramienta === "escala" ? "elegir" : "escala")}>
-                      {f ? "Corregir" : "Indicar una medida"}
+                      {f ? "Corregir la medida" : "Indicar una medida"}
                     </button>
                   </div>
                 )}
               </section>
               <section>
-                <h2>{contar(recintos.length, "recinto", "recintos")}</h2>
+                <h2>{contar(recintos.length, "cuarto", "cuartos")}</h2>
+                {recintos.length > 0 && <p>Revise que cada uno tenga su nombre y su forma. Toque el que quiera corregir.</p>}
                 {avisos.filter((a) => a.codigo !== "sin_escala").map((a, i) => (
                   <p key={i} className="aviso">
                     <TriangleAlert className="atencion" aria-hidden />
@@ -676,7 +681,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                   <input value={en?.nombre ?? ""} maxLength={60} onChange={(e) => cambiarNivel({ nombre: e.target.value })} />
                 </label>
                 <div className="acciones">
-                  <button onClick={() => volverALeer()}>Reconocer de nuevo</button>
+                  <button onClick={() => volverALeer()}>Buscar los cuartos otra vez</button>
                   {ed.niveles.length > 1 && (
                     <button onClick={() => {
                       const id = nivel!.id;
@@ -717,10 +722,10 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                   <button className="principal" disabled={ocupado || faltan.length > 0}
                     onClick={() => intentar(async () => {
                       const ultima = sucio ? await guardar() : r;
-                      if (!ultima?.pendientes.length) setAprobando(true);
-                      else setError("Hay recintos que se traslapan. Corríjalos antes de aprobar.");
+                      if (ultima?.pendientes.every((x) => x.codigo === "escala_sin_confirmar")) setAprobando(true);
+                      else setError("Hay cuartos que se traslapan. Corríjalos antes de aprobar.");
                     })}>
-                    Aprobar recintos
+                    Aprobar cuartos
                   </button>
                 )}
                 <button disabled={!sucio || ocupado} onClick={() => intentar(async () => void (await guardar()))}>
@@ -733,8 +738,8 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
         </footer>
       </aside>
       {aprobando && (
-        <Aprobar titulo="Aprobar los recintos" cerrar={() => setAprobando(false)} aprobar={aprobar}>
-          Confirma que {contar(ed.recintos.length, "recinto", "recintos")} y la escala de {contar(ed.niveles.length, "planta", "plantas")} están bien.
+        <Aprobar titulo="Aprobar los cuartos" cerrar={() => setAprobando(false)} aprobar={aprobar}>
+          Confirma que {contar(ed.recintos.length, "cuarto", "cuartos")} están bien y que {ed.niveles.length > 1 ? ed.niveles.map((n) => `${n.nombre} mide ${medidas(n.id) ?? "lo indicado"}`).join(", ") : `la casa mide ${medidas(ed.niveles[0]?.id) ?? "lo indicado"}`} por dentro.
         </Aprobar>
       )}
     </main>

@@ -28,7 +28,8 @@ export interface Resumen {
   nombre: string;
   uso: Uso;
   creado: string;
-  entregado: boolean;
+  /** Lo que sigue en una casa por diseñar. */
+  paso: "plano" | "leyendo" | "cuartos" | "instalacion" | "entregar" | "entregado" | null;
   archivos: number;
   analizando: number;
   por_revisar: number;
@@ -271,6 +272,8 @@ export class ErrorApi extends Error {
   constructor(
     public estado: number,
     mensaje: string,
+    /** La página desde la que se pidió. */
+    public donde = location.hash,
   ) {
     super(mensaje);
   }
@@ -278,6 +281,7 @@ export class ErrorApi extends Error {
 
 export async function pedir<T>(metodo: string, ruta: string, cuerpo?: object): Promise<T> {
   const esFormulario = cuerpo instanceof FormData;
+  const donde = location.hash;
   let r: Response;
   try {
     r = await fetch(`/api${ruta}`, {
@@ -286,11 +290,11 @@ export async function pedir<T>(metodo: string, ruta: string, cuerpo?: object): P
       body: esFormulario ? cuerpo : cuerpo && JSON.stringify(cuerpo),
     });
   } catch {
-    throw new ErrorApi(0, "No hay conexión con el servidor");
+    throw new ErrorApi(0, "No hay conexión con el servidor", donde);
   }
   const datos = await r.json().catch(() => null);
   if (!r.ok) {
-    throw new ErrorApi(r.status, typeof datos?.detail === "string" ? datos.detail : "No se pudo completar");
+    throw new ErrorApi(r.status, typeof datos?.detail === "string" ? datos.detail : r.status === 422 && metodo === "GET" ? "Ese enlace no sirve" : "No se pudo completar", donde);
   }
   return datos as T;
 }

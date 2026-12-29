@@ -83,7 +83,7 @@ def vigente(con: psycopg.Connection, proyecto_id, numero: int) -> dict:
     if r is None or r["numero"] != numero:
         raise revisiones.Desactualizada
     if revisiones.aprobacion(con, proyecto_id, r["proyecto"]) is None:
-        raise revisiones.CambioInvalido("Primero hay que aprobar los recintos")
+        raise revisiones.CambioInvalido("Primero hay que aprobar los cuartos")
     return r
 
 
@@ -120,7 +120,7 @@ def proponer_nueva(con: psycopg.Connection, proyecto_id, numero: int, usuario_id
     criterios = aprender.de_proyecto(con, proyecto_id)
     campos = proponer(revisiones.campos_de(r["proyecto"]), criterios["criterios"])
     if not campos["tableros"]:
-        raise revisiones.CambioInvalido("No hay ningún recinto cerrado donde ubicar la instalación")
+        raise revisiones.CambioInvalido("No hay ningún cuarto cerrado donde ubicar la instalación")
     fila = revisiones.guardar(con, proyecto_id, campos, r, r["avisos"], usuario_id=usuario_id, propuesta=True)
     auditar(con, usuario_id, "diseno_propuesto", proyecto_id, numero=fila["numero"], sha256=fila["sha256"], criterios=criterios["numero"])
     return fila
@@ -155,7 +155,7 @@ def aprobar(con: psycopg.Connection, proyecto_id, sha256: str, usuario_id, espec
     revisiones.bloquear(con, proyecto_id)
     r = revisiones.ultima(con, proyecto_id)
     if r and revisiones.aprobacion(con, proyecto_id, r["proyecto"]) is None:
-        raise revisiones.CambioInvalido("Primero hay que aprobar los recintos")
+        raise revisiones.CambioInvalido("Primero hay que aprobar los cuartos")
     revisiones.registrar(con, proyecto_id, sha256, usuario_id, revisiones.DISENO, pendientes, _acierto, especial=especial)
 
 

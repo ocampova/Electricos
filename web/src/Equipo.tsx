@@ -204,11 +204,6 @@ export function VerEquipo({ id, yo, recargar, fallo }: { id: string; yo: Yo; rec
           </li>
         ))}
       </ul>
-      <section>
-        <h2>Base de conocimiento</h2>
-        <p className="suave">El programa aprende de los planos ya hechos que ustedes suben y de las casas que entregan.</p>
-        <p><a href={`#/equipo/${id}/conocimiento`}>Abrir la base de conocimiento</a></p>
-      </section>
       {equipo.invitaciones.length > 0 && (
         <section>
           <h2>Invitaciones sin usar</h2>

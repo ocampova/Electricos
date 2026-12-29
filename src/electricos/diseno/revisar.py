@@ -24,7 +24,7 @@ def revisar(p) -> list[dict]:
     # Lo que haría incoherente el plano
     circuitos = {c.id: c for c in p.circuitos}
     if not p.tableros:
-        nota("sin-area", "Ningún recinto cerrado da el área para calcular los circuitos", bloquea=True)
+        nota("sin-area", "Ningún cuarto cerrado da el área para calcular los circuitos", bloquea=True)
     elif p.tableros[0].posicion is None:
         nota("sin-tablero", "Falta ubicar el tablero", bloquea=True)
     for d in p.dispositivos:

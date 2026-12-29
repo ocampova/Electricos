@@ -179,7 +179,7 @@ def _confirmado[T](t: type[T], valor, antes: Dato | None) -> Dato:
 def forma(puntos: list[Punto]) -> Polygon:
     p = Polygon(puntos)
     if not p.is_valid or not AREA[0] * 0.5 <= p.area <= AREA[1] * 2:
-        raise CambioInvalido("Un recinto tiene lados que se cruzan o un tamaño imposible")
+        raise CambioInvalido("Un cuarto tiene lados que se cruzan o un tamaño imposible")
     return p
 
 
@@ -192,7 +192,7 @@ def unir(partes: list[Polygon]) -> list[list[Punto]]:
     m = ESPESOR[1] / 2 + 0.02
     junto = shapely.union_all(partes).buffer(m, join_style="mitre").buffer(-m, join_style="mitre")
     if not isinstance(junto, Polygon):
-        raise CambioInvalido("Esos recintos no son vecinos")
+        raise CambioInvalido("Esos cuartos no son vecinos")
     return [_puntos(junto.simplify(0.02))]
 
 
@@ -207,12 +207,12 @@ def dividir(p: Polygon, corte: tuple[Punto, Punto]) -> list[list[Punto]]:
     medio = Point((x0 + x1) / 2, (y0 + y1) / 2)
     tramo = min(shapely.get_parts(linea.intersection(p)), key=lambda t: t.distance(medio), default=None)
     if not isinstance(tramo, LineString) or tramo.length < 0.05:
-        raise CambioInvalido("La línea tiene que cruzar el recinto de lado a lado")
+        raise CambioInvalido("La línea tiene que cruzar el cuarto de lado a lado")
     (a, b), e = tramo.coords, 1e-3 / tramo.length
     pasado = LineString([(a[0] - (b[0] - a[0]) * e, a[1] - (b[1] - a[1]) * e), (b[0] + (b[0] - a[0]) * e, b[1] + (b[1] - a[1]) * e)])
     partes = list(shapely.get_parts(split(p, pasado)))
     if len(partes) != 2 or min(g.area for g in partes) < AREA[0] * 0.5:
-        raise CambioInvalido("La línea tiene que cruzar el recinto de lado a lado")
+        raise CambioInvalido("La línea tiene que cruzar el cuarto de lado a lado")
     return [_puntos(g.simplify(0.001)) for g in partes]
 
 
@@ -237,10 +237,10 @@ def editar(p: Proyecto, c: Cambios) -> dict:
     campos["recintos"] = []
     for r in c.recintos:
         if r.nivel_id not in vivos:
-            raise CambioInvalido("Un recinto está en un nivel que ya no existe")
+            raise CambioInvalido("Un cuarto está en un nivel que ya no existe")
         antes = recintos.get(r.id)
         if r.tipo is not None and r.tipo not in conocidos and not (antes and antes.tipo.valor == r.tipo):
-            raise CambioInvalido("Ese tipo de recinto no existe")
+            raise CambioInvalido("Ese tipo de cuarto no existe")
         formas[r.nivel_id].append((r.id, forma(r.poligono)))
         poligono = [(round(x, 3), round(y, 3)) for x, y in r.poligono]
         campos["recintos"].append(Recinto(

@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { pedir } from "./api";
 import { Alerta, mensaje } from "./comun";
+import logo from "./logo.svg";
 import { Portada } from "./Portada";
 
 export function FormularioEntrar({ listo, texto = "Entrar" }: { listo: () => unknown; texto?: string }) {
@@ -44,8 +45,9 @@ export function Entrar({ listo }: { listo: () => unknown }) {
   }, []);
   return (
     <Portada>
+      <img src={logo} alt="" width="56" height="56" />
       <h1>Eléctricos</h1>
-      <p>Del plano arquitectónico al borrador eléctrico, con revisión profesional.</p>
+      <p>Suba el plano de una casa y reciba el borrador de su instalación eléctrica.</p>
       <FormularioEntrar listo={listo} />
       {correo && <a href="#/olvide">Olvidé mi clave</a>}
       {correo ? (

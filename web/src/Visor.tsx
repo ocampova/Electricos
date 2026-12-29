@@ -6,12 +6,12 @@ import { Lienzo } from "./Lienzo";
 
 const METROS: Record<string, number> = { mm: 0.001, cm: 0.01, m: 1, in: 0.0254, ft: 0.3048 };
 const MARCA_DE: Record<string, string> = { varias_plantas: "plantas" };
-const PESTANAS = { hallazgos: "Hallazgos", capas: "Capas", datos: "Datos" };
+const PESTANAS = { hallazgos: "Avisos", capas: "Capas", datos: "Datos" };
 type Pestana = keyof typeof PESTANAS;
 const SIN_MARCAS: Zona[] = [];
 
 const VEREDICTO = {
-  alta: "Listo para seguir. No se detectaron problemas.",
+  alta: "El plano está bien. No hay nada que corregir.",
   media: "Se puede trabajar con este plano, con puntos por revisar.",
   baja: "Hay que corregir el archivo antes de seguir.",
 };

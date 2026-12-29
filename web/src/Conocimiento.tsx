@@ -22,7 +22,7 @@ function frase(c: Costumbre, tipos: Record<string, string>): string {
 }
 
 const MOTIVOS: Record<NonNullable<Conocido["motivo"]>, string> = {
-  "sin-dxf": "Es un DWG. Expórtelo con DXFOUT y suba el DXF.",
+  "sin-dxf": "Es un DWG. Sáquelo como DXF y súbalo de nuevo.",
   ilegible: "El archivo está dañado o no es un DXF.",
   "sin-escala": "No se pudo saber la escala del plano.",
   "sin-cuartos": "No se reconocieron cuartos con nombre. La casa tiene que venir dibujada en el mismo archivo, no como referencia externa.",
@@ -146,7 +146,7 @@ export function BaseConocimiento({ id, admin, fallo }: { id: string; admin: bool
       </p>
       <Subida
         titulo={b.planos.length ? "Agregar planos ya hechos" : "Suba sus planos ya hechos"}
-        ayuda="Arrastre aquí todos los DXF eléctricos que quiera, uno por casa. No hace falta crear proyectos. La casa debe venir dibujada en el mismo archivo."
+        ayuda="Arrastre aquí todos los DXF eléctricos que tenga, uno por casa. La casa debe venir dibujada en el mismo archivo."
         principal={!b.planos.length}
         subir={(archivo, avance) => subirArchivo(`/equipos/${id}/conocimiento/archivos`, archivo, avance)}
         listo={cargar}

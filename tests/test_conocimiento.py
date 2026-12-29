@@ -182,6 +182,10 @@ def test_entregar_cierra_y_reabrir_abre(web, cfg, equipo, planta_dxf, tmp_path):
     with base.conectar(cfg.base_datos) as con:
         con.execute("UPDATE miembros SET rol = 'admin'")
 
+    paso = lambda: web.get(f"/api/proyectos?equipo={equipo}").json()[0]["paso"]  # noqa: E731
+    procesar(cfg)
+    assert paso() == "entregar"
+
     # Lo retocaron en AutoCAD: movieron el primer tomacorriente, quitaron un televisor y copiaron una luz.
     procesar(cfg)
     a = web.get(r).json()["diseno"]["planos"][0]["id"]
@@ -199,7 +203,7 @@ def test_entregar_cierra_y_reabrir_abre(web, cfg, equipo, planta_dxf, tmp_path):
     assert web.post(f"{r}/entrega", json={"archivo": a}).status_code == 400, "el arquitectónico no es un plano final"
     assert web.post(f"{r}/entrega", json={"archivo": final.json()["id"]}).status_code == 201
     procesar(cfg)
-    assert web.get(r).json()["entrega"]["archivo"] == "final.dxf"
+    assert web.get(r).json()["entrega"]["archivo"] == "final.dxf" and paso() == "entregado"
     [f] = web.get(ruta).json()["planos"]
     antes = len(web.get(f"{r}/diseno").json()["dispositivos"])
     assert (f["tipo"], f["retoques"], f["dispositivos"], f["usar"]) == ("entregado", True, antes, True), "uno menos y uno más"

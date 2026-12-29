@@ -10,7 +10,7 @@ function Subir({ p, cargar, fallo }: { p: Proyecto; cargar: () => Promise<void>;
   return (
     <Subida
       titulo={p.archivos.length ? "Agregar planos" : "Suba el primer plano"}
-      ayuda={`${p.uso === "operacion" ? "Solo el arquitectónico. " : ""}Arrastre aquí los archivos DXF, o elíjalos. Si solo tiene DWG, expórtelo con el comando DXFOUT de AutoCAD.`}
+      ayuda={`${p.uso === "operacion" ? "Solo el arquitectónico. " : ""}Arrastre aquí los archivos DXF, o elíjalos.`}
       principal={!p.archivos.length}
       subir={(a, avance) => subirArchivo(`/proyectos/${p.id}/archivos`, a, avance, rol)}
       listo={cargar}
@@ -100,9 +100,11 @@ export function VerProyecto({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   return (
     <main className="pagina">
       <h1>{p.nombre}</h1>
-      <p className="menor">
-        {USOS[p.uso].nombre}. {USOS[p.uso].ayuda}
-      </p>
+      {p.uso !== "operacion" && (
+        <p className="menor">
+          {USOS[p.uso].nombre}. {USOS[p.uso].ayuda}
+        </p>
+      )}
       <Alerta>{error}</Alerta>
       {p.uso !== "reservado" && p.archivos.length > 0 && <Pasos p={p} admin={admin} reconocer={reconocer} cargar={cargar} />}
       {p.archivos.length > 0 && (
@@ -112,7 +114,14 @@ export function VerProyecto({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
           ))}
         </ul>
       )}
-      {!p.entrega && <Subir p={p} cargar={cargar} fallo={fallo} />}
+      {p.entrega ? null : p.uso === "operacion" && p.archivos.length ? (
+        <details className="otro-plano">
+          <summary>Agregar otro plano de esta casa</summary>
+          <Subir p={p} cargar={cargar} fallo={fallo} />
+        </details>
+      ) : (
+        <Subir p={p} cargar={cargar} fallo={fallo} />
+      )}
     </main>
   );
 }

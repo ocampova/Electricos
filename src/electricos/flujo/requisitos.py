@@ -77,7 +77,7 @@ def editar(p: Proyecto, c: Cambios) -> Requisitos:
         if e.tipo not in EQUIPOS and not (v and v.tipo == e.tipo):
             raise revisiones.CambioInvalido("Ese tipo de equipo no existe")
         if e.recinto_id is not None and e.recinto_id not in recintos:
-            raise revisiones.CambioInvalido("Un equipo está en un recinto que ya no existe")
+            raise revisiones.CambioInvalido("Un equipo está en un cuarto que ya no existe")
         neutro = (Dato[bool](valor=True, estado="confirmado", origen="120 V siempre usa neutro") if e.volts == 120
                   else _dato(bool, e.con_neutro, v and v.con_neutro))
         equipos.append(Equipo(id=e.id, tipo=e.tipo, recinto_id=e.recinto_id, carga_w=_dato(Positivo, e.carga_w, v and v.carga_w),
@@ -154,7 +154,7 @@ def guardar(con: psycopg.Connection, proyecto_id, c: Cambios, usuario_id) -> dic
         raise revisiones.Desactualizada
     p = anterior["proyecto"]
     if revisiones.aprobacion(con, proyecto_id, p) is None:
-        raise revisiones.CambioInvalido("Primero hay que aprobar los recintos")
+        raise revisiones.CambioInvalido("Primero hay que aprobar los cuartos")
     nuevos = editar(p, c)
     if nuevos == p.requisitos:
         return anterior
