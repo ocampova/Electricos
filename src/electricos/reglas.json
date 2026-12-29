@@ -1,0 +1,5 @@
+{
+  "gfci": {"estado": "pendiente", "norma": null, "aprobada_por": null, "fecha": null},
+  "afci": {"estado": "pendiente", "norma": null, "aprobada_por": null, "fecha": null},
+  "supresor_sobretensiones": {"estado": "pendiente", "norma": null, "aprobada_por": null, "fecha": null}
+}

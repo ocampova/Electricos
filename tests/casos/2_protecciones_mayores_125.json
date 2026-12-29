@@ -1,0 +1,156 @@
+[
+  {
+    "id": "principal_mayor_125",
+    "proposito": "Principal por encima de 125 A: la referencia falla con StopIteration.",
+    "entrada": {
+      "servicio": {
+        "volts_fase_neutro": 120,
+        "volts_fase_fase": 240,
+        "hilos": 3
+      },
+      "fp": 1.0,
+      "factor_demanda": 1.0,
+      "condiciones": {
+        "material_conductor": null,
+        "aislamiento": null,
+        "temperatura_ambiente_c": null,
+        "canalizacion": null,
+        "caida_maxima_pct": null
+      },
+      "longitud_alimentador_m": 10,
+      "circuitos": [
+        {
+          "id": "C1",
+          "descripcion": "Carga 1",
+          "watts": 10000,
+          "volts": 240,
+          "fases": [
+            "A",
+            "B"
+          ],
+          "con_neutro": false,
+          "longitud_m": 10,
+          "continua": null
+        },
+        {
+          "id": "C2",
+          "descripcion": "Carga 2",
+          "watts": 10000,
+          "volts": 240,
+          "fases": [
+            "A",
+            "B"
+          ],
+          "con_neutro": false,
+          "longitud_m": 10,
+          "continua": null
+        },
+        {
+          "id": "C3",
+          "descripcion": "Carga 3",
+          "watts": 10000,
+          "volts": 240,
+          "fases": [
+            "A",
+            "B"
+          ],
+          "con_neutro": false,
+          "longitud_m": 10,
+          "continua": null
+        }
+      ]
+    },
+    "esperado": {
+      "principal": {
+        "corriente_a": null,
+        "amperios": null,
+        "calibre_fase": null,
+        "calibre_neutro": null,
+        "calibre_tierra": null
+      },
+      "circuitos": {
+        "C1": {
+          "corriente_a": null,
+          "amperios": null,
+          "calibre_fase": null
+        },
+        "C2": {
+          "corriente_a": null,
+          "amperios": null,
+          "calibre_fase": null
+        },
+        "C3": {
+          "corriente_a": null,
+          "amperios": null,
+          "calibre_fase": null
+        }
+      }
+    },
+    "aprobacion": {
+      "estado": "pendiente",
+      "ingeniero": null,
+      "fecha": null,
+      "norma": null
+    }
+  },
+  {
+    "id": "ramal_mayor_125",
+    "proposito": "Un circuito que por sí solo pasa de 125 A.",
+    "entrada": {
+      "servicio": {
+        "volts_fase_neutro": 120,
+        "volts_fase_fase": 240,
+        "hilos": 3
+      },
+      "fp": 1.0,
+      "factor_demanda": 1.0,
+      "condiciones": {
+        "material_conductor": null,
+        "aislamiento": null,
+        "temperatura_ambiente_c": null,
+        "canalizacion": null,
+        "caida_maxima_pct": null
+      },
+      "longitud_alimentador_m": 10,
+      "circuitos": [
+        {
+          "id": "C1",
+          "descripcion": "Subtablero",
+          "watts": 36000,
+          "volts": 240,
+          "fases": [
+            "A",
+            "B"
+          ],
+          "con_neutro": true,
+          "longitud_m": 10,
+          "continua": null
+        }
+      ]
+    },
+    "esperado": {
+      "principal": {
+        "corriente_a": null,
+        "amperios": null,
+        "calibre_fase": null,
+        "calibre_neutro": null,
+        "calibre_tierra": null
+      },
+      "circuitos": {
+        "C1": {
+          "corriente_a": null,
+          "amperios": null,
+          "calibre_fase": null,
+          "calibre_neutro": null,
+          "calibre_tierra": null
+        }
+      }
+    },
+    "aprobacion": {
+      "estado": "pendiente",
+      "ingeniero": null,
+      "fecha": null,
+      "norma": null
+    }
+  }
+]

@@ -1,0 +1,151 @@
+{
+  "titulo": "CASA SINTÉTICA CON COCHERA Y TERRAZA",
+  "terreno": {
+    "x": -1,
+    "y": -6,
+    "ancho": 11,
+    "largo": 17
+  },
+  "cuartos": [
+    {
+      "nombre": "Sala",
+      "x": 0,
+      "y": 0,
+      "ancho": 5,
+      "largo": 4
+    },
+    {
+      "nombre": "Cocina",
+      "x": 5,
+      "y": 0,
+      "ancho": 4,
+      "largo": 4
+    },
+    {
+      "nombre": "Dormitorio",
+      "x": 0,
+      "y": 4,
+      "ancho": 4,
+      "largo": 4
+    },
+    {
+      "nombre": "Baño",
+      "x": 4,
+      "y": 4,
+      "ancho": 2,
+      "largo": 4
+    },
+    {
+      "nombre": "Lavandería",
+      "x": 6,
+      "y": 4,
+      "ancho": 3,
+      "largo": 4
+    },
+    {
+      "nombre": "Cochera",
+      "x": 0,
+      "y": -5.5,
+      "ancho": 4,
+      "largo": 5.5,
+      "exterior": true,
+      "piso": "concreto"
+    },
+    {
+      "nombre": "Terraza",
+      "x": 0,
+      "y": 8,
+      "ancho": 9,
+      "largo": 2,
+      "exterior": true,
+      "piso": "ceramico"
+    }
+  ],
+  "puertas": [
+    {
+      "x": 4.4,
+      "y": 0,
+      "muro": "h",
+      "ancho": 0.9,
+      "abre": "+"
+    },
+    {
+      "x": 5,
+      "y": 2,
+      "muro": "v",
+      "ancho": 1.0,
+      "tipo": "vano"
+    },
+    {
+      "x": 1,
+      "y": 4,
+      "muro": "h",
+      "ancho": 0.8,
+      "abre": "+"
+    },
+    {
+      "x": 4.5,
+      "y": 4,
+      "muro": "h",
+      "ancho": 0.7,
+      "abre": "+"
+    },
+    {
+      "x": 7,
+      "y": 4,
+      "muro": "h",
+      "ancho": 0.8,
+      "abre": "+"
+    },
+    {
+      "x": 8,
+      "y": 8,
+      "muro": "h",
+      "ancho": 0.8,
+      "abre": "-"
+    }
+  ],
+  "ventanas": [
+    {
+      "x": 0,
+      "y": 2,
+      "muro": "v",
+      "ancho": 1.5
+    },
+    {
+      "x": 9,
+      "y": 2,
+      "muro": "v",
+      "ancho": 1.2
+    },
+    {
+      "x": 2,
+      "y": 8,
+      "muro": "h",
+      "ancho": 1.5
+    },
+    {
+      "x": 5,
+      "y": 8,
+      "muro": "h",
+      "ancho": 0.6
+    }
+  ],
+  "muebles": [
+    {
+      "tipo": "wc",
+      "x": 5.3,
+      "y": 7.2
+    },
+    {
+      "tipo": "lavadora",
+      "x": 8.2,
+      "y": 6.5
+    },
+    {
+      "tipo": "auto",
+      "x": 1,
+      "y": -5.2
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+[
+  {
+    "id": "principal_dos_cargas_240",
+    "proposito": "Con 127 V en lugar de 120 V, la corriente por fase baja de 83,3 A a 78,7 A y el principal puede salir una talla menor.",
+    "entrada": {
+      "servicio": {
+        "volts_fase_neutro": 120,
+        "volts_fase_fase": 240,
+        "hilos": 3
+      },
+      "fp": 1.0,
+      "factor_demanda": 1.0,
+      "condiciones": {
+        "material_conductor": null,
+        "aislamiento": null,
+        "temperatura_ambiente_c": null,
+        "canalizacion": null,
+        "caida_maxima_pct": null
+      },
+      "longitud_alimentador_m": 10,
+      "circuitos": [
+        {
+          "id": "C1",
+          "descripcion": "Carga 1",
+          "watts": 10000,
+          "volts": 240,
+          "fases": [
+            "A",
+            "B"
+          ],
+          "con_neutro": false,
+          "longitud_m": 10,
+          "continua": null
+        },
+        {
+          "id": "C2",
+          "descripcion": "Carga 2",
+          "watts": 10000,
+          "volts": 240,
+          "fases": [
+            "A",
+            "B"
+          ],
+          "con_neutro": false,
+          "longitud_m": 10,
+          "continua": null
+        }
+      ]
+    },
+    "esperado": {
+      "principal": {
+        "corriente_a": null,
+        "amperios": null,
+        "calibre_fase": null,
+        "calibre_neutro": null,
+        "calibre_tierra": null
+      },
+      "circuitos": {
+        "C1": {
+          "corriente_a": null,
+          "amperios": null,
+          "calibre_fase": null
+        },
+        "C2": {
+          "corriente_a": null,
+          "amperios": null,
+          "calibre_fase": null
+        }
+      }
+    },
+    "aprobacion": {
+      "estado": "pendiente",
+      "ingeniero": null,
+      "fecha": null,
+      "norma": null
+    }
+  },
+  {
+    "id": "mixto_120_y_240_desbalanceado",
+    "proposito": "Cargas de 120 V en cantidad distinta por fase más una de 240 V: el principal depende de la fase más cargada.",
+    "entrada": {
+      "servicio": {
+        "volts_fase_neutro": 120,
+        "volts_fase_fase": 240,
+        "hilos": 3
+      },
+      "fp": 1.0,
+      "factor_demanda": 1.0,
+      "condiciones": {
+        "material_conductor": null,
+        "aislamiento": null,
+        "temperatura_ambiente_c": null,
+        "canalizacion": null,
+        "caida_maxima_pct": null
+      },
+      "longitud_alimentador_m": 10,
+      "circuitos": [
+        {
+          "id": "C1",
+          "descripcion": "Alumbrado",
+          "watts": 1200,
+          "volts": 120,
+          "fases": [
+            "A"
+          ],
+          "con_neutro": true,
+          "longitud_m": 15,
+          "continua": null
+        },
+        {
+          "id": "C2",
+          "descripcion": "Tomas",
+          "watts": 1800,
+          "volts": 120,
+          "fases": [
+            "B"
+          ],
+          "con_neutro": true,
+          "longitud_m": 20,
+          "continua": null
+        },
+        {
+          "id": "C3",
+          "descripcion": "Tomas cocina",
+          "watts": 1800,
+          "volts": 120,
+          "fases": [
+            "A"
+          ],
+          "con_neutro": true,
+          "longitud_m": 12,
+          "continua": null
+        },
+        {
+          "id": "C4",
+          "descripcion": "Tanque de agua",
+          "watts": 4500,
+          "volts": 240,
+          "fases": [
+            "A",
+            "B"
+          ],
+          "con_neutro": false,
+          "longitud_m": 10,
+          "continua": null
+        }
+      ]
+    },
+    "esperado": {
+      "principal": {
+        "corriente_a": null,
+        "amperios": null,
+        "calibre_fase": null,
+        "calibre_neutro": null,
+        "calibre_tierra": null
+      },
+      "circuitos": {
+        "C1": {
+          "corriente_a": null,
+          "amperios": null,
+          "calibre_fase": null
+        },
+        "C2": {
+          "corriente_a": null,
+          "amperios": null,
+          "calibre_fase": null
+        },
+        "C3": {
+          "corriente_a": null,
+          "amperios": null,
+          "calibre_fase": null
+        },
+        "C4": {
+          "corriente_a": null,
+          "amperios": null,
+          "calibre_fase": null
+        }
+      }
+    },
+    "aprobacion": {
+      "estado": "pendiente",
+      "ingeniero": null,
+      "fecha": null,
+      "norma": null
+    }
+  }
+]
