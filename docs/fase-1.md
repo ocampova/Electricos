@@ -37,6 +37,7 @@ Los proyectos **reservados** se guardan sin analizar, para no ajustar nada con e
 - **Ningún plano real probado.** La calidad estimada puede cambiar al ver archivos reales.
 - **DWG:** la conexión con ODA File Converter se probó con un programa simulado, no con el real. No está en la imagen:
   falta confirmar la licencia. Por ahora un DWG se guarda y el reporte pide exportarlo a DXF.
-- El bucket se probó con un S3 simulado, no con el de Railway.
+- En Railway se comprobó que la web responde, exige sesión y migró la base. Falta la primera subida con un usuario real,
+  que también probará el bucket: hasta ahora solo se usó un S3 simulado.
 - Todos los usuarios ven todos los proyectos. Los permisos de aprobación llegan en la fase 2.
 - No se puede cambiar la clave ni borrar proyectos desde la web.

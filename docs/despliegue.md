@@ -1,10 +1,11 @@
 # Despliegue en Railway
 
-Todavía no se ha creado nada. Son cuatro recursos en un proyecto:
+Desplegado el 2026-12-29 en un proyecto propio, región Virginia. Cada push a la rama conectada despliega
+`web` y `worker`, salvo que solo cambien documentos o pruebas.
 
 | Recurso | Configuración |
 |---|---|
-| Postgres | Plantilla de Railway, con respaldos programados |
+| Postgres | Plantilla de Railway. **Sin respaldos:** los programados exigen el plan Pro |
 | Bucket | Privado |
 | `web` | Este repositorio, con el `Dockerfile`. Dominio público. Salud: `/api/salud`. Antes de desplegar: `electricos migrar` |
 | `worker` | La misma imagen, comando `electricos worker`. Sin dominio |
@@ -22,10 +23,13 @@ Conviene referenciarlas desde cada recurso, no copiarlas. `ELECTRICOS_COOKIE_INS
 
 ## Primer usuario
 
-No hay registro público. Con acceso a la consola de `web`:
+No hay registro público. Desde una computadora con la CLI de Railway:
 
 ```bash
-electricos crear-usuario ana "Ana Pérez"
+railway login
+railway link                # proyecto electricos, servicio web
+railway ssh
+/app/.venv/bin/electricos crear-usuario ana "Ana Pérez"
 ```
 
 Pide la clave dos veces, con 12 caracteres como mínimo.
