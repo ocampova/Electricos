@@ -2,6 +2,7 @@
 import argparse
 import getpass
 import json
+import os
 import resource
 import signal
 import sys
@@ -9,8 +10,6 @@ from pathlib import Path
 
 
 def _diagnosticar(a: argparse.Namespace) -> int:
-    if a.limite_mb:
-        resource.setrlimit(resource.RLIMIT_AS, (a.limite_mb * 1024 * 1024,) * 2)
     from electricos.ingest.diagnostico import analizar
     from electricos.ingest.dibujo import miniatura
     d, dibujo = analizar(a.archivo)
@@ -29,6 +28,31 @@ def _diagnosticar(a: argparse.Namespace) -> int:
     return 0
 
 
+def _reconocer(a: argparse.Namespace) -> int:
+    from electricos.extract.extraccion import reconocer_archivo
+    e = reconocer_archivo(a.archivo, a.archivo_id, a.metros_por_unidad)
+    if a.json:
+        print(e.model_dump_json(indent=2))
+        return 0
+    for n in e.niveles:
+        escala = n.metros_por_unidad
+        print(f"{n.nombre}: {escala.valor or '?'} m por unidad ({escala.origen})")
+        for r in e.recintos:
+            if r.nivel_id == n.id:
+                print(f"  {r.tipo.valor or 'REVISAR'}: {len(r.poligono)} vértices, {r.procedencia.metodo}")
+        print(f"  {sum(x.nivel_id == n.id for x in e.aberturas)} aberturas, {sum(x.nivel_id == n.id for x in e.muebles)} muebles")
+    for x in e.avisos:
+        print(f"  [aviso] {x.codigo} {x.tipo or ''}")
+    return 0
+
+
+def _control(a: argparse.Namespace) -> int:
+    from electricos.extract.control import escribir_control
+    from electricos.modelo import Proyecto
+    escribir_control(a.original, Proyecto.desde_json(a.proyecto.read_bytes()), a.archivo_id, a.salida)
+    return 0
+
+
 def _esquema(a: argparse.Namespace) -> int:
     from electricos.modelo import esquemas
     for nombre, esquema in esquemas().items():
@@ -38,9 +62,12 @@ def _esquema(a: argparse.Namespace) -> int:
 
 def _migrar(_: argparse.Namespace) -> int:
     from electricos.config import _exigir
-    from electricos.flujo.base import esperar_base, migrar
-    esperar_base(_exigir("DATABASE_URL"))
-    print("Migraciones aplicadas:", ", ".join(migrar(_exigir("DATABASE_URL"))) or "ninguna")
+    from electricos.flujo.base import dar_clave_worker, esperar_base, migrar
+    url = _exigir("DATABASE_URL")
+    esperar_base(url)
+    print("Migraciones aplicadas:", ", ".join(migrar(url)) or "ninguna")
+    if clave := os.environ.get("ELECTRICOS_CLAVE_WORKER"):
+        dar_clave_worker(url, clave)
     return 0
 
 
@@ -96,6 +123,20 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--dibujo", type=Path, help="guarda también la vista previa (JSON comprimido)")
     c.add_argument("--limite-mb", type=int)
     c.set_defaults(f=_diagnosticar)
+    c = sub.add_parser("reconocer", help="recintos, aberturas y muebles de un DXF")
+    c.add_argument("archivo", type=Path)
+    c.add_argument("--json", action="store_true")
+    c.add_argument("--archivo-id", default="arquitectonico")
+    c.add_argument("--metros-por-unidad", type=float, help="escala conocida; sin ella se estima por las puertas")
+    c.add_argument("--limite-mb", type=int)
+    c.set_defaults(f=_reconocer)
+    c = sub.add_parser("control", help="copia del plano con los recintos dibujados en capas nuevas")
+    c.add_argument("original", type=Path)
+    c.add_argument("proyecto", type=Path, help="JSON de la revisión")
+    c.add_argument("archivo_id")
+    c.add_argument("salida", type=Path)
+    c.add_argument("--limite-mb", type=int)
+    c.set_defaults(f=_control)
     c = sub.add_parser("esquema", help="genera los esquemas JSON desde los modelos")
     c.add_argument("carpeta", type=Path, nargs="?", default=Path("esquema"))
     c.set_defaults(f=_esquema)
@@ -110,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
     c.set_defaults(f=_reponer_clave)
     sub.add_parser("worker", help="procesa la cola").set_defaults(f=_worker)
     a = p.parse_args(argv)
+    if getattr(a, "limite_mb", None):
+        resource.setrlimit(resource.RLIMIT_AS, (a.limite_mb * 1024 * 1024,) * 2)
     return a.f(a)
 
 

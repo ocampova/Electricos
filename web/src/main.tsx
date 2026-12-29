@@ -3,13 +3,14 @@ import { ChevronRight, LogOut, UserRound, UsersRound } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ErrorApi, pedir, type Proyecto, type Yo } from "./api";
-import { Alerta, mensaje } from "./comun";
+import { Alerta, enCurso, mensaje } from "./comun";
 import { Cuenta } from "./Cuenta";
 import { Entrar } from "./Entrar";
 import { VerEquipo } from "./Equipo";
 import { Invitacion } from "./Invitacion";
 import { VerProyecto } from "./Proyecto";
 import { Proyectos } from "./Proyectos";
+import { Recintos } from "./Recintos";
 import { Visor } from "./Visor";
 import "./estilo.css";
 
@@ -21,8 +22,8 @@ function useRuta() {
     addEventListener("hashchange", cambio);
     return () => removeEventListener("hashchange", cambio);
   }, []);
-  const [, seccion, id, , archivo] = ruta.split("/");
-  return { seccion, id, archivo, proyecto: seccion === "proyecto" ? id : undefined };
+  const [, seccion, id, parte, archivo] = ruta.split("/");
+  return { seccion, id, archivo, enRecintos: seccion === "proyecto" && parte === "recintos", proyecto: seccion === "proyecto" ? id : undefined };
 }
 
 function App() {
@@ -30,7 +31,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [cargado, setCargado] = useState<Proyecto | null>(null);
   const [elegido, setElegido] = useState(() => localStorage.getItem("equipo"));
-  const { seccion, id, proyecto, archivo } = useRuta();
+  const { seccion, id, proyecto, archivo, enRecintos } = useRuta();
   const p = cargado?.id === proyecto ? cargado : null;
   const equipo = yo?.equipos.find((e) => e.id === elegido)?.id ?? yo?.equipos[0]?.id;
   const elegir = useCallback((e: string) => {
@@ -60,7 +61,7 @@ function App() {
   useEffect(() => {
     if (p) elegir(p.equipo_id);
   }, [p, elegir]);
-  const analizando = p?.archivos.some((a) => a.estado === "pendiente" || a.estado === "en_curso");
+  const analizando = p?.archivos.some((a) => enCurso(a.estado) || enCurso(a.reconocimiento));
   useEffect(() => {
     if (!analizando) return;
     const t = setInterval(cargar, 2000);
@@ -68,9 +69,10 @@ function App() {
   }, [analizando, cargar]);
 
   const abierto = p?.archivos.find((a) => a.id === archivo);
+  const pagina = abierto?.nombre_original ?? (enRecintos ? "Recintos" : undefined);
   useEffect(() => {
-    document.title = [abierto?.nombre_original, p?.nombre, "Eléctricos"].filter(Boolean).join(" · ");
-  }, [abierto, p]);
+    document.title = [pagina, p?.nombre, "Eléctricos"].filter(Boolean).join(" · ");
+  }, [pagina, p]);
 
   if (seccion === "invitacion" && yo !== undefined)
     return (
@@ -94,15 +96,15 @@ function App() {
           {p && (
             <>
               <ChevronRight aria-hidden />
-              <a href={`#/proyecto/${p.id}`} aria-current={abierto ? undefined : "page"}>
+              <a href={`#/proyecto/${p.id}`} aria-current={pagina ? undefined : "page"}>
                 {p.nombre}
               </a>
             </>
           )}
-          {abierto && (
+          {pagina && (
             <>
               <ChevronRight aria-hidden />
-              <span aria-current="page">{abierto.nombre_original}</span>
+              <span aria-current="page">{pagina}</span>
             </>
           )}
         </nav>
@@ -147,6 +149,8 @@ function App() {
         </main>
       ) : abierto ? (
         <Visor key={abierto.id} a={abierto} p={p} cargar={cargar} fallo={fallo} />
+      ) : enRecintos ? (
+        <Recintos key={p.id} p={p} admin={yo.equipos.find((e) => e.id === p.equipo_id)?.rol === "admin"} cargar={cargar} fallo={fallo} />
       ) : (
         <VerProyecto key={p.id} p={p} cargar={cargar} fallo={fallo} />
       )}

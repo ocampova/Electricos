@@ -16,13 +16,17 @@ RAIZ = Path(__file__).parents[1]
 PLANTAS = sorted((RAIZ / "tests/plantas").glob("*.json"))
 
 
+def generar_planta(origen, carpeta):
+    """(JSON de origen, DXF sintético): el JSON sirve como verdad conocida para probar un lector de DXF."""
+    salida = carpeta / f"{origen.stem}.dxf"
+    subprocess.run([sys.executable, RAIZ / "terceros/autocad-claude-skills/planta_arquitectonica.py",
+                    origen, salida], check=True, capture_output=True, text=True)
+    return origen, salida
+
+
 @pytest.fixture(scope="session", params=PLANTAS, ids=lambda p: p.stem)
 def planta_dxf(request, tmp_path_factory):
-    """(JSON de origen, DXF sintético): el JSON sirve como verdad conocida para probar un lector de DXF."""
-    salida = tmp_path_factory.mktemp("plantas") / f"{request.param.stem}.dxf"
-    subprocess.run([sys.executable, RAIZ / "terceros/autocad-claude-skills/planta_arquitectonica.py",
-                    request.param, salida], check=True, capture_output=True, text=True)
-    return request.param, salida
+    return generar_planta(request.param, tmp_path_factory.mktemp("plantas"))
 
 
 @pytest.fixture(scope="session")

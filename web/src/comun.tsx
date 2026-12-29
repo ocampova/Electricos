@@ -4,11 +4,12 @@ import type { Archivo, Hallazgo, Rol, Uso } from "./api";
 
 export const USOS: Record<Uso, { nombre: string; ayuda: string }> = {
   operacion: { nombre: "Proyecto nuevo", ayuda: "Una casa por diseñar." },
-  patrones: { nombre: "Histórico", ayuda: "Un proyecto ya diseñado, para aprender de él." },
+  patrones: { nombre: "Histórico", ayuda: "Un proyecto ya diseñado, con su plano eléctrico, para aprender de él." },
   reservado: { nombre: "Reservado", ayuda: "Se guarda sin analizar, para la evaluación final." },
 };
 export const ROLES: Record<Rol, string> = { arquitectonico: "Arquitectónico", electrico_historico: "Eléctrico" };
 
+export const enCurso = (e: Archivo["estado"]) => e === "pendiente" || e === "en_curso";
 export const mensaje = (e: unknown) => (e instanceof Error ? e.message : "Error inesperado");
 export const tamano = (b: number) => (b < 1024 * 1024 ? `${Math.ceil(b / 1024)} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 export const fecha = (s: string) =>
@@ -56,16 +57,16 @@ export function Estado({ a, uso }: { a: Archivo; uso: Uso }) {
   const [Icono, clase, texto] = (
     uso === "reservado"
       ? [Lock, "neutro", "Guardado sin analizar"]
-      : a.estado === "pendiente" || a.estado === "en_curso"
+      : enCurso(a.estado)
         ? [LoaderCircle, "girando", "Analizando"]
         : a.estado === "fallido"
           ? [CircleX, "bloquea", "El análisis falló"]
           : a.lectura === "necesita_dxf"
             ? [CircleX, "bloquea", "Falta el DXF"]
             : a.calidad === "alta"
-              ? [CircleCheck, "bien", "Listo"]
+              ? [CircleCheck, "bien", "Plano legible"]
               : a.calidad === "media"
-                ? [TriangleAlert, "atencion", "Por revisar"]
+                ? [TriangleAlert, "atencion", "Legible, con avisos"]
                 : [CircleX, "bloquea", "Hay que corregirlo"]
   ) as [typeof Info, string, string];
   return (

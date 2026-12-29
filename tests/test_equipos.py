@@ -124,11 +124,18 @@ def test_otro_equipo_no_ve_nada(ana, navegador, cfg, planta_dxf):
         ruta = ruta.replace("{miembro_id}", str(ana_id)).replace("{invitacion_id}", str(i))
         assert "{" not in ruta, "ruta nueva: agregarla a esta prueba"
         for metodo in r.methods:
-            envio = ({"data": {"rol": "arquitectonico"}, "files": {"archivo": ("x.dxf", b"0\nSECTION")}}
-                     if ruta.endswith("/archivos") else {"json": {"rol": "miembro"}})
+            if metodo == "PUT":
+                envio = {"json": {"base": 1, "niveles": [], "recintos": [], "aberturas": []}}
+            elif ruta.endswith("/formas"):
+                envio = {"json": {"poligonos": [[[0, 0], [3, 0], [3, 3]]]}}
+            elif ruta.endswith("/aprobaciones"):
+                envio = {"json": {"sha256": "x", "clave": CLAVE}}
+            else:
+                envio = ({"data": {"rol": "arquitectonico"}, "files": {"archivo": ("x.dxf", b"0\nSECTION")}}
+                         if ruta.endswith("/archivos") else {"json": {"rol": "miembro"}})
             assert luis.request(metodo, ruta, **envio).status_code == 404, (metodo, ruta)
             vistas += 1
-    assert vistas >= 11
+    assert vistas >= 17
     assert luis.get(f"/api/proyectos?equipo={ana.equipo}").status_code == 404
     assert luis.post("/api/proyectos", json={"equipo": str(ana.equipo), "nombre": "x"}).status_code == 404
     assert luis.get(f"/api/proyectos?equipo={dos}").json() == []
@@ -200,7 +207,7 @@ def test_migracion_conserva_lo_existente(servidor_pg):
         for u in ("ana", "eva"):
             con.execute("INSERT INTO usuarios (usuario, nombre, clave_hash) VALUES (%s, %s, 'x')", [u, u])
         con.execute("INSERT INTO proyectos (nombre, uso, creado_por) SELECT 'Casa', 'operacion', id FROM usuarios LIMIT 1")
-    assert base.migrar(url) == ["003_equipos.sql"]
+    assert base.migrar(url) [:1] == ["003_equipos.sql"]
     with base.conectar(url) as con:
         n = con.execute("SELECT count(*) AS n FROM proyectos p JOIN miembros m USING (equipo_id)").fetchone()["n"]
         assert n == 2, "las dos cuentas siguen viendo el proyecto"

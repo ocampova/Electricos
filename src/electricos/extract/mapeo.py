@@ -1,0 +1,57 @@
+"""Reglas configurables para reconocer capas, bloques y nombres de recintos."""
+import os
+import re
+import unicodedata
+from dataclasses import dataclass
+from functools import cache
+from importlib.resources import files
+from pathlib import Path
+
+import yaml
+
+Reglas = dict[str, list[re.Pattern]]
+
+
+def normalizar(texto: str) -> str:
+    """Sin tildes, en minúsculas y con los separadores de las capas como espacios."""
+    plano = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[\s_$|]+", " ", plano).strip()
+
+
+@dataclass(frozen=True)
+class Mapeo:
+    capas: Reglas
+    bloques: Reglas
+    recintos: Reglas
+    exteriores: frozenset[str]
+
+    @staticmethod
+    def _primera(reglas: Reglas, texto: str) -> str | None:
+        texto = normalizar(texto)
+        return next((clave for clave, patrones in reglas.items() if any(p.search(texto) for p in patrones)), None)
+
+    def capa(self, nombre: str) -> str | None:
+        """'ignorar', 'muros', 'ventanas' o None si el nombre no dice nada."""
+        return self._primera({"ignorar": self.capas["ignorar"], **self.capas}, nombre)
+
+    def bloque(self, nombre: str) -> str | None:
+        return self._primera(self.bloques, nombre)
+
+    def recinto(self, texto: str) -> str | None:
+        """Solo textos cortos: una nota que menciona la cocina no es el nombre de un recinto."""
+        return self._primera(self.recintos, texto) if len(texto) <= 40 else None
+
+
+def leer(texto: str) -> Mapeo:
+    datos = yaml.safe_load(texto)
+
+    def reglas(seccion: str) -> Reglas:
+        return {k: [re.compile(p) for p in v] for k, v in datos[seccion].items()}
+    return Mapeo(reglas("capas"), reglas("bloques"), reglas("recintos"), frozenset(datos["exteriores"]))
+
+
+@cache
+def cargar() -> Mapeo:
+    propio = os.environ.get("ELECTRICOS_MAPEO")
+    ruta = Path(propio) if propio else files("electricos.extract") / "base.yaml"
+    return leer(ruta.read_text(encoding="utf-8"))

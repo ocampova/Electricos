@@ -4,12 +4,15 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import psycopg
 from psycopg.types.json import Jsonb
 
 from electricos.config import Config
+from electricos.extract.extraccion import Extraccion
+from electricos.flujo import revisiones
 from electricos.flujo.base import conectar
 from electricos.ingest.diagnostico import Diagnostico
 from electricos.ingest.lectura import sha256
@@ -34,6 +37,25 @@ def encolar(con: psycopg.Connection, archivo_id) -> bool:
         "ON CONFLICT DO NOTHING", [archivo_id]).rowcount == 1
 
 
+def encolar_reconocimiento(con: psycopg.Connection, archivo_id, metros_por_unidad: float | None = None) -> bool:
+    """False si el archivo no es un arquitectónico legible, es reservado o ya se está reconociendo."""
+    return con.execute(
+        "INSERT INTO trabajos (tipo, archivo_id, metros_por_unidad) SELECT 'reconocer', a.id, %s FROM archivos a "
+        "JOIN proyectos p ON p.id = a.proyecto_id WHERE a.id = %s AND p.uso <> 'reservado' AND a.rol = 'arquitectonico' "
+        "AND (SELECT resultado->>'estado' FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) = 'leido' "
+        "ON CONFLICT DO NOTHING", [metros_por_unidad, archivo_id]).rowcount == 1
+
+
+def completar(con: psycopg.Connection) -> None:
+    """Pone al día los archivos analizados antes de que existiera el reconocimiento."""
+    con.execute(
+        "INSERT INTO trabajos (tipo, archivo_id) SELECT 'diagnosticar', a.id FROM archivos a "
+        "JOIN proyectos p ON p.id = a.proyecto_id CROSS JOIN LATERAL "
+        "(SELECT resultado FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) d "
+        "WHERE p.uso <> 'reservado' AND a.rol = 'arquitectonico' AND d.resultado->>'estado' = 'leido' "
+        "AND NOT d.resultado ? 'origen' ON CONFLICT DO NOTHING")
+
+
 def tomar(con: psycopg.Connection) -> dict | None:
     con.execute("UPDATE trabajos SET estado = 'fallido', error = 'El proceso se interrumpió varias veces', "
                 "terminado = now() WHERE estado = 'en_curso' AND intentos >= %s "
@@ -44,24 +66,66 @@ def tomar(con: psycopg.Connection) -> dict | None:
         "AND (tomado IS NULL OR tomado < now() - make_interval(secs => intentos * %s))) "
         "OR (estado = 'en_curso' AND tomado < now() - make_interval(secs => %s)) "
         "ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1) "
-        "RETURNING t.id, t.intentos, a.id AS archivo_id, a.sha256, a.formato",
+        "RETURNING t.id, t.tipo, t.intentos, t.revision_id, t.metros_por_unidad, a.id AS archivo_id, a.proyecto_id, "
+        "a.sha256, a.formato",
         [ESPERA_REINTENTO_S, HUERFANO_S]).fetchone()
 
 
-def _diagnosticar_aislado(ruta: Path, dibujo: Path) -> Diagnostico:
+def _aislado(carpeta: Path, orden: str, *args) -> bytes:
     """Un archivo dañado o malicioso no puede tumbar al worker ni leer sus credenciales."""
-    entorno = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "PYTHONPATH", "TMPDIR")}
-    entorno["HOME"] = str(ruta.parent)
+    entorno = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "PYTHONPATH", "TMPDIR", "ELECTRICOS_MAPEO")}
+    entorno["HOME"] = str(carpeta)
     try:
-        p = subprocess.run([sys.executable, "-m", "electricos.cli", "diagnosticar", str(ruta), "--json", "--dibujo", str(dibujo),
-                            "--limite-mb", str(LIMITE_MB)],
-                           env=entorno, cwd=ruta.parent, capture_output=True, timeout=LIMITE_S, check=False)
+        p = subprocess.run([sys.executable, "-m", "electricos.cli", orden, *map(str, args), "--limite-mb", str(LIMITE_MB)],
+                           env=entorno, cwd=carpeta, capture_output=True, timeout=LIMITE_S, check=False)
     except subprocess.TimeoutExpired as e:
         raise ErrorDeTrabajo(f"El análisis pasó de {LIMITE_S // 60} minutos") from e
     if p.returncode != 0:
         print(p.stderr.decode(errors="replace")[-2000:], file=sys.stderr)
         raise ErrorDeTrabajo("El análisis falló o necesitó demasiada memoria")
-    return Diagnostico.desde_json(p.stdout)
+    return p.stdout
+
+
+# Cada etapa hace lo pesado sin conexión y devuelve la función que guarda el resultado, en la misma transacción que
+# cierra el trabajo.
+Guardar = Callable[[psycopg.Connection], object]
+
+
+def _diagnosticar(cfg: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
+    vista, miniatura, dibujo_sha = carpeta / "vista.gz", None, None
+    d = Diagnostico.desde_json(_aislado(carpeta, "diagnosticar", original, "--json", "--dibujo", vista))
+    if vista.exists():
+        miniatura = vista.with_suffix(".mini").read_text() or None
+        cfg.almacen.guardar(dibujo_sha := sha256(vista), vista)
+
+    def guardar(con: psycopg.Connection) -> None:
+        con.execute("INSERT INTO diagnosticos (archivo_id, resultado, dibujo_sha256, miniatura) VALUES (%s, %s, %s, %s)",
+                    [t["archivo_id"], Jsonb(d.model_dump(mode="json")), dibujo_sha, miniatura])
+        # Repetir el análisis no borra lo que una persona ya corrigió.
+        if not con.execute("SELECT 1 FROM revisiones WHERE archivo_id = %s LIMIT 1", [t["archivo_id"]]).fetchone():
+            encolar_reconocimiento(con, t["archivo_id"])
+    return guardar
+
+
+def _reconocer(_: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
+    escala = ["--metros-por-unidad", t["metros_por_unidad"]] if t["metros_por_unidad"] else []
+    e = Extraccion.desde_json(_aislado(carpeta, "reconocer", original, "--json", "--archivo-id", t["archivo_id"], *escala))
+    archivo = {"id": t["archivo_id"], "formato": t["formato"], "sha256": t["sha256"]}
+    return lambda con: revisiones.agregar_extraccion(con, t["proyecto_id"], archivo, e)
+
+
+def _control(cfg: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
+    contrato, salida = carpeta / "proyecto.json", carpeta / "control.dxf"
+    with conectar(cfg.base_datos) as con:
+        fila = con.execute("SELECT contenido FROM revisiones WHERE id = %s", [t["revision_id"]]).fetchone()
+    contrato.write_text(fila["contenido"], encoding="utf-8")
+    _aislado(carpeta, "control", original, contrato, t["archivo_id"], salida)
+    cfg.almacen.guardar(sha := sha256(salida), salida)
+    return lambda con: con.execute("INSERT INTO salidas (revision_id, archivo_id, tipo, sha256) VALUES (%s, %s, 'control', %s)",
+                                   [t["revision_id"], t["archivo_id"], sha])
+
+
+ETAPAS = {"diagnosticar": _diagnosticar, "reconocer": _reconocer, "control": _control}
 
 
 def procesar_uno(cfg: Config) -> bool:
@@ -70,17 +134,14 @@ def procesar_uno(cfg: Config) -> bool:
         t = tomar(con)
     if t is None:
         return False
-    error = diagnostico = dibujo_sha = miniatura = None
+    error = guardar = None
     try:
         with tempfile.TemporaryDirectory(prefix="electricos_") as carpeta:
             ruta = Path(carpeta) / f"original.{t['formato']}"
             cfg.almacen.descargar(t["sha256"], ruta)
             if sha256(ruta) != t["sha256"]:
                 raise ErrorDeTrabajo("El archivo guardado no coincide con el original")
-            diagnostico = _diagnosticar_aislado(ruta, vista := Path(carpeta) / "vista.gz")
-            if vista.exists():
-                miniatura = vista.with_suffix(".mini").read_text() or None
-                cfg.almacen.guardar(dibujo_sha := sha256(vista), vista)
+            guardar = ETAPAS[t["tipo"]](cfg, t, ruta, Path(carpeta))
     except (SystemExit, KeyboardInterrupt):  # apagado: el trabajo vuelve a la cola sin gastar un intento
         with conectar(cfg.base_datos) as con:
             con.execute("UPDATE trabajos SET estado = 'pendiente', intentos = intentos - 1, tomado = NULL "
@@ -90,23 +151,23 @@ def procesar_uno(cfg: Config) -> bool:
         error, reintentar = str(e), False  # el mismo archivo daría el mismo resultado
     except Exception as e:  # red o almacenamiento: vale la pena reintentar
         print(f"trabajo {t['id']}: {type(e).__name__}: {e}", file=sys.stderr)
-        diagnostico = None
+        guardar = None
         error, reintentar = "No se pudo leer el archivo guardado", t["intentos"] < MAX_INTENTOS
     with conectar(cfg.base_datos) as con:
         # Si otro worker lo retomó, `intentos` cambió y este resultado se descarta.
         vigente = con.execute(
             "UPDATE trabajos SET estado = %s, error = %s, terminado = now() "
             "WHERE id = %s AND estado = 'en_curso' AND intentos = %s",
-            ["listo" if diagnostico else "pendiente" if reintentar else "fallido", error, t["id"], t["intentos"]],
+            ["listo" if guardar else "pendiente" if reintentar else "fallido", error, t["id"], t["intentos"]],
         ).rowcount
-        if vigente and diagnostico:
-            con.execute("INSERT INTO diagnosticos (archivo_id, resultado, dibujo_sha256, miniatura) "
-                        "VALUES (%s, %s, %s, %s)",
-                        [t["archivo_id"], Jsonb(diagnostico.model_dump(mode="json")), dibujo_sha, miniatura])
+        if vigente and guardar:
+            guardar(con)
     return True
 
 
 def worker(cfg: Config, pausa_s: float = 2) -> None:
+    with conectar(cfg.base_datos) as con:
+        completar(con)
     while True:
         try:
             if procesar_uno(cfg):

@@ -1,0 +1,58 @@
+# Cómo reconocer capas, bloques y textos. Cada valor es una lista de expresiones regulares, sin tildes ni mayúsculas.
+# Se puede reemplazar por otro archivo con la variable ELECTRICOS_MAPEO, por ejemplo uno por oficina.
+capas:
+  muros: ['\bmuros?\b', '\bpared(es)?\b', '\bwalls?\b', '\bmamposteria\b', '\btapias?\b']
+  ventanas: ['\bventan', '\bwindows?\b', '\bglaz', '\bventaneria\b']
+  # Nunca forman parte de un muro. Se revisan antes que los muros: "muros-relleno" es un achurado.
+  ignorar: ['\bejes?\b', '\bgrid\b', '\bcotas?\b', '\bdim', '\btextos?\b', '\btext\b', '\brellenos?\b', '\bhatch', '\bachura',
+            '\bmarcos?\b', '\bborder', '\bmembrete', '\bcajetin', '\bcortes?\b', '\bmobiliario\b', '\bmuebles?\b', '\bfurn',
+            '\bsanitarios?\b', '\bpisos?\b', '\bjardin', '\btechos?\b', '\broof', '\bcanceleria\b', '\bdefpoints\b',
+            '\belectri', '\bpuertas?\b', '\bdoors?\b', '\bterreno\b', '\bplumb', '\bvegeta']
+
+bloques:
+  ventana: ['\bventan', '\bwindow', '^v-?\d+$', '^win\b']
+  puerta: ['\bpuerta', '\bdoor', '^p-?\d+$']
+  cama: ['\bcamas?\b', '\bbed\b', '\bbed(queen|king|twin)']
+  sofa: ['\bsofas?\b', '\bsillon', '\bcouch']
+  comedor: ['\bcomedor', '\bdining', '\bmesa comedor']
+  mesa: ['\bmesa', '\btable']
+  escritorio: ['\bescritorio', '\bdesk']
+  television: ['\btv\b', '\btelevis']
+  inodoro: ['\bwc\b', '\binodoro', '\btoilet', '\bsanitario\b', '\bwater ?closet']
+  lavatorio: ['\blavabo', '\blavatorio', '\blavamanos', '\bsink bath']
+  ducha: ['\bducha', '\bregadera', '\bshower', '\btina\b', '\bbath ?tub']
+  cocina: ['\bcocina', '\bcocineta', '\bstove', '\bestufa', '\brange\b', '\bplantilla']
+  fregadero: ['\bfregadero', '\bkitchen sink', '\bsink\b']
+  refrigeradora: ['\brefri', '\bnevera', '\bfridge']
+  lavadora: ['\blavadora', '\bwasher']
+  secadora: ['\bsecadora', '\bdryer']
+  pila: ['\blavadero', '\bpilas?\b', '\blaundry']
+  closet: ['\bclosets?\b', '\bropero', '\bguardarropa']
+  buro: ['\bburo\b', '\bmesa de noche', '\bnight']
+  vehiculo: ['\bautos?\b', '\bcarros?\b', '\bvehiculo', '\bcar\b']
+
+# Se prueban en orden: gana el primero que coincide.
+recintos:
+  sala-comedor: ['\bsala\W+(y\W+|/)?comedor\b', '\bcomedor\W+sala\b', '\bliving\W+dining']
+  sala-tv: ['\bsala (de )?(tv|television|estar|familiar)\b', '\bfamily room\b']
+  cuarto-pilas: ['\bpilas?\b', '\blavanderia\b', '\blaundry\b', '\bcuarto de lavado\b', '\blavado\b', '\btendedero\b']
+  closet: ['\bw\.?\W?c\.?l\b', '\bclosets?\b', '\bwalk[ -]?in\b', '\bguardarropa\b', '\bvestidor\b', '\brop(a|ero)s?\b']
+  bano: ['\bbanos?\b', '\bs\.? ?s\b', '\bservicios? sanitarios?\b', '\bbath', '\bw\.? ?c\b', '\btoilet', '\bmedio bano']
+  cocina: ['\bcocina\b', '\bcocineta\b', '\bkitchen\b']
+  desayunador: ['\bdesayunador\b', '\bantecomedor\b']
+  comedor: ['\bcomedor\b', '\bdining\b']
+  dormitorio: ['\bdorm', '\brecamaras?\b', '\bhabitacion', '\bcuarto (principal|de servicio|\d)', '\bbed ?room', '\balcoba\b', '\bcuarto\W*$']
+  sala: ['\bsala\b', '\bestar\b', '\bliving\b']
+  oficina: ['\boficina\b', '\bestudio\b', '\boffice\b', '\bbiblioteca\b']
+  cuarto-maquinas: ['\bcuarto de maquinas\b', '\bmaquinas\b', '\bcuarto electrico\b']
+  bodega: ['\bbodega\b', '\bdespensa\b', '\balacena\b', '\bstorage\b', '\bpantry\b']
+  cochera: ['\bcocheras?\b', '\bgarajes?\b', '\bgarage\b', '\bparqueo\b', '\bestacionamiento\b', '\bcarport\b']
+  gradas: ['\bgradas\b', '\bescaleras?\b', '\bstairs?\b']
+  pasillo: ['\bpasillo\b', '\bhall\b', '\bvestibulo\b', '\brecibidor\b', '\bcirculacion\b', '\bdistribuidor\b']
+  terraza: ['\bterrazas?\b', '\bdeck\b', '\brancho\b', '\bbbq\b']
+  balcon: ['\bbalcon(es)?\b']
+  corredor: ['\bcorredor\b', '\bporche?\b', '\bportal\b', '\bacceso\b', '\bingreso\b', '\bentrada\b']
+  patio: ['\bpatio\b']
+  jardin: ['\bjardin(es)?\b', '\bzona verde\b', '\bgarden\b']
+
+exteriores: [terraza, balcon, corredor, patio, jardin]

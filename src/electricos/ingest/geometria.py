@@ -10,6 +10,8 @@ from ezdxf.document import Drawing
 from ezdxf.entities import DXFEntity, Insert
 
 METROS_POR_UNIDAD = {"mm": 0.001, "cm": 0.01, "m": 1.0, "in": 0.0254, "ft": 0.3048}
+SEPARACION_PLANTAS_M = 2.0
+PROPORCION_PLANTA = 0.05
 ANCHO_PUERTA_M = (0.55, 1.25)  # radio del abatimiento; los rangos por unidad no se traslapan
 
 Caja = tuple[float, float, float, float]
@@ -91,6 +93,12 @@ def agrupar(cs: list[Caja], separacion: float) -> list[list[int]]:
     for caja, parte in zip(*shapely.STRtree(partes).query(centros, predicate="intersects"), strict=True):
         grupos[int(parte)].append(int(caja))
     return list(grupos.values())
+
+
+def dibujos_separados(cs: list[Caja], metro: float) -> list[tuple[Caja, int]]:
+    """Los dibujos del modelo, del más denso al menos denso: (extensión, entidades). `metro`: unidades por metro."""
+    grupos = sorted(agrupar(cs, SEPARACION_PLANTAS_M * metro), key=len, reverse=True)
+    return [(union(cs[i] for i in g), len(g)) for g in grupos if len(g) >= PROPORCION_PLANTA * len(cs)]
 
 
 def _firma(e: DXFEntity) -> tuple | None:

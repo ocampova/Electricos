@@ -1,6 +1,7 @@
 import { Download, RotateCw, Upload } from "lucide-react";
 import { type DragEvent, useState } from "react";
 import { type Archivo, ErrorApi, pedir, type Proyecto, type Rol, subirArchivo } from "./api";
+import { Pasos } from "./Pasos";
 import { Alerta, Estado, fecha, IconoGravedad, mensaje, Miniatura, ROLES, tamano, USOS } from "./comun";
 
 interface Envio {
@@ -50,9 +51,11 @@ function Subir({ p, cargar, fallo }: { p: Proyecto; cargar: () => Promise<void>;
     >
       <div>
         <h2>{p.archivos.length ? "Agregar planos" : "Suba el primer plano"}</h2>
-        <p>Arrastre aquí los archivos DXF, o elíjalos. Si solo tiene DWG, expórtelo con el comando DXFOUT de AutoCAD.</p>
+        <p>
+          {p.uso === "operacion" ? "Solo el arquitectónico. " : ""}Arrastre aquí los archivos DXF, o elíjalos. Si solo tiene DWG, expórtelo con el comando DXFOUT de AutoCAD.
+        </p>
       </div>
-      <fieldset className="segmentos">
+      {p.uso !== "operacion" && <fieldset className="segmentos">
         <legend>Tipo de plano</legend>
         {(Object.keys(ROLES) as Rol[]).map((r) => (
           <label key={r}>
@@ -60,8 +63,8 @@ function Subir({ p, cargar, fallo }: { p: Proyecto; cargar: () => Promise<void>;
             <span>{ROLES[r]}</span>
           </label>
         ))}
-      </fieldset>
-      <label className={`boton principal ${ocupado ? "apagado" : ""}`}>
+      </fieldset>}
+      <label className={`boton ${p.archivos.length ? "" : "principal"} ${ocupado ? "apagado" : ""}`}>
         <Upload aria-hidden />
         Elegir archivos
         <input type="file" accept=".dxf,.dwg" multiple disabled={ocupado}
@@ -109,6 +112,9 @@ function Fila({ a, p, repetir }: { a: Archivo; p: Proyecto; repetir: () => void 
         <span className="menor">
           {ROLES[a.rol]}, {tamano(a.bytes)}, {fecha(a.subido)}
         </span>
+        {p.uso === "operacion" && a.rol === "electrico_historico" && (
+          <span className="menor">No se usa: en un proyecto nuevo, el eléctrico es lo que se va a producir.</span>
+        )}
         {a.estado === "fallido" && <span className="bloquea">{a.error}</span>}
         {hallazgos.length > 0 && (
           <ul>
@@ -148,6 +154,14 @@ export function VerProyecto({ p, cargar, fallo }: { p: Proyecto; cargar: () => P
       setError(mensaje(e));
     }
   };
+  const reconocer = async (a: Archivo) => {
+    try {
+      await pedir("POST", `/archivos/${a.id}/reconocimiento`, {});
+      await cargar();
+    } catch (e) {
+      setError(mensaje(e));
+    }
+  };
   return (
     <main className="pagina">
       <h1>{p.nombre}</h1>
@@ -155,6 +169,7 @@ export function VerProyecto({ p, cargar, fallo }: { p: Proyecto; cargar: () => P
         {USOS[p.uso].nombre}. {USOS[p.uso].ayuda}
       </p>
       <Alerta>{error}</Alerta>
+      {p.uso !== "reservado" && p.archivos.length > 0 && <Pasos p={p} reconocer={reconocer} />}
       {p.archivos.length > 0 && (
         <ul className="planos">
           {p.archivos.map((a) => (

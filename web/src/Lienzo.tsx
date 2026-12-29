@@ -1,13 +1,23 @@
 import { Maximize, Minus, Plus, Ruler } from "lucide-react";
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Dibujo, Zona } from "./api";
+import type { Dibujo, Punto, Zona } from "./api";
 
 interface Vista {
   x: number; // esquina superior izquierda, en unidades del dibujo
   y: number;
   k: number; // píxeles por unidad del dibujo
 }
-type Punto = [number, number];
+
+/** Algo editable sobre el plano. Los puntos van en unidades del dibujo; `px` es cuánto mide un píxel. */
+export interface Encima {
+  pintar(g: CanvasRenderingContext2D, aPx: (p: Punto) => Punto): void;
+  /** true si va a arrastrar algo; si no, se mueve el plano. */
+  baja(p: Punto, px: number): boolean;
+  mueve(p: Punto, px: number, arrastrando: boolean): void;
+  suelta(): void;
+  toca(p: Punto, px: number): void;
+  marcando: boolean;
+}
 
 /** Los colores muy oscuros (azul puro, por ejemplo) no se ven sobre el fondo: se aclaran. */
 function legible(hex: string) {
@@ -46,8 +56,11 @@ export function Lienzo(props: {
   marcas: Zona[];
   /** Cuánto mide una unidad del dibujo, y en qué unidad. */
   medida: { valor: number; unidad: string };
+  encima?: Encima;
+  /** Zona a la que se lleva la vista cuando cambia. */
+  foco?: Zona;
 }) {
-  const { dibujo, ocultas, resaltada, marcas, medida } = props;
+  const { dibujo, ocultas, resaltada, marcas, medida, encima, foco } = props;
   const lienzo = useRef<HTMLCanvasElement>(null);
   const vista = useRef<Vista | null>(null);
   const punteros = useRef(new Map<number, Punto>());
@@ -58,6 +71,7 @@ export function Lienzo(props: {
   const [puntos, setPuntos] = useState<Punto[]>([]);
   const cursor = useRef<Punto | null>(null);
   const movido = useRef(false);
+  const arrastrando = useRef(false);
 
   const capas = useMemo(
     () =>
@@ -87,7 +101,7 @@ export function Lienzo(props: {
     g.lineJoin = "round";
     for (const capa of capas) {
       if (ocultas.has(capa.nombre)) continue;
-      g.globalAlpha = resaltada && resaltada !== capa.nombre ? 0.15 : marcas.length ? 0.45 : 1;
+      g.globalAlpha = resaltada && resaltada !== capa.nombre ? 0.15 : encima ? 0.6 : marcas.length ? 0.45 : 1;
       for (const t of capa.trazos) {
         g.fillStyle = g.strokeStyle = t.color;
         g.fill(t.areas, "evenodd");
@@ -98,6 +112,7 @@ export function Lienzo(props: {
     // Las marcas y la medida se dibujan en píxeles, para que no cambien de grosor.
     g.setTransform(d, 0, 0, d, 0, 0);
     const aPx = ([x, y]: Punto): Punto => [(x - v.x) * v.k, (y - v.y) * v.k];
+    encima?.pintar(g, aPx);
     g.strokeStyle = "#ffb84d";
     g.fillStyle = "rgb(255 184 77 / 0.16)";
     g.lineWidth = 2;
@@ -138,7 +153,7 @@ export function Lienzo(props: {
     const m = redonda((130 / v.k) * medida.valor);
     const px = Math.round((m / medida.valor) * v.k);
     setRegla((r) => (r.px === px ? r : { px, texto: largo(m, medida.unidad) }));
-  }, [capas, ocultas, resaltada, marcas, medida, puntos]);
+  }, [capas, ocultas, resaltada, marcas, medida, puntos, encima]);
 
   const pedirCuadro = useCallback(() => {
     cancelAnimationFrame(cuadro.current);
@@ -156,8 +171,8 @@ export function Lienzo(props: {
     return { k, x: (z[0] + z[2]) / 2 - c.clientWidth / 2 / k, y: (z[1] + z[3]) / 2 - (arriba + alto / 2) / k };
   }, []);
   const todo = useMemo<Zona>(
-    () => (dibujo.marcas.plantas?.length ? unir(dibujo.marcas.plantas) : [0, 0, dibujo.ancho, dibujo.alto]),
-    [dibujo],
+    () => foco ?? (dibujo.marcas.plantas?.length ? unir(dibujo.marcas.plantas) : [0, 0, dibujo.ancho, dibujo.alto]),
+    [dibujo, foco],
   );
 
   const pintarRef = useRef(pedirCuadro);
@@ -191,7 +206,8 @@ export function Lienzo(props: {
 
   useEffect(() => {
     const c = lienzo.current!;
-    let ajustada = false;
+    let ajustada = !!vista.current;
+    if (ajustada) volar(encuadrar(todo));
     const o = new ResizeObserver(() => {
       c.width = c.clientWidth * devicePixelRatio;
       c.height = c.clientHeight * devicePixelRatio;
@@ -206,7 +222,7 @@ export function Lienzo(props: {
       o.disconnect();
       cancelAnimationFrame(vuelo.current);
     };
-  }, [encuadrar, todo]);
+  }, [encuadrar, todo, volar]);
 
   useEffect(() => {
     if (marcas.length) {
@@ -258,6 +274,8 @@ export function Lienzo(props: {
     e.currentTarget.setPointerCapture(e.pointerId);
     punteros.current.set(e.pointerId, lugar(e));
     movido.current = punteros.current.size > 1;
+    if (movido.current && arrastrando.current) encima?.suelta(); // dos dedos: acercar, no arrastrar
+    arrastrando.current = !movido.current && !midiendo && !!vista.current && !!encima?.baja(alDibujo(lugar(e)), 1 / vista.current.k);
   };
   const mueve = (e: PointerEvent) => {
     const p = lugar(e);
@@ -270,10 +288,12 @@ export function Lienzo(props: {
         mover((p[0] - antes[0]) / 2, (p[1] - antes[1]) / 2);
       } else if (movido.current || Math.hypot(p[0] - antes[0], p[1] - antes[1]) > 4) {
         movido.current = true;
-        mover(p[0] - antes[0], p[1] - antes[1]);
+        if (arrastrando.current) encima?.mueve(alDibujo(p), 1 / vista.current!.k, true);
+        else mover(p[0] - antes[0], p[1] - antes[1]);
       } else return;
       punteros.current.set(e.pointerId, p);
     }
+    if (!antes && !midiendo && vista.current) encima?.mueve(alDibujo(p), 1 / vista.current.k, false);
     if (midiendo && puntos.length === 1 && vista.current) {
       cursor.current = alDibujo(p);
       pedirCuadro();
@@ -281,6 +301,9 @@ export function Lienzo(props: {
   };
   const sube = (e: PointerEvent) => {
     punteros.current.delete(e.pointerId);
+    if (arrastrando.current) encima?.suelta();
+    arrastrando.current = false;
+    if (!midiendo && !movido.current && e.type === "pointerup" && vista.current) encima?.toca(alDibujo(lugar(e)), 1 / vista.current.k);
     if (midiendo && !movido.current && e.type === "pointerup" && vista.current) {
       const p = alDibujo(lugar(e));
       cursor.current = p;
@@ -311,10 +334,10 @@ export function Lienzo(props: {
 
   return (
     <div className="lienzo">
-      <canvas ref={lienzo} tabIndex={0} role="img" className={midiendo ? "midiendo" : undefined}
+      <canvas ref={lienzo} tabIndex={0} role="img" className={midiendo || encima?.marcando ? "midiendo" : undefined}
         aria-label="Plano. Flechas para mover, más y menos para acercar, cero para verlo completo."
         onPointerDown={baja} onPointerMove={mueve} onPointerUp={sube} onPointerCancel={sube} onKeyDown={tecla}
-        onDoubleClick={(e) => !midiendo && acercar(2, e.nativeEvent.offsetX, e.nativeEvent.offsetY)}
+        onDoubleClick={(e) => !midiendo && !encima && acercar(2, e.nativeEvent.offsetX, e.nativeEvent.offsetY)}
       />
       <div className="herramientas" role="toolbar" aria-label="Herramientas del plano">
         <button onClick={() => alCentro(1.5)} aria-label="Acercar" title="Acercar (+)">

@@ -49,7 +49,7 @@ def hash_token(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
-def _verificar(con: psycopg.Connection, usuario: str, clave: str) -> str | None:
+def verificar(con: psycopg.Connection, usuario: str, clave: str) -> str | None:
     """El id de la cuenta, o None. Cuenta los fallos: hay que confirmar la transacción aunque falle."""
     usuario = usuario.strip().lower()
     con.execute("DELETE FROM intentos_fallidos WHERE cuando < now() - make_interval(mins => %s)", [MINUTOS_BLOQUEO])
@@ -71,7 +71,7 @@ def _verificar(con: psycopg.Connection, usuario: str, clave: str) -> str | None:
 
 def entrar(con: psycopg.Connection, usuario: str, clave: str) -> str | None:
     """Devuelve el token de sesión, o None si los datos no son correctos."""
-    id_ = _verificar(con, usuario, clave)
+    id_ = verificar(con, usuario, clave)
     return id_ and abrir_sesion(con, id_)
 
 
@@ -87,7 +87,7 @@ def abrir_sesion(con: psycopg.Connection, usuario_id) -> str:
 def cambiar_clave(con: psycopg.Connection, usuario: str, actual: str, nueva: str, token: str) -> bool:
     """False si la clave actual no es correcta. Cierra las demás sesiones de la cuenta."""
     clave_hash = _hash_clave(nueva)
-    id_ = _verificar(con, usuario, actual)
+    id_ = verificar(con, usuario, actual)
     if id_ is None:
         return False
     con.execute("UPDATE usuarios SET clave_hash = %s WHERE id = %s", [clave_hash, id_])

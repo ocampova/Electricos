@@ -45,6 +45,9 @@ export interface Archivo {
   subido: string;
   estado: "pendiente" | "en_curso" | "listo" | "fallido" | null;
   error: string | null;
+  /** De los recintos; null si nunca se pidió. */
+  reconocimiento: "pendiente" | "en_curso" | "listo" | "fallido" | null;
+  error_reconocimiento: string | null;
   calidad: "alta" | "media" | "baja" | null;
   lectura: Diagnostico["estado"] | null;
   hallazgos: Hallazgo[] | null;
@@ -58,6 +61,46 @@ export interface Proyecto {
   uso: Uso;
   creado: string;
   archivos: Archivo[];
+  recintos: { revision: number; cantidad: number; archivos: string[]; pendientes: number; aprobacion: Aprobacion | null } | null;
+}
+
+export interface Aprobacion {
+  cuando: string;
+  nombre: string;
+  acierto: { recintos: number; con_forma: number; con_tipo: number; de_mas: number };
+}
+
+export type Punto = [number, number];
+
+interface Dato<T> {
+  valor: T | null;
+  estado: "confirmado" | "detectado" | "propuesto" | "revisar";
+  origen: string;
+}
+export interface Nivel {
+  id: string;
+  archivo_id: string;
+  nombre: string;
+  region: [Punto, Punto];
+  metros_por_unidad: Dato<number>;
+  origen_archivo: Punto;
+}
+export type TipoAbertura = "puerta" | "ventana" | "vano";
+
+/** La última revisión de los recintos. Las coordenadas van en metros, desde la esquina inferior de cada nivel. */
+export interface Revision {
+  numero: number;
+  sha256: string;
+  autor: string | null;
+  niveles: Nivel[];
+  recintos: { id: string; nivel_id: string; tipo: Dato<string>; exterior: Dato<boolean>; poligono: Punto[] }[];
+  aberturas: { id: string; nivel_id: string; tipo: TipoAbertura; extremos: [Punto, Punto] }[];
+  muebles: { id: string; nivel_id: string; tipo: string; posicion: Punto }[];
+  avisos: { nivel_id: string | null; codigo: string; tipo: string | null; punto: Punto | null }[];
+  pendientes: { codigo: string; nivel_id: string | null; objetos: string[] }[];
+  tipos: string[];
+  exteriores: string[];
+  aprobacion: Aprobacion | null;
 }
 
 /** x0, y0, x1, y1 */
@@ -80,6 +123,7 @@ export interface Diagnostico {
   calidad: "alta" | "media" | "baja";
   ancho: number | null;
   alto: number | null;
+  origen: Punto | null;
   unidades: { declarada: string | null; estimada: string | null; puertas_usadas: number; estado: string } | null;
   capas: { nombre: string; entidades: number; visible: boolean; tipos: Record<string, number> }[];
   bloques: { nombre: string; inserciones: number; atributos: string[] }[];

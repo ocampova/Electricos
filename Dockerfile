@@ -22,5 +22,5 @@ ENV PATH="/app/.venv/bin:$PATH" ELECTRICOS_WEB=/app/web PYTHONUNBUFFERED=1 PORT=
 RUN useradd --system --create-home electricos
 USER electricos
 # Si falta una dependencia, falla aquí y no en producción.
-RUN python -c "import electricos.api.app, electricos.flujo.trabajos, electricos.ingest.dibujo, boto3"
+RUN python -c "import electricos.api.app, electricos.flujo.trabajos, electricos.ingest.dibujo, electricos.extract.control, boto3; from electricos.extract.mapeo import cargar; cargar()"
 CMD ["sh", "-c", "exec uvicorn --factory electricos.api.app:app --host 0.0.0.0 --port $PORT --no-server-header"]

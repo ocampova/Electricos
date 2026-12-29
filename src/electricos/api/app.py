@@ -14,11 +14,13 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from electricos.config import Config, desde_entorno
-from electricos.flujo import equipos, trabajos, usuarios
+from electricos.extract.mapeo import cargar
+from electricos.flujo import equipos, revisiones, trabajos, usuarios
 from electricos.flujo.base import CONEXION, auditar
+from electricos.modelo import Punto
 
 COOKIE = "sesion"
 CABECERAS = {
@@ -61,6 +63,20 @@ class Aceptar(Invitacion):
     equipo: EquipoNuevo | None = None  # solo para la primera cuenta
 
 
+class Formas(BaseModel):
+    poligonos: list[list[Punto]] = Field(min_length=1, max_length=2)
+    corte: tuple[Punto, Punto] | None = None
+
+
+class Aprobacion(BaseModel):
+    sha256: str = Field(max_length=64)
+    clave: str = Field(max_length=200)
+
+
+class Reconocimiento(BaseModel):
+    metros_por_unidad: float | None = Field(default=None, gt=1e-6, lt=1e3, allow_inf_nan=False)
+
+
 class ProyectoNuevo(BaseModel):
     equipo: UUID
     nombre: str = Field(min_length=1, max_length=200, pattern=r"\S")
@@ -79,9 +95,17 @@ def _formato(nombre: str, inicio: bytes) -> str:
     raise HTTPException(415, "El archivo no es un DWG o DXF válido")
 
 
-# El último trabajo (t) y el último diagnóstico (d) de cada archivo (a).
+async def cuerpo(request: Request) -> bytes:
+    """El JSON tal como llegó: lo valida el modelo estricto del contrato."""
+    return await request.body()
+
+
+# El último análisis (t), el último reconocimiento de recintos (r) y el último diagnóstico (d) de cada archivo (a).
 ULTIMO = """
-LEFT JOIN LATERAL (SELECT estado, error FROM trabajos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) t ON true
+LEFT JOIN LATERAL (SELECT estado, error FROM trabajos WHERE archivo_id = a.id AND tipo = 'diagnosticar'
+                   ORDER BY id DESC LIMIT 1) t ON true
+LEFT JOIN LATERAL (SELECT estado, error FROM trabajos WHERE archivo_id = a.id AND tipo = 'reconocer'
+                   ORDER BY id DESC LIMIT 1) r ON true
 LEFT JOIN LATERAL (SELECT resultado, miniatura, resultado->>'calidad' AS calidad FROM diagnosticos
                    WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) d ON true"""
 
@@ -117,7 +141,8 @@ def crear_app(cfg: Config) -> FastAPI:
             # Se revisa antes de recibir el contenido: sin sesión no se aceptan archivos grandes.
             if es_subida and not await run_in_threadpool(sesion_valida, request.cookies.get(COOKIE)):
                 return JSONResponse({"detail": "Hay que iniciar sesión"}, 401)
-            if int(largo or 0) > (cfg.max_mb * 1024 * 1024 + 10_000 if es_subida else 10_000):
+            limite = cfg.max_mb * 1024 * 1024 + 10_000 if es_subida else 2_000_000 if "/recintos" in request.url.path else 10_000
+            if int(largo or 0) > limite:
                 return JSONResponse({"detail": f"El envío pasa del límite de {cfg.max_mb} MB" if es_subida else "Envío muy grande"}, 413)
         respuesta: Response = await siguiente(request)
         respuesta.headers.update(CABECERAS)
@@ -180,6 +205,14 @@ def crear_app(cfg: Config) -> FastAPI:
     @app.exception_handler(equipos.NoSePuede)
     def no_se_puede(_: Request, e: equipos.NoSePuede):
         return JSONResponse({"detail": str(e)}, 409)
+
+    @app.exception_handler(revisiones.CambioInvalido)
+    def cambio_invalido(_: Request, e: revisiones.CambioInvalido):
+        return JSONResponse({"detail": str(e)}, 400)
+
+    @app.exception_handler(revisiones.Desactualizada)
+    def desactualizada(_: Request, __: revisiones.Desactualizada):
+        return JSONResponse({"detail": "Alguien guardó otros cambios. Recargue la página para verlos"}, 409)
 
     @app.get("/api/salud")
     def salud(con: Con):
@@ -289,11 +322,12 @@ def crear_app(cfg: Config) -> FastAPI:
     def listar(equipo: UUID, con: Con, usuario: Usuario):
         exigir_equipo(con, usuario, equipo)
         return con.execute(
-            "SELECT p.id, p.nombre, p.uso, p.creado, r.* FROM proyectos p CROSS JOIN LATERAL ("
-            "SELECT count(*) AS archivos, count(*) FILTER (WHERE t.estado IN ('pendiente', 'en_curso')) AS analizando, "
+            "SELECT p.id, p.nombre, p.uso, p.creado, s.* FROM proyectos p CROSS JOIN LATERAL ("
+            "SELECT count(*) AS archivos, count(*) FILTER (WHERE t.estado IN ('pendiente', 'en_curso') "
+            "OR r.estado IN ('pendiente', 'en_curso')) AS analizando, "
             "count(*) FILTER (WHERE t.estado = 'fallido' OR d.calidad IN ('baja', 'media')) AS por_revisar, "
             "(array_agg(d.miniatura ORDER BY a.rol, a.subido) FILTER (WHERE d.miniatura IS NOT NULL))[1] AS miniatura "
-            f"FROM archivos a {ULTIMO} WHERE a.proyecto_id = p.id) r WHERE p.equipo_id = %s "
+            f"FROM archivos a {ULTIMO} WHERE a.proyecto_id = p.id) s WHERE p.equipo_id = %s "
             "ORDER BY p.creado DESC", [equipo]).fetchall()
 
     @app.post("/api/proyectos", status_code=201)
@@ -309,15 +343,67 @@ def crear_app(cfg: Config) -> FastAPI:
         proyecto = exigir_proyecto(con, usuario, id_)
         proyecto["archivos"] = con.execute(
             "SELECT a.id, a.rol, a.nombre_original, a.formato, a.sha256, a.bytes, a.subido, t.estado, t.error, "
+            "r.estado AS reconocimiento, r.error AS error_reconocimiento, "
             "d.calidad, d.resultado->>'estado' AS lectura, d.resultado->'hallazgos' AS hallazgos, d.miniatura "
             f"FROM archivos a {ULTIMO} "
             "WHERE a.proyecto_id = %s ORDER BY a.subido, a.id", [id_]).fetchall()
+        r = revisiones.ultima(con, id_)
+        proyecto["recintos"] = r and {
+            "revision": r["numero"], "cantidad": len(r["proyecto"].recintos), "archivos": [a.id for a in r["proyecto"].archivos],
+            "pendientes": len(revisiones.pendientes(r["proyecto"])),
+            "aprobacion": revisiones.aprobacion(con, id_, r["proyecto"])}
         return proyecto
+
+    @app.get("/api/proyectos/{id_}/recintos")
+    def ver_recintos(id_: UUID, con: Con, usuario: Usuario):
+        exigir_proyecto(con, usuario, id_)
+        r = revisiones.ultima(con, id_)
+        if r is None:
+            raise HTTPException(404, "Todavía no hay recintos reconocidos")
+        p = r["proyecto"]
+        autor = con.execute("SELECT nombre FROM usuarios WHERE id = %s", [r["creada_por"]]).fetchone()
+        return {"numero": r["numero"], "sha256": r["sha256"], "creada": r["creada"], "autor": autor and autor["nombre"],
+                **p.model_dump(mode="json", include={"niveles", "recintos", "aberturas", "muebles"}),
+                "avisos": r["avisos"], "pendientes": revisiones.pendientes(p), "tipos": revisiones.tipos(),
+                "exteriores": sorted(cargar().exteriores), "aprobacion": revisiones.aprobacion(con, id_, p)}
+
+    @app.put("/api/proyectos/{id_}/recintos")
+    def guardar_recintos(id_: UUID, cambios: Annotated[bytes, Depends(cuerpo)], con: Con, usuario: Usuario):
+        exigir_proyecto(con, usuario, id_)
+        try:
+            c = revisiones.Cambios.desde_json(cambios)
+            return {"numero": revisiones.guardar_cambios(con, id_, c, usuario["id"])["numero"]}
+        except ValidationError as e:
+            raise HTTPException(422, "Los cambios no tienen la forma esperada") from e
+
+    @app.post("/api/proyectos/{id_}/recintos/formas")
+    def calcular_formas(id_: UUID, datos: Formas, con: Con, usuario: Usuario):
+        """Une o divide formas. No guarda nada."""
+        exigir_proyecto(con, usuario, id_)
+        partes = [revisiones.forma(p) for p in datos.poligonos]
+        return revisiones.dividir(partes[0], datos.corte) if datos.corte else revisiones.unir(partes)
+
+    @app.post("/api/proyectos/{id_}/aprobaciones", status_code=201)
+    def aprobar(id_: UUID, datos: Aprobacion, usuario: Usuario):
+        with pool.connection() as con:  # propia, como al entrar: cuenta la clave equivocada
+            if exigir_equipo(con, usuario, exigir_proyecto(con, usuario, id_)["equipo_id"]) != "admin":
+                raise HTTPException(403, "Solo quien administra el equipo puede aprobar")
+            try:
+                error = None if usuarios.verificar(con, usuario["usuario"], datos.clave) else (400, "La clave no es correcta")
+            except usuarios.Bloqueado:
+                error = 429, f"Demasiados intentos. Espere {usuarios.MINUTOS_BLOQUEO} minutos"
+        if error:
+            raise HTTPException(*error)
+        with pool.connection() as con:
+            revisiones.aprobar(con, id_, datos.sha256, usuario["id"])
+        return {}
 
     @app.post("/api/proyectos/{id_}/archivos", status_code=201)
     def subir(id_: UUID, con: Con, usuario: Usuario, archivo: UploadFile,
               rol: Annotated[Literal["arquitectonico", "electrico_historico"], Form()]):
-        exigir_proyecto(con, usuario, id_)
+        proyecto = exigir_proyecto(con, usuario, id_)
+        if rol == "electrico_historico" and proyecto["uso"] == "operacion":
+            raise HTTPException(400, "Un proyecto nuevo solo lleva planos arquitectónicos")
         nombre = Path((archivo.filename or "").replace("\\", "/")).name[:255]
         with tempfile.NamedTemporaryFile(prefix="electricos_") as tmp:
             resumen, inicio, total = hashlib.sha256(), b"", 0
@@ -361,6 +447,27 @@ def crear_app(cfg: Config) -> FastAPI:
             raise HTTPException(409, "El archivo es reservado o ya se está analizando")
         auditar(con, usuario["id"], "diagnostico_repetido", id_)
         return {}
+
+    @app.post("/api/archivos/{id_}/reconocimiento", status_code=202)
+    def reconocer(id_: UUID, datos: Reconocimiento, con: Con, usuario: Usuario):
+        """Vuelve a leer los recintos. Reemplaza las correcciones de ese archivo; las revisiones anteriores se conservan."""
+        exigir_archivo(con, usuario, id_)
+        if not trabajos.encolar_reconocimiento(con, id_, datos.metros_por_unidad):
+            raise HTTPException(409, "Este archivo no se puede reconocer o ya se está procesando")
+        auditar(con, usuario["id"], "reconocimiento_pedido", id_, metros_por_unidad=datos.metros_por_unidad)
+        return {}
+
+    @app.get("/api/archivos/{id_}/control")
+    def descargar_control(id_: UUID, con: Con, usuario: Usuario):
+        a = exigir_archivo(con, usuario, id_)
+        fila = con.execute("SELECT s.sha256, r.numero FROM salidas s JOIN revisiones r ON r.id = s.revision_id "
+                           "WHERE s.archivo_id = %s AND s.tipo = 'control' ORDER BY s.id DESC LIMIT 1", [id_]).fetchone()
+        if fila is None:
+            raise HTTPException(404, "El plano de control se genera al aprobar los recintos")
+        contenido = cfg.almacen.abrir(fila["sha256"])
+        nombre = f"{Path(a['nombre_original']).stem} - control rev {fila['numero']}.dxf"
+        return StreamingResponse(iter(lambda: contenido.read(1024 * 256), b""), media_type="application/octet-stream",
+                                 headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(nombre, safe='')}"})
 
     @app.get("/api/archivos/{id_}/original")
     def descargar(id_: UUID, con: Con, usuario: Usuario):

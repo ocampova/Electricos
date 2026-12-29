@@ -5,6 +5,7 @@ import time
 from importlib.resources import files
 
 import psycopg
+from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -50,6 +51,14 @@ def migrar(url: str) -> list[str]:
                 con.execute("INSERT INTO migraciones (nombre) VALUES (%s)", [archivo.name])
                 aplicadas.append(archivo.name)
     return aplicadas
+
+
+def dar_clave_worker(url: str, clave: str) -> None:
+    """El worker entra con su propio rol: aunque lo engañe un archivo, no ve cuentas ni puede aprobar."""
+    if len(clave) < 24:
+        raise SystemExit("ELECTRICOS_CLAVE_WORKER necesita al menos 24 caracteres")
+    with conectar(url) as con:
+        con.execute(sql.SQL("ALTER ROLE electricos_worker LOGIN PASSWORD {}").format(sql.Literal(clave)))
 
 
 def auditar(con: psycopg.Connection, usuario_id, accion: str, objeto=None, **detalle) -> None:

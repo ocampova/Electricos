@@ -18,7 +18,10 @@ Desplegado el 2026-12-29 en un proyecto propio, región Virginia. Cada push a la
 | `ELECTRICOS_S3_BUCKET`, `ELECTRICOS_S3_ENDPOINT`, `ELECTRICOS_S3_REGION` | Los datos del bucket |
 | `ELECTRICOS_S3_ACCESS_KEY_ID`, `ELECTRICOS_S3_SECRET_ACCESS_KEY` | Las credenciales del bucket |
 | `ELECTRICOS_INVITACION_INICIAL` | Solo en `web` y solo para crear la primera cuenta |
+| `ELECTRICOS_CLAVE_WORKER` | Solo en `web`: 24 caracteres al azar o más. Al desplegar, activa el rol `electricos_worker` de la base |
 | `ELECTRICOS_MAX_MB` | Opcional. Tamaño máximo por archivo, 100 por defecto |
+
+En `worker`, `DATABASE_URL` usa el rol `electricos_worker` con esa clave. Así no puede ver cuentas ni aprobar.
 
 Conviene referenciarlas desde cada recurso, no copiarlas. `ELECTRICOS_COOKIE_INSEGURA` es solo para uso local.
 

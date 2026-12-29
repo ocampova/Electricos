@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path, PureWindowsPath
 from typing import Literal
 
-from ezdxf import units
+from ezdxf import units as uds
 from ezdxf.document import Drawing
 from pydantic import Field
 
@@ -18,11 +18,9 @@ from electricos.ingest.dibujo import Dibujo, dibujar
 from electricos.ingest.lectura import ArchivoIlegible, Lectura, abrir, sha256
 from electricos.modelo import Modelo
 
-UNIDADES = {units.MM: "mm", units.CM: "cm", units.M: "m", units.IN: "in", units.FT: "ft"}
+UNIDADES = {uds.MM: "mm", uds.CM: "cm", uds.M: "m", uds.IN: "in", uds.FT: "ft"}
 # Umbrales provisionales: se ajustan con los planos reales, nunca con los reservados.
 TAMANO_MUEBLE_M = 3.0
-SEPARACION_PLANTAS_M = 2.0
-PROPORCION_PLANTA = 0.05
 MAX_ENTIDADES_GEOMETRIA = 150_000
 
 
@@ -94,6 +92,8 @@ class Diagnostico(Modelo):
     tipos: dict[str, int] = {}
     ancho: float | None = None
     alto: float | None = None
+    origen: tuple[float, float] | None = Field(
+        default=None, description="Esquina superior izquierda de la vista, en unidades del archivo.")
     unidades: Unidades | None = None
     capas: list[Capa] = []
     bloques: list[Bloque] = []
@@ -106,7 +106,7 @@ class Diagnostico(Modelo):
     hallazgos: list[Hallazgo]
 
 
-def _unidades(doc: Drawing) -> Unidades:
+def unidades(doc: Drawing) -> Unidades:
     declarada = UNIDADES.get(doc.header.get("$INSUNITS", 0))
     estimada, n, proporcion = geo.unidad_por_puertas(geo.radios_de_puerta(doc))
     if n < 2 or proporcion < 0.7:  # evidencia insuficiente
@@ -236,7 +236,7 @@ def _describir(d: Diagnostico, lectura: Lectura) -> Dibujo | None:
     d.version_dxf = doc.acad_release
     d.entidades = len(msp)
     d.tipos = dict(Counter(e.dxftype() for e in msp).most_common())
-    d.unidades = _unidades(doc)
+    d.unidades = unidades(doc)
     d.capas = _capas(doc)
     d.bloques, d.xrefs = _bloques(doc)
     d.laminas = [Lamina(nombre=p.name, entidades=len(p),
@@ -250,17 +250,15 @@ def _describir(d: Diagnostico, lectura: Lectura) -> Dibujo | None:
         if con_caja:
             solo_cajas = [c for _, c in con_caja]
             x0, y0, x1, y1 = geo.union(solo_cajas)
+            d.origen = (x0, y1)
             d.ancho, d.alto = round(x1 - x0, 4), round(y1 - y0, 4)
             unidad = d.unidades.estimada or d.unidades.declarada
             # Sin unidad conocida se usa una proporción del dibujo.
             metro = 1 / geo.METROS_POR_UNIDAD[unidad] if unidad else max(d.ancho, d.alto) / 30
-            grupos = geo.agrupar(solo_cajas, SEPARACION_PLANTAS_M * metro)
-            marcas = {"plantas": []}
-            for g in sorted(grupos, key=len, reverse=True):
-                if len(g) >= PROPORCION_PLANTA * len(solo_cajas):
-                    a0, b0, a1, b1 = caja = geo.union(solo_cajas[i] for i in g)
-                    marcas["plantas"].append(caja)
-                    d.plantas.append(Planta(entidades=len(g), ancho=round(a1 - a0, 4), alto=round(b1 - b0, 4)))
+            separados = geo.dibujos_separados(solo_cajas, metro)
+            marcas = {"plantas": [caja for caja, _ in separados]}
+            d.plantas = [Planta(entidades=n, ancho=round(a1 - a0, 4), alto=round(b1 - b0, 4))
+                         for (a0, b0, a1, b1), n in separados]
             repetidos = geo.grupos_repetidos(con_caja, TAMANO_MUEBLE_M * metro)
             sueltas = [e.dxf.radius for e in msp.query("ARC") if geo.es_abatimiento(e)]
             d.explotados = Explotados(formas_repetidas=len(repetidos), grupos=sum(len(c) for _, c in repetidos),

@@ -101,6 +101,7 @@ def test_flujo_completo(web, cfg, planta_dxf):
     assert web.get(f"/api/archivos/{a}/diagnostico").status_code == 404
 
     assert trabajos.procesar_uno(cfg) is True
+    assert trabajos.procesar_uno(cfg) is True, "el reconocimiento de recintos"
     assert trabajos.procesar_uno(cfg) is False
     [ficha] = web.get(f"/api/proyectos/{p}").json()["archivos"]
     assert (ficha["estado"], ficha["calidad"], ficha["lectura"]) == ("listo", "alta", "leido")
@@ -237,7 +238,7 @@ def test_almacen_caido_se_reintenta(web, cfg, planta_dxf, monkeypatch):
         assert trabajos.procesar_uno(cfg)
     assert filas(cfg, "SELECT estado FROM trabajos") == [{"estado": "pendiente"}]
     assert trabajos.procesar_uno(cfg)
-    assert filas(cfg, "SELECT estado, error FROM trabajos") == [{"estado": "listo", "error": None}]
+    assert filas(cfg, "SELECT estado, error FROM trabajos ORDER BY id LIMIT 1") == [{"estado": "listo", "error": None}]
 
 
 def test_apagado_devuelve_el_trabajo(web, cfg, planta_dxf, monkeypatch):
@@ -245,7 +246,7 @@ def test_apagado_devuelve_el_trabajo(web, cfg, planta_dxf, monkeypatch):
 
     def apagar(*_):
         raise SystemExit(0)
-    monkeypatch.setattr(trabajos, "_diagnosticar_aislado", apagar)
+    monkeypatch.setattr(trabajos, "_aislado", apagar)
     with pytest.raises(SystemExit):
         trabajos.procesar_uno(cfg)
     assert filas(cfg, "SELECT estado, intentos FROM trabajos") == [{"estado": "pendiente", "intentos": 0}]
@@ -267,12 +268,12 @@ def test_analisis_lento_o_sin_memoria(tmp_path, monkeypatch):
     monkeypatch.setattr(trabajos, "LIMITE_S", 0.05)
     inicio = time.monotonic()
     with pytest.raises(trabajos.ErrorDeTrabajo, match="minutos"):
-        trabajos._diagnosticar_aislado(ruta, tmp_path / "v.gz")
+        trabajos._aislado(tmp_path, "diagnosticar", ruta)
     assert time.monotonic() - inicio < 5
     monkeypatch.setattr(trabajos, "LIMITE_S", 60)
     monkeypatch.setattr(trabajos, "LIMITE_MB", 60)
     with pytest.raises(trabajos.ErrorDeTrabajo, match="memoria"):
-        trabajos._diagnosticar_aislado(ruta, tmp_path / "v.gz")
+        trabajos._aislado(tmp_path, "diagnosticar", ruta)
 
 
 def test_analisis_no_recibe_credenciales(tmp_path, monkeypatch):
@@ -285,7 +286,7 @@ def test_analisis_no_recibe_credenciales(tmp_path, monkeypatch):
         raise trabajos.subprocess.TimeoutExpired("x", 1)
     monkeypatch.setattr(trabajos.subprocess, "run", espia)
     with pytest.raises(trabajos.ErrorDeTrabajo):
-        trabajos._diagnosticar_aislado(tmp_path / "original.dxf", tmp_path / "v.gz")
+        trabajos._aislado(tmp_path, "diagnosticar", tmp_path / "original.dxf")
     assert visto and "secreto" not in visto.values()
 
 

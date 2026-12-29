@@ -39,6 +39,13 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 28 | Cada proyecto es de un equipo; lo ajeno responde igual que lo inexistente | Varios equipos comparten el sistema sin verse entre sí |
 | 29 | Las cuentas nacen de enlaces de un solo uso que vencen en 7 días | Sin registro público y sin terminal |
 | 30 | Nadie repone la clave de otra persona desde la web | Podría aprobar en su nombre a partir de la fase 2 |
+| 31 | La aprobación de recintos guarda la huella de la revisión y la de lo aprobado en la etapa | Las etapas siguientes crean revisiones sin obligar a aprobar los recintos otra vez |
+| 32 | Por ahora aprueba quien administra el equipo | El permiso separado llega con la aprobación de reglas, en la fase 4 |
+| 33 | El `worker` entra a la base con su propio rol, sin acceso a cuentas ni aprobaciones | Abre archivos de terceros |
+| 34 | Sin escala conocida no se reconoce nada: se pide una medida | Un valor supuesto daría áreas falsas |
+| 35 | Repetir el diagnóstico conserva las correcciones; reconocer de nuevo las reemplaza y avisa | Nadie pierde trabajo sin saberlo |
+| 36 | El mapeo de capas y bloques vive en `extract/base.yaml` y se puede reemplazar | Va dentro de la imagen; cada oficina puede tener el suyo |
+| 37 | Un proyecto nuevo no admite plano eléctrico | Es lo que se va a producir; confundía |
 
 ## Verificado en documentación o código oficial
 
