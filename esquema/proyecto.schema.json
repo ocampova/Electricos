@@ -213,6 +213,8 @@
             {
               "enum": [
                 "general",
+                "iluminacion",
+                "humo",
                 "tomas-cocina",
                 "bano",
                 "lavanderia",
@@ -308,6 +310,26 @@
         },
         "factor_potencia": {
           "$ref": "#/$defs/Dato_proporcion"
+        },
+        "material_acometida": {
+          "$ref": "#/$defs/Dato_texto",
+          "default": {
+            "valor": null,
+            "estado": "revisar",
+            "origen": "igual que los circuitos",
+            "confianza": null
+          },
+          "description": "null: el mismo material de los circuitos."
+        },
+        "aislamiento_acometida": {
+          "$ref": "#/$defs/Dato_texto",
+          "default": {
+            "valor": null,
+            "estado": "revisar",
+            "origen": "igual que los circuitos",
+            "confianza": null
+          },
+          "description": "null: el mismo aislamiento de los circuitos."
         }
       },
       "required": [
@@ -1228,6 +1250,16 @@
         },
         "condiciones": {
           "$ref": "#/$defs/Condiciones"
+        },
+        "tipo_vivienda": {
+          "default": "casa",
+          "description": "Un apartamento lleva detectores de humo con circuito propio.",
+          "enum": [
+            "casa",
+            "apartamento"
+          ],
+          "title": "Tipo Vivienda",
+          "type": "string"
         },
         "equipos": {
           "items": {

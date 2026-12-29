@@ -47,5 +47,5 @@ falla y dice qué falta.
 Nada de esto detiene el trabajo: hay un valor habitual en uso.
 
 16. ¿Prefieren la arquitectura copiada en el archivo eléctrico o como referencia externa?
-17. ¿Qué alturas y separaciones usan por costumbre?
+17. Las alturas y separaciones se tomaron de un proyecto de apartamentos. ¿Cuáles cambian en una casa?
 18. ¿Cuántas horas toma hoy un plano eléctrico de vivienda, hecho a mano?

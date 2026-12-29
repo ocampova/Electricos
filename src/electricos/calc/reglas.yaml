@@ -13,7 +13,7 @@
   articulo: "15"
   descripcion: Circuitos que toda vivienda unifamiliar debe tener, aunque el dueño no haya elegido los equipos.
   parametros:
-    cantidad: {general: 2, tomas-cocina: 2, bano: 1, lavanderia: 1, cocina: 1, calentador: 1}
+    cantidad: {iluminacion: 1, general: 1, tomas-cocina: 2, bano: 1, lavanderia: 1, cocina: 1, calentador: 1}
     carga_va: {tomas-cocina: 1500, lavanderia: 1500, cocina: 8000, calentador: 6000}
     interruptor_min_a: {tomas-cocina: 20, bano: 20, lavanderia: 20}
 
@@ -64,8 +64,8 @@
 
 - id: conductores-pequenos
   articulo: 240.4(D)
-  descripcion: Protección máxima de los calibres pequeños de cobre.
-  parametros: {maximo_a: {"14": 15, "12": 20, "10": 30}}
+  descripcion: Protección máxima de los calibres pequeños.
+  parametros: {cobre: {"14": 15, "12": 20, "10": 30}, aluminio: {"12": 15, "10": 25}}
 
 - id: ampacidad-cobre
   articulo: Tabla 310.16
@@ -91,6 +91,30 @@
       "350": [260, 310, 350]
       "400": [280, 335, 380]
       "500": [320, 380, 430]
+
+- id: ampacidad-aluminio
+  articulo: Tabla 310.16
+  descripcion: Corriente que soporta el aluminio en tubo, con hasta tres conductores activos y 30 °C de ambiente.
+  parametros:
+    columnas: [60, 75, 90]
+    calibres:
+      "12": [15, 20, 25]
+      "10": [25, 30, 35]
+      "8": [35, 40, 45]
+      "6": [40, 50, 55]
+      "4": [55, 65, 75]
+      "3": [65, 75, 85]
+      "2": [75, 90, 100]
+      "1": [85, 100, 115]
+      "1/0": [100, 120, 135]
+      "2/0": [115, 135, 150]
+      "3/0": [130, 155, 175]
+      "4/0": [150, 180, 205]
+      "250": [170, 205, 230]
+      "300": [195, 230, 260]
+      "350": [210, 250, 280]
+      "400": [225, 270, 305]
+      "500": [260, 310, 350]
 
 - id: temperatura-ambiente
   articulo: 310.15(B)(1)
@@ -141,24 +165,52 @@
       "400": [0.0321, 400000]
       "500": [0.0258, 500000]
 
+- id: resistencia-aluminio
+  articulo: Capítulo 9, Tabla 8
+  descripcion: Resistencia en corriente continua del aluminio trenzado a 75 °C, en ohmios por cada mil pies, y área en milésimas circulares.
+  parametros:
+    calibres:
+      "12": [3.25, 6530]
+      "10": [2.04, 10380]
+      "8": [1.28, 16510]
+      "6": [0.808, 26240]
+      "4": [0.508, 41740]
+      "3": [0.403, 52620]
+      "2": [0.319, 66360]
+      "1": [0.253, 83690]
+      "1/0": [0.201, 105600]
+      "2/0": [0.159, 133100]
+      "3/0": [0.126, 167800]
+      "4/0": [0.100, 211600]
+      "250": [0.0847, 250000]
+      "300": [0.0707, 300000]
+      "350": [0.0605, 350000]
+      "400": [0.0529, 400000]
+      "500": [0.0424, 500000]
+
 - id: tierra-equipos
   articulo: 250.122(A) y (B)
   descripcion: La tierra sale de la protección. Si las fases crecen por caída de tensión, crece en la misma proporción de área, sin pasar del calibre de las fases.
-  parametros: {cobre: [[15, "14"], [20, "12"], [60, "10"], [100, "8"], [200, "6"], [300, "4"], [400, "3"]]}
+  parametros: {cobre: [[15, "14"], [20, "12"], [60, "10"], [100, "8"], [200, "6"], [300, "4"], [400, "3"]], aluminio: [[15, "12"], [20, "10"], [60, "8"], [100, "6"], [200, "4"], [300, "2"], [400, "1"]]}
 
 - id: electrodo-tierra
   articulo: "250.66"
-  descripcion: Conductor al electrodo de tierra según el calibre de la acometida.
-  parametros: {cobre: [["2", "8"], ["1/0", "6"], ["3/0", "4"], ["350", "2"], ["500", "1/0"]]}
+  descripcion: Conductor de cobre al electrodo de tierra, según el material y el calibre de la acometida.
+  parametros:
+    cobre: [["2", "8"], ["1/0", "6"], ["3/0", "4"], ["350", "2"], ["500", "1/0"]]
+    aluminio: [["1/0", "8"], ["3/0", "6"], ["250", "4"], ["500", "2"]]
 
 - id: llenado-tubo
   articulo: Capítulo 9, Tablas 1, 4 y 5
   descripcion: Los conductores solo pueden ocupar una parte del tubo. Áreas en pulgadas cuadradas.
   parametros:
-    aislamientos: [THHN, THWN, THWN-2]
     maximo: {"1": 0.53, "2": 0.31, "3": 0.40}
-    conductores: {"14": 0.0097, "12": 0.0133, "10": 0.0211, "8": 0.0366, "6": 0.0507, "4": 0.0824, "3": 0.0973, "2": 0.1158, "1": 0.1562,
-                  "1/0": 0.1855, "2/0": 0.2223, "3/0": 0.2679, "4/0": 0.3237, "250": 0.3970, "300": 0.4608, "350": 0.5242, "400": 0.5863, "500": 0.7073}
+    familias: {THHN: THHN, THWN: THHN, THWN-2: THHN, XHHW-2: XHHW}
+    conductores:
+      THHN: {"14": 0.0097, "12": 0.0133, "10": 0.0211, "8": 0.0366, "6": 0.0507, "4": 0.0824, "3": 0.0973, "2": 0.1158, "1": 0.1562, "1/0": 0.1855,
+             "2/0": 0.2223, "3/0": 0.2679, "4/0": 0.3237, "250": 0.3970, "300": 0.4608, "350": 0.5242, "400": 0.5863, "500": 0.7073}
+      XHHW: {"14": 0.0139, "12": 0.0181, "10": 0.0243, "8": 0.0437, "6": 0.0590, "4": 0.0814, "3": 0.0962, "2": 0.1146, "1": 0.1534, "1/0": 0.1825,
+             "2/0": 0.2190, "3/0": 0.2642, "4/0": 0.3197, "250": 0.3904, "300": 0.4536, "350": 0.5166, "400": 0.5782, "500": 0.6984}
     tubos:
       PVC: {'1/2"': 0.285, '3/4"': 0.508, '1"': 0.832, '1 1/4"': 1.453, '1 1/2"': 1.986, '2"': 3.291, '2 1/2"': 4.695, '3"': 7.268}
       EMT: {'1/2"': 0.304, '3/4"': 0.533, '1"': 0.864, '1 1/4"': 1.496, '1 1/2"': 2.036, '2"': 3.356, '2 1/2"': 5.858, '3"': 8.846}
@@ -214,3 +266,33 @@
   articulo: 110.26(A), 240.24(D), (E) y (F)
   descripcion: El tablero va en un lugar accesible y con espacio de trabajo al frente. No va en baños, clósets ni sobre gradas.
   parametros: {prohibidos: [bano, closet, gradas], ancho_m: 0.76, fondo_m: 0.91}
+
+- id: detectores-humo
+  norma: NFPA 72, Código Nacional de Alarmas de Incendio
+  edicion: por confirmar
+  articulo: Capítulo 29
+  descripcion: En apartamentos, un detector en cada dormitorio y otro afuera cerca de ellos, con circuito propio. En una casa los agrega la persona si los quiere.
+  parametros: {cocina_a_m: 3.0, puerta_bano_a_m: 0.9, carga_va: 100}
+
+# --- Criterios de diseño: costumbres de oficina, no exigencias de la norma. Se cambian aquí. ---
+
+- id: criterio-ramales
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Los circuitos de 120 V de uso general llevan al menos 20 A y calibre 12, aunque la norma permita menos.
+  parametros: {calibre: "12", interruptor_a: 20, usos: [iluminacion, general, humo, fijo, incluida, motor, climatizacion]}
+
+- id: criterio-luces
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Las luces de cielo se reparten en filas. Afuera y en la cochera van más separadas.
+  parametros: {cada_m: 2.0, afuera_cada_m: 3.0}
+
+- id: criterio-tierra
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Varillas de cobre unidas con cable desnudo. Dos en una casa y tres en triángulo en un edificio de apartamentos.
+  parametros: {casa: 2, apartamento: 3, largo_m: 3.0, separacion_m: 3.0, diametro_mm: 19}

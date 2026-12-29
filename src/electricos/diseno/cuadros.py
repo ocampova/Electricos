@@ -18,6 +18,12 @@ def _v(r):
     return r.valor if r else None
 
 
+def acometida(condiciones) -> str:
+    """Material y aislamiento del alimentador; vacíos son los mismos de los circuitos."""
+    c = condiciones
+    return f"{c.material_acometida.valor or c.material_conductor.valor or REVISAR} {c.aislamiento_acometida.valor or c.aislamiento.valor or REVISAR}".upper()
+
+
 CIRCUITOS = ["ESP.", "CIRC.", "DESCRIPCIÓN", "VA", "V", "FASE", "POLOS", "PROT. (A)", "FASES", "NEUTRO", "TIERRA", "AISLAMIENTO",
              "TUBO", "L (m)", "CAÍDA %", "PROTECCIÓN"]
 
@@ -47,7 +53,7 @@ def resumen(p, condiciones) -> list[tuple[str, str]]:
     return [("kVA TOTALES", numero(total and fp and total / fp / 1000, 2)), ("kVA DEMANDADOS", numero(demanda and fp and demanda / fp / 1000, 2)),
             ("FACTOR DE DEMANDA", numero(demanda / total if demanda and total else None, 2)), ("FACTOR DE POTENCIA", numero(fp, 2)),
             ("ACOMETIDA", "MONOFÁSICA, 3 HILOS"), ("INTERRUPTOR PRINCIPAL", f"2P-{numero(_v(r.interruptor_a))} A" if _v(r.interruptor_a) else REVISAR),
-            ("CALIBRE FASES", calibre(_v(r.calibre_fase))), ("CALIBRE NEUTRO", calibre(_v(r.calibre_neutro))), ("CALIBRE TIERRA", calibre(_v(r.calibre_tierra))),
+            ("CONDUCTORES", acometida(condiciones)), ("CALIBRE FASES", calibre(_v(r.calibre_fase))), ("CALIBRE NEUTRO", calibre(_v(r.calibre_neutro))), ("CALIBRE TIERRA", calibre(_v(r.calibre_tierra))),
             ("LONGITUD (m)", numero(t.longitud_alimentador_m.valor, 1)), ("VOLTAJE NOMINAL", "120/240 V"),
             ("VOLTAJE CALCULADO", REVISAR if caida is None else f"{numero(240 * (1 - caida / 100), 1)} V"),
             ("CAÍDA DE TENSIÓN", REVISAR if caida is None else f"{numero(240 * caida / 100, 2)} V ({numero(caida, 2)} %)")]
@@ -80,8 +86,9 @@ def notas(p, condiciones, supuestos: list[str]) -> list[str]:
     lista = [f"SEGÚN EL CÓDIGO ELÉCTRICO DE COSTA RICA ({NORMA.edicion.upper()}) Y EL REGLAMENTO DEL CFIA.",
              "TODAS LAS REGLAS DE CÁLCULO ESTÁN EN BORRADOR HASTA QUE UN INGENIERO LAS APRUEBE.",
              f"{REVISAR}: FALTA UN DATO O EL PROGRAMA NO PUEDE DECIDIRLO.",
-             f"CONDUCTORES DE {(condiciones.material_conductor.valor or REVISAR).upper()}. LAS LONGITUDES SE MIDIERON EN EL PLANO.",
+             f"CIRCUITOS CON CONDUCTORES DE {(condiciones.material_conductor.valor or REVISAR).upper()}. LAS LONGITUDES SE MIDIERON EN EL PLANO.",
              "GFCI: PROTECCIÓN DE FALLA A TIERRA. AFCI: PROTECCIÓN DE FALLA POR ARCO.",
+             "LAS RAYAS SOBRE CADA TRAMO SON SUS CONDUCTORES; LA LARGA ES LA TIERRA. NO INCLUYEN LOS RETORNOS DE LOS APAGADORES.",
              "LA FLECHA DE CADA CIRCUITO APUNTA AL TABLERO. LA LÍNEA DISCONTINUA UNE EL APAGADOR CON SU LUZ."]
     if supuestos:
         lista.append(f"SUPUESTO POR FALTA DE DATOS: {', '.join(nombres[k] for k in supuestos)}.")

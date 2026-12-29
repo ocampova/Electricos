@@ -13,6 +13,7 @@ interface Equipo {
   con_neutro: boolean | null;
 }
 interface Datos {
+  tipo_vivienda: Requisitos["tipo_vivienda"];
   corriente_cortocircuito_a: number | null;
   condiciones: Condiciones;
   equipos: Equipo[];
@@ -32,6 +33,7 @@ export const ALCANCE: Record<string, string> = {
 const nuevoId = () => `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 const aDatos = (r: Requisitos): Datos => ({
+  tipo_vivienda: r.tipo_vivienda,
   corriente_cortocircuito_a: r.servicio.corriente_cortocircuito_a.valor,
   condiciones: Object.fromEntries(Object.entries(r.condiciones).map(([k, d]) => [k, d.valor])) as unknown as Condiciones,
   equipos: r.equipos.map((e) => ({ id: e.id, tipo: e.tipo, recinto_id: e.recinto_id, carga_w: e.carga_w.valor, volts: e.volts.valor, con_neutro: e.con_neutro.valor })),
@@ -104,7 +106,7 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
 
   const c = d.condiciones;
   const vacios =
-    [d.corriente_cortocircuito_a, ...Object.values(c)].filter((v) => v === null).length +
+    [d.corriente_cortocircuito_a, ...Object.entries(c).flatMap(([k, v]) => (k.endsWith("_acometida") ? [] : [v]))].filter((v) => v === null).length +
     d.equipos.reduce((n, e) => n + [e.recinto_id, e.carga_w, e.volts, e.volts === 120 ? true : e.con_neutro].filter((v) => v === null).length, 0);
 
   const guardar = async (e: FormEvent) => {
@@ -127,6 +129,20 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
       <h1>Datos eléctricos</h1>
       <p className="suave">Llene lo que sepa. Con lo que deje vacío se calcula usando valores habituales, y el cuadro dice cuáles se supusieron.</p>
       <form onSubmit={guardar}>
+        <section>
+          <h2>Vivienda</h2>
+          <div className="campos">
+            <label>
+              Tipo de vivienda
+              <select value={d.tipo_vivienda} onChange={(e) => poner({ tipo_vivienda: e.target.value as Datos["tipo_vivienda"] })}>
+                <option value="casa">Casa</option>
+                <option value="apartamento">Apartamento</option>
+              </select>
+            </label>
+          </div>
+          {d.tipo_vivienda === "apartamento" && <p className="menor">Se agregan detectores de humo con su propio circuito.</p>}
+        </section>
+
         <section>
           <h2>Equipos con carga propia</h2>
           <p className="menor">Los tomacorrientes y las luces no van aquí. Use los vatios de la placa o de la ficha del equipo.</p>
@@ -251,6 +267,18 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
               Factor de potencia
               <Numero valor={c.factor_potencia} cambiar={(v) => condicion({ factor_potencia: v })} unidad="" min={0.1} max={1} />
             </label>
+            <label>
+              Material de la acometida
+              <select value={c.material_acometida ?? ""} onChange={(e) => condicion({ material_acometida: e.target.value || null })}>
+                <option value="">Igual que los circuitos</option>
+                <option value="cobre">Cobre</option>
+                <option value="aluminio">Aluminio</option>
+              </select>
+            </label>
+            <label>
+              Aislamiento de la acometida
+              <input list="aislamientos" maxLength={40} placeholder="Igual que los circuitos" value={c.aislamiento_acometida ?? ""} onChange={(e) => condicion({ aislamiento_acometida: texto(e.target.value) })} />
+            </label>
           </div>
         </section>
 
@@ -267,7 +295,7 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
         </section>
 
         <fieldset>
-          <legend>¿La casa tiene algo de esto?</legend>
+          <legend>¿La vivienda tiene algo de esto?</legend>
           <p className="menor">El piloto no lo diseña: quedará anotado en el borrador para que lo resuelva el ingeniero.</p>
           {r.alcance.map((x) => (
             <label key={x} className="opcion">

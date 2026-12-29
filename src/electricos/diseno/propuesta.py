@@ -17,7 +17,7 @@ from electricos.modelo import Abertura, Circuito, Dato, Dispositivo, NoNegativo,
 
 JUNTO = 0.2  # m entre el marco de la puerta y el apagador
 APARTE = 0.24  # m entre dos símbolos vecinos
-AREA_LUZ = 14  # m² por luz de cielo
+SIN_EQUIPO = ("general", "iluminacion", "humo", "tomas-cocina", "bano", "lavanderia")  # circuitos que no son de un aparato
 SOCIALES = ("sala", "sala-comedor", "sala-tv", "comedor", "cocina", "desayunador", "pasillo")
 # De dónde se entra a un cuarto: el apagador va en la primera puerta que coincida.
 ENTRADAS = ("pasillo", "sala", "sala-comedor", "sala-tv", "comedor", "desayunador", "gradas", "cocina", "oficina", "dormitorio", "cuarto-pilas")
@@ -64,8 +64,8 @@ class Proponente:
                 return id_
 
     def poner(self, tipo: str, nivel: str, punto: Punto, giro: float, recinto: Recinto | None, metodo: str, circuito: str | None = None,
-              controla: list[str] = ()) -> Dispositivo:
-        altura = catalogo().tipos[tipo].altura_m
+              controla: list[str] = (), altura: float | None = None) -> Dispositivo:
+        altura = altura or catalogo().tipos[tipo].altura_m
         d = Dispositivo(
             id=self._id(), nivel_id=nivel, tipo=tipo, existente=False, posicion=punto, rotacion_grados=giro, recinto_id=recinto and recinto.id,
             altura_m=Dato[NoNegativo](valor=altura, estado="revisar" if altura is None else "propuesto", origen="altura habitual" if altura else "sin definir"),
@@ -78,7 +78,7 @@ class Proponente:
         return all(math.dist(q, o) >= APARTE for o in self.ocupados[nivel])
 
     def en_pared(self, tipo: str, r: Recinto | None, s: float, metodo: str, circuito: str | None = None, pared: Pared | None = None,
-                 nivel: str | None = None, controla: list[str] = ()) -> Dispositivo:
+                 nivel: str | None = None, controla: list[str] = (), altura: float | None = None) -> Dispositivo:
         """En el lugar libre más cercano a `s`."""
         w, nivel = pared or self.paredes[r.id], nivel or r.nivel_id
         for k in range(24):
@@ -86,7 +86,7 @@ class Proponente:
             punto, giro = w.punto(t)
             if w.libre(t) and self._desocupado(nivel, punto):
                 break
-        return self.poner(tipo, nivel, punto, giro, r, metodo, circuito, controla)
+        return self.poner(tipo, nivel, punto, giro, r, metodo, circuito, controla, altura)
 
     def mueble(self, r: Recinto, *tipos: str | None) -> Punto | None:
         return next((m.posicion for t in tipos for m in self.p.muebles if m.recinto_id == r.id and m.tipo == t), None)
@@ -196,13 +196,13 @@ class Proponente:
                 continue
             forma = Polygon(r.poligono)
             x0, y0, x1, y1 = forma.bounds
-            n, ancho = max(1, round(forma.area / AREA_LUZ)), x1 - x0 >= y1 - y0
-            for i in range(n):
-                franja = (shapely.box(x0 + (x1 - x0) * i / n, y0, x0 + (x1 - x0) * (i + 1) / n, y1) if ancho
-                          else shapely.box(x0, y0 + (y1 - y0) * i / n, x1, y0 + (y1 - y0) * (i + 1) / n))
-                parte = max(shapely.get_parts(forma.intersection(franja)), key=lambda g: g.area)
-                c = parte.centroid if parte.buffer(-0.3).contains(parte.centroid) else Point(shapely.maximum_inscribed_circle(parte, 0.05).coords[0])
-                self.poner("luz", r.nivel_id, (round(c.x, 3), round(c.y, 3)), 0, r, "iluminacion-minima")
+            afuera = r.exterior.valor or r.tipo.valor == "cochera"
+            cada = self.r.valor("criterio-luces", "afuera_cada_m" if afuera else "cada_m")
+            nx, ny = (max(1, round(x / cada)) for x in (x1 - x0, y1 - y0))
+            puntos = [q for j in range(ny) for i in range(nx)
+                      if forma.buffer(-0.3).contains(q := Point(x0 + (x1 - x0) * (i + 0.5) / nx, y0 + (y1 - y0) * (j + 0.5) / ny))]
+            for q in puntos or [Point(shapely.maximum_inscribed_circle(forma, 0.05).coords[0])]:
+                self.poner("luz", r.nivel_id, (round(q.x, 3), round(q.y, 3)), 0, r, "iluminacion-minima")
             if r.tipo.valor == "bano" and (q := self.mueble(r, "lavatorio")):
                 self.en_pared("luz-pared", r, self.paredes[r.id].lugar(q), "iluminacion-minima")
 
@@ -282,10 +282,44 @@ class Proponente:
         q = self.mueble(r, mueble)
         return self.en_pared(toma, r, self.paredes[r.id].lugar(q) if q else self.mayor_tramo(r), "equipo", c.id)
 
+    def detectores(self) -> None:
+        """Uno en cada dormitorio y otro afuera, cerca de ellos. Lejos de la cocina y de la puerta del baño."""
+        reg, cuartos = self.r.por_id["detectores-humo"].parametros, self.recintos("dormitorio")
+        for n in self.p.niveles:
+            suyos = [r for r in cuartos if r.nivel_id == n.id]
+            afuera = [r for r in self.recintos("pasillo", "sala", "sala-comedor", "sala-tv", "comedor", "oficina") if r.nivel_id == n.id]
+            centro = shapely.union_all([Polygon(r.poligono) for r in suyos]).centroid if suyos else None
+            if afuera and centro:
+                afuera.sort(key=lambda r: (round(Polygon(r.poligono).distance(centro)), r.tipo.valor != "pasillo", r.id))
+            cocinas = [Point(m.posicion) for r in self.recintos("cocina", "sala-comedor") if r.nivel_id == n.id for m in self.p.muebles
+                       if m.recinto_id == r.id and m.tipo == "cocina"]
+            banos = [Point(q) for r in self.recintos("bano") if r.nivel_id == n.id for h in self.paredes[r.id].huecos if h.abertura.tipo == "puerta"
+                     for q in h.abertura.extremos]
+            for r in suyos + afuera[:1]:
+                forma = Polygon(r.poligono)
+                x0, y0, x1, y1 = forma.buffer(-0.5).bounds or forma.bounds
+                meta = forma.centroid if r in suyos or centro is None else centro
+
+                def nota(q: Point) -> tuple:
+                    mal = any(q.distance(k) < reg["cocina_a_m"] for k in cocinas) + any(q.distance(b) < reg["puerta_bano_a_m"] for b in banos)
+                    return mal, q.distance(meta), q.x, q.y
+                rejilla = [Point(x0 + (x1 - x0) * i / 12, y0 + (y1 - y0) * j / 12) for i in range(13) for j in range(13)]
+                libres = [q for q in rejilla if forma.buffer(-0.3).contains(q) and all(math.dist(q.coords[0], o) >= 0.5 for o in self.ocupados[n.id])]
+                if libres:
+                    q = min(libres, key=nota)
+                    self.poner("detector-humo", n.id, (round(q.x, 3), round(q.y, 3)), 0, r, "detectores-humo")
+
     def telecom(self) -> None:
         for r in self.recintos("sala", "sala-comedor", "sala-tv", "dormitorio", "oficina"):
-            q = self.mueble(r, "television", "escritorio")
-            self.en_pared("telecom", r, self.paredes[r.id].lugar(q) if q else self.mayor_tramo(r), "telecomunicaciones")
+            tele = self.mueble(r, "television")
+            q = tele or self.mueble(r, "escritorio")
+            s = self.paredes[r.id].lugar(q) if q else self.mayor_tramo(r)
+            if r.tipo.valor == "oficina" and not tele:
+                self.en_pared("telecom", r, s, "telecomunicaciones")
+                continue
+            # Detrás del televisor: su tomacorriente y la salida de señal, a la misma altura.
+            toma = self.en_pared("toma-tv", r, s, "televisor")
+            self.en_pared("telecom", r, self.paredes[r.id].lugar(toma.posicion) + APARTE + 0.03, "telecomunicaciones", altura=toma.altura_m.valor)
 
     def poner_tablero(self) -> None:
         reg, primero = self.r.por_id["ubicacion-tablero"].parametros, self.p.niveles[0].id
@@ -342,28 +376,32 @@ def _circuitos(pr: Proponente, circuitos: list[Circuito]) -> None:
     tipos = {r.id: r.tipo.valor for r in pr.p.recintos}
     de_cocina, k = pr.r.valor("tomas-encimera", "recintos_circuito"), 0
     asignado: dict[str, str] = {}
-    comunes = defaultdict(list)
+    comunes = {uso: defaultdict(list) for uso in ("general", "iluminacion", "humo")}
     for d in pr.salida:
-        if d.circuito_id or clase(d.tipo) not in ("toma", "luz"):
+        if d.circuito_id or clase(d.tipo) not in ("toma", "luz", "detector"):
             continue
-        tipo, es_toma = tipos.get(d.recinto_id), clase(d.tipo) == "toma"
-        if es_toma and tipo in de_cocina and por_uso["tomas-cocina"]:
+        if clase(d.tipo) != "toma":
+            comunes["humo" if clase(d.tipo) == "detector" else "iluminacion"][d.recinto_id].append(d.id)
+            continue
+        tipo = tipos.get(d.recinto_id)
+        if tipo in de_cocina and por_uso["tomas-cocina"]:
             asignado[d.id] = por_uso["tomas-cocina"][k % len(por_uso["tomas-cocina"])]
             k += 1
-        elif es_toma and tipo == "bano" and por_uso["bano"]:
+        elif tipo == "bano" and por_uso["bano"]:
             asignado[d.id] = por_uso["bano"][0]
-        elif es_toma and (tipo == "cuarto-pilas" or d.procedencia.metodo == "lavanderia") and por_uso["lavanderia"]:
+        elif (tipo == "cuarto-pilas" or d.procedencia.metodo == "lavanderia") and por_uso["lavanderia"]:
             asignado[d.id] = por_uso["lavanderia"][0]
         else:
-            comunes[d.recinto_id].append(d.id)
-    generales = por_uso["general"]
-    if generales:
-        inicio = pr.tablero[1] if pr.tablero else (0.0, 0.0)
-        orden = [*(r.id for r in _en_orden(pr.p.recintos, [n.id for n in pr.p.niveles], inicio)), None]
-        total, llevamos = sum(map(len, comunes.values())), 0
+            comunes["general"][d.recinto_id].append(d.id)
+    inicio = pr.tablero[1] if pr.tablero else (0.0, 0.0)
+    orden = [*(r.id for r in _en_orden(pr.p.recintos, [n.id for n in pr.p.niveles], inicio)), None]
+    for uso, por_recinto in comunes.items():
+        if not (ids := por_uso[uso]):
+            continue
+        total, llevamos = sum(map(len, por_recinto.values())), 0
         for r in orden:
-            suyos = comunes.get(r, [])
-            g = generales[min(len(generales) - 1, int((llevamos + len(suyos) / 2) * len(generales) / max(total, 1)))]
+            suyos = por_recinto.get(r, [])
+            g = ids[min(len(ids) - 1, int((llevamos + len(suyos) / 2) * len(ids) / max(total, 1)))]
             asignado.update(dict.fromkeys(suyos, g))
             llevamos += len(suyos)
     pr.salida = [d.model_copy(update={"circuito_id": asignado[d.id]}) if d.id in asignado else d for d in pr.salida]
@@ -380,9 +418,11 @@ def proponer(campos: dict) -> dict:
     pr.poner_tablero()
     pr.exterior()
     pr.luces()
+    if any(c.uso == "humo" for c in circuitos):
+        pr.detectores()
     pr.apagadores()
     for c in circuitos:
-        if c.uso not in ("general", "tomas-cocina", "bano", "lavanderia"):
+        if c.uso not in SIN_EQUIPO:
             pr.equipo(c)
     pr.telecom()
     _circuitos(pr, circuitos)
@@ -396,7 +436,7 @@ def salidas_nuevas(campos: dict, circuitos: list[Circuito]) -> list[Dispositivo]
     """Las salidas de equipos que se agregaron después de la propuesta."""
     pr = Proponente(SimpleNamespace(**campos), {d.id for d in campos["dispositivos"]})
     for c in circuitos:
-        if c.uso not in ("general", "tomas-cocina", "bano", "lavanderia"):
+        if c.uso not in SIN_EQUIPO:
             pr.equipo(c)
     return pr.salida
 

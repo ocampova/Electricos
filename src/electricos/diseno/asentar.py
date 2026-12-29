@@ -176,7 +176,8 @@ def _ubicacion(p, reglas: Reglas, hallazgos: list[dict]) -> list:
     afci = sum(bool(x.falla_arco and x.falla_arco.valor) for x in r.circuitos.values())
     lista = [reglas.validar("falla-tierra", t, None, f"{gfci} tomacorrientes la necesitan por su lugar"),
              reglas.validar("falla-arco", t, None, f"{afci} circuitos la necesitan por los cuartos que alimentan")]
-    for id_ in ("tomas-paredes", "tomas-encimera", "tomas-lugares", "iluminacion-minima", "telecomunicaciones", "ubicacion-tablero"):
+    for id_ in ("tomas-paredes", "tomas-encimera", "tomas-lugares", "iluminacion-minima", "telecomunicaciones", "ubicacion-tablero",
+                *(["detectores-humo"] if p.requisitos.tipo_vivienda == "apartamento" else [])):
         malos = [h for h in hallazgos if h["regla"] == id_]
         lista += [reglas.validar(id_, h["objetos"][0] if h["objetos"] else t, h["cumple"], h["texto"]) for h in malos]
         if not malos:

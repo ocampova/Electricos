@@ -1,6 +1,6 @@
 # Fase 5: propuesta, editor y plano eléctrico
 
-**Estado:** construida y probada con planos sintéticos. Falta probarla con un plano real. Las 32 reglas siguen en borrador.
+**Estado:** construida y probada con planos sintéticos. Falta probarla con un plano real. Las 38 reglas siguen en borrador.
 
 ## Qué hace
 
@@ -9,7 +9,13 @@
 3. Quien administra el equipo aprueba con su clave. El `worker` genera entonces el DXF.
 4. Queda guardado qué se movió, cambió, eliminó o agregó. De ahí aprenderá el programa.
 
-El plano lleva la planta con circuitos, el cuadro del tablero, la tabla B, la simbología con alturas, las notas y el unifilar.
+El plano trae tres láminas A1 listas para imprimir (con dos plantas, son más):
+
+- **E1, iluminación:** luces, apagadores y sus circuitos, con la tabla B arriba a la derecha.
+- **E2, tomacorrientes:** tomacorrientes, equipos, telecomunicaciones y detectores.
+- **E3, cuadros:** tablero, simbología con alturas, notas, unifilar y detalle de puesta a tierra.
+
+Son vistas del mismo modelo. Cada tramo lleva una raya por conductor.
 Todo va en capas `E-*` nuevas y con la marca de borrador.
 
 ## Dónde está
@@ -20,7 +26,7 @@ Todo va en capas `E-*` nuevas y con la marca de borrador.
 | Circuitos, recorridos y resultados | `diseno/asentar.py` |
 | Avisos y reglas de ubicación | `diseno/revisar.py` |
 | Símbolos, capas y alturas | `diseno/catalogo.yaml` |
-| Plano, cuadros y unifilar | `diseno/plano.py`, `diseno/cuadros.py`, `diseno/unifilar.py` |
+| Plano, láminas, cuadros y unifilar | `diseno/plano.py`, `diseno/laminas.py`, `diseno/detalles.py`, `diseno/cuadros.py`, `diseno/unifilar.py` |
 | Editor | `web/src/Diseno.tsx` |
 
 Por consola: `electricos proponer` y `electricos electrico`.
@@ -29,6 +35,18 @@ Por consola: `electricos proponer` y `electricos electrico`.
 
 Cada guardado rehace circuitos, longitudes, resultados y validaciones. El plano, los cuadros y la web leen esa misma revisión.
 `tests/test_diseno.py` compara los tres, y comprueba que cada entidad del DXF original siga igual.
+
+## Costumbres de oficina
+
+Salen de un solo proyecto real, un edificio de apartamentos. Son valores en `calc/reglas.yaml` y `diseno/catalogo.yaml`, no exigencias de la norma.
+
+- Mínimo #12 y 20 A en los circuitos de 120 V.
+- Iluminación en circuitos aparte de los tomacorrientes.
+- Una luz cada 2 m, o cada 3 m afuera y en la cochera.
+- Tomacorrientes a 0,30 m, apagadores a 1,10 m y televisor a 1,80 m.
+- Puesta a tierra: tres varillas en apartamentos, como en ese proyecto; dos en una casa.
+
+**Casa o apartamento.** Se elige en los datos eléctricos. Solo el apartamento lleva detectores de humo con circuito propio.
 
 ## Supuestos
 
@@ -41,7 +59,9 @@ Cada guardado rehace circuitos, longitudes, resultados y validaciones. El plano,
 ## Limitaciones
 
 - El medidor lo ubica la persona. Sin él, la longitud y la caída de la acometida quedan en `REVISAR`.
-- Un solo tablero.
+- Un solo tablero: diseña un apartamento a la vez, no el edificio.
+- Las rayas de conductores no cuentan los retornos de los apagadores.
+- Las instalaciones hechas antes de separar la iluminación deben proponerse de nuevo y aprobarse otra vez.
 - Solo DXF. El DWG necesita ODA, que no está instalado.
 - No produce la memoria de cálculo que pide el art. 32.
 - No aprovecha todavía las correcciones: las guarda para la biblioteca de patrones.

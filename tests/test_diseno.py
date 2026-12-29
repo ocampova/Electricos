@@ -206,9 +206,45 @@ def test_arquitectura_intacta(dibujado):
     for x in original.modelspace():
         copia = nuevos.pop(x.dxf.handle)
         assert (copia.dxftype(), copia.dxfattribs()) == (x.dxftype(), x.dxfattribs())
-    assert {x.dxf.layer for x in nuevos.values()} == {c.nombre for c in catalogo().capas.values()}
+    assert {x.dxf.layer for x in nuevos.values()} == {c.nombre for k, c in catalogo().capas.items() if k != "detectores"}, "una casa no los lleva"
     assert {b.name for b in original.blocks} <= {b.name for b in plano.blocks}
     assert {c.dxf.name for c in original.layers} <= {c.dxf.name for c in plano.layers}
+
+
+def test_laminas(dibujado):
+    """Una de luces, una de tomacorrientes y una de cuadros, a escala, con la marca y sin lo de la otra."""
+    _, plano, p = dibujado
+    hojas = [plano.layout(n) for n in plano.layouts.names() if n.startswith("E")]
+    assert [h.name for h in hojas] == ["E1 ILUMINACIÓN", "E2 TOMACORRIENTES", "E3 CUADROS Y UNIFILAR"]
+    f = p.niveles[0].metros_por_unidad.valor
+    for h, oculta, muestra in zip(hojas, ("E-TOMAS", "E-LUCES", None), ("E-LUCES", "E-TOMAS", "E-CUADROS")):
+        textos = [t.dxf.text for t in h.query("TEXT")]
+        assert MARCA in textos
+        escala = int(next(t for t in textos if t.startswith("ESCALA")).split(":")[1])
+        v = [x for x in h.query("VIEWPORT") if x.dxf.id != 1]
+        assert v[0].dxf.view_height * f * 1000 / v[0].dxf.height == pytest.approx(escala)
+        assert muestra not in v[0].frozen_layers and (oculta is None or oculta in v[0].frozen_layers)
+        assert all(15 <= x.dxf.center.x - x.dxf.width / 2 and x.dxf.center.x + x.dxf.width / 2 <= 826 for x in v), "se sale del marco"
+        assert all(15 <= x.dxf.center.y - x.dxf.height / 2 and x.dxf.center.y + x.dxf.height / 2 <= 579 for x in v)
+    assert len([x for x in hojas[0].query("VIEWPORT") if x.dxf.id != 1]) == 2, "el resumen va en la primera lámina"
+
+
+def test_detectores_en_apartamento(casa):
+    ruta, p = casa
+    assert not any(clase(d.tipo) == "detector" for d in p.dispositivos)
+    campos = campos_de_plano(ruta)
+    campos["requisitos"] = campos["requisitos"].model_copy(update={"tipo_vivienda": "apartamento"})
+    a = Proyecto(**proponer(campos))
+    det, tipos = [d for d in a.dispositivos if clase(d.tipo) == "detector"], {r.id: r.tipo.valor for r in a.recintos}
+    [c] = [c for c in a.circuitos if c.uso == "humo"]
+    assert {d.circuito_id for d in det} == {c.id} and [d.id for d in a.dispositivos if d.circuito_id == c.id] == [d.id for d in det]
+    cuartos = [r for r in tipos if tipos[r] == "dormitorio"]
+    assert sorted(tipos[d.recinto_id] == "dormitorio" for d in det) == [False] + [True] * len(cuartos)
+    otros = [d for d in a.dispositivos if clase(d.tipo) == "luz"]
+    assert all(math.dist(d.posicion, x.posicion) >= 0.5 for d in det for x in otros)
+    assert not [h for h in revisar(a) if h["codigo"] == "sin-detector"]
+    sin = a.model_copy(update={"dispositivos": [d for d in a.dispositivos if clase(d.tipo) != "detector"]})
+    assert len([h for h in revisar(sin) if h["codigo"] == "sin-detector"]) == len(cuartos) + 1
 
 
 def test_plano_y_json_coinciden(dibujado):

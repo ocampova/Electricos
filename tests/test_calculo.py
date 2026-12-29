@@ -53,9 +53,11 @@ def test_tablas_coherentes():
     """Un error de digitación rompe el orden o la física: resistencia por área es casi constante en el cobre."""
     r = reglas.cargar()
     amp, res = r.valor("ampacidad-cobre", "calibres"), r.valor("resistencia-cobre", "calibres")
+    amp_al, res_al = r.valor("ampacidad-aluminio", "calibres"), r.valor("resistencia-aluminio", "calibres")
     areas, tubos = r.valor("llenado-tubo", "conductores"), r.valor("llenado-tubo", "tubos")
-    assert list(amp) == list(res) == list(areas)
-    for tabla in (list(amp.values()), [[a] for a in areas.values()], [[v[1]] for v in res.values()], *([[x] for x in t.values()] for t in tubos.values())):
+    assert list(amp) == list(res) == list(areas["THHN"]) == list(areas["XHHW"]) and list(amp_al) == list(res_al) == list(amp)[1:]
+    assert all(res_al[c][1] == res[c][1] and max(amp_al[c]) < max(amp[c]) and 1.6 < res_al[c][0] / res[c][0] < 1.7 for c in amp_al)
+    for tabla in (list(amp.values()), list(amp_al.values()), *([[a] for a in f.values()] for f in areas.values()), [[v[1]] for v in res.values()], *([[x] for x in t.values()] for t in tubos.values())):
         for a, b in zip(tabla, tabla[1:]):
             assert all(x < y for x, y in zip(a, b))
     assert all(f == sorted(f) and len(set(f)) == 3 for f in amp.values())
@@ -115,9 +117,9 @@ def test_caida_a_mano():
 def test_tierra_crece_en_proporcion():
     # 60 A con 4 AWG (60 °C: 6 AWG soporta 55 A). A 1/0 crece 105600/41740 = 2,53 veces: 10380 x 2,53 = 26261 cmil, pasa por poco de 6 AWG.
     m = Motor(servicio(), condiciones())
-    assert m.calibre(60, 60) == "4"
-    assert [m.tierra(60, "4", x) for x in ("4", "2", "1/0")] == ["10", "8", "4"]
-    assert m.tierra(20, "12", "8") == "8", "nunca mayor que la fase"
+    assert m.calibre(m.ramal, 60, 60) == "4"
+    assert [m.tierra(m.ramal, 60, "4", x) for x in ("4", "2", "1/0")] == ["10", "8", "4"]
+    assert m.tierra(m.ramal, 20, "12", "8") == "8", "nunca mayor que la fase"
 
 
 def test_temperatura_y_aislamiento():
@@ -138,8 +140,8 @@ def test_neutro_conductores_y_tubo():
 
 
 def test_lo_que_falta_no_se_inventa():
-    r = calcular(servicio(), condiciones(material_conductor="aluminio"), [tablero()], [circuito()])[0].circuitos["C1"]
-    assert r.interruptor_a.valor == 15 and r.calibre_fase.valor is None and "aluminio" in r.calibre_fase.motivo
+    r = calcular(servicio(), condiciones(material_conductor="plata"), [tablero()], [circuito()])[0].circuitos["C1"]
+    assert r.interruptor_a.valor == 15 and r.calibre_fase.valor is None and "plata" in r.calibre_fase.motivo
     assert set(valores(calcular(servicio(), condiciones(), [tablero()], [circuito(w=None)])[0].circuitos["C1"]).values()) == {None, 3}
     t = calcular(servicio(), condiciones(), [tablero()], [circuito(), circuito("C2", w=None)])[0].tableros["T1"]
     assert t.demanda_w.valor is None and "C2" in t.demanda_w.motivo and t.interruptor_a.valor is None
@@ -154,6 +156,33 @@ def test_acometida(w, esperado):
     """Coincide con la tabla publicada de acometidas de vivienda en cobre."""
     r = principal(circuito(w=w * 240.0, volts=240))
     assert (r["interruptor_a"], r["calibre_fase"]) == esperado
+
+
+def test_acometida_de_aluminio():
+    """100 A en aluminio: 2 AWG con la reducción de vivienda y 6 AWG de tierra. 200 A: 4/0. Los circuitos siguen en cobre."""
+    k = {"material_acometida": "aluminio", "aislamiento_acometida": "XHHW-2"}
+    for w, esperado in ((83, (100, "2", "8")), (200, (200, "4/0", "4"))):
+        r = principal(circuito(w=w * 240.0, volts=240), **k)
+        assert (r["interruptor_a"], r["calibre_fase"], r["calibre_tierra"]) == esperado
+    assert uno(circuito(uso="general"), **k)["calibre_fase"] == "12"
+    m = Motor(servicio(), condiciones(**k))
+    assert m.tierra(m.acometida, 100, "2", "2") == "6" and m.caida(m.acometida, "2", 80, 30, 240) > m.caida(m.ramal, "2", 80, 30, 240)
+    assert m.tubo(m.acometida, ["2", "2", "2", "6"])[0] == '1 1/4"', "32 mm, el tubo que se usa en obra"
+
+
+def test_criterio_de_ramales():
+    """Una luz de 100 VA lleva 20 A y 12 AWG por costumbre, aunque la norma permita 15 A y 14. Sin uso conocido no se aplica."""
+    for uso in ("iluminacion", "general", "humo"):
+        r = uno(circuito(w=100.0, uso=uso))
+        assert (r["interruptor_a"], r["calibre_fase"], r["calibre_tierra"]) == (20, "12", "12")
+    assert (uno(circuito(w=100.0))["interruptor_a"], uno(circuito(w=100.0))["calibre_fase"]) == (15, "14")
+
+
+def test_detectores_solo_en_apartamentos():
+    p = proyecto()
+    assert not any(c.uso == "humo" for c in base.circuitos_base(p).circuitos)
+    p = p.model_copy(update={"requisitos": p.requisitos.model_copy(update={"tipo_vivienda": "apartamento"})})
+    assert [c.carga_w.valor for c in base.circuitos_base(p).circuitos if c.uso == "humo"] == [100]
 
 
 def test_demanda_a_mano():
@@ -209,8 +238,8 @@ def test_cuadro_inicial_sin_ningun_dato():
     b = base.circuitos_base(proyecto())
     # Por fuera de los muros: (4 + 0,15 + 4 + 0,30) x (9 + 0,30). La cochera y el patio no cuentan.
     assert b.area_m2 == pytest.approx(8.45 * 9.3, rel=0.001)
-    assert [c.uso for c in b.circuitos] == ["general"] * 2 + ["tomas-cocina"] * 2 + ["lavanderia", "bano", "cocina", "calentador"]
-    assert sum(c.carga_w.valor for c in b.circuitos if c.uso == "general") == pytest.approx(33 * b.area_m2, abs=0.2)
+    assert [c.uso for c in b.circuitos] == ["iluminacion", "general"] + ["tomas-cocina"] * 2 + ["lavanderia", "bano", "cocina", "calentador"]
+    assert sum(c.carga_w.valor for c in b.circuitos if c.uso in ("general", "iluminacion")) == pytest.approx(33 * b.area_m2, abs=0.2)
     assert len(b.supuestos) == 6 and all(d.estado != "confirmado" for c in b.circuitos for d in (c.carga_w, c.longitud_m, c.continua))
     res, val = calcular(servicio(), b.condiciones, b.tableros, b.circuitos)
     assert res.tableros["T1"].interruptor_a.valor == 100

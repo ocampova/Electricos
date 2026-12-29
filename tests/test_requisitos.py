@@ -7,7 +7,7 @@ from electricos.flujo import base, requisitos, revisiones
 
 VACIAS = dict.fromkeys(requisitos.CondicionesEditadas.model_fields)
 LLENAS = {"material_conductor": "cobre", "aislamiento": "ejemplo", "temperatura_ambiente_c": 30, "canalizacion": "PVC",
-          "caida_maxima_pct": 3.5, "factor_potencia": 0.9}
+          "caida_maxima_pct": 3.5, "factor_potencia": 0.9, "material_acometida": "aluminio", "aislamiento_acometida": "XHHW-2"}
 
 
 def datos(base_, **otros):

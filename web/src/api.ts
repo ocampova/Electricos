@@ -100,6 +100,8 @@ export interface Condiciones {
   canalizacion: string | null;
   caida_maxima_pct: number | null;
   factor_potencia: number | null;
+  material_acometida: string | null;
+  aislamiento_acometida: string | null;
 }
 
 /** Los datos eléctricos de la última revisión. */
@@ -108,6 +110,7 @@ export interface Requisitos {
   servicio: { corriente_cortocircuito_a: Dato<number> };
   condiciones: { [K in keyof Condiciones]: Dato<NonNullable<Condiciones[K]>> };
   equipos: { id: string; tipo: string; recinto_id: string | null; carga_w: Dato<number>; volts: Dato<120 | 240>; con_neutro: Dato<boolean> }[];
+  tipo_vivienda: "casa" | "apartamento";
   fuera_de_alcance: string[];
   completados: boolean;
   aprobados: boolean;
@@ -138,7 +141,7 @@ export interface Revision {
 
 export interface TipoDispositivo {
   nombre: string;
-  clase: "toma" | "luz" | "apagador" | "equipo" | "telecom" | "servicio" | "tablero";
+  clase: "toma" | "luz" | "apagador" | "equipo" | "detector" | "telecom" | "servicio" | "tablero";
   volts: 120 | 240 | null;
   muro: boolean;
   altura_m: number | null;

@@ -77,6 +77,13 @@ def revisar(p) -> list[dict]:
                  regla="tomas-encimera", cumple=None)
 
     # Toda la casa
+    if p.requisitos.tipo_vivienda == "apartamento":
+        con_detector = {d.recinto_id for d in p.dispositivos if clase(d.tipo) == "detector"}
+        cuartos = {r.id for r in p.recintos if r.tipo.valor == "dormitorio"}
+        for r in cuartos - con_detector:
+            nota("sin-detector", "Falta un detector de humo en un dormitorio", r, nivel=next(x.nivel_id for x in p.recintos if x.id == r), regla="detectores-humo")
+        if not con_detector - cuartos:
+            nota("sin-detector", "Falta un detector de humo fuera de los dormitorios", regla="detectores-humo")
     exteriores = [d for d in p.dispositivos if d.tipo == "toma-exterior"]
     if len({round(d.rotacion_grados / 90) % 4 for d in exteriores}) < lugares["exteriores"]:
         nota("exteriores", "Falta un tomacorriente exterior al frente y otro atrás", regla="tomas-lugares")

@@ -31,6 +31,8 @@ class CondicionesEditadas(Modelo):
     canalizacion: Annotated[str, Field(min_length=1, max_length=40, pattern=r"\S")] | None
     caida_maxima_pct: Annotated[float, Field(gt=0, le=20)] | None
     factor_potencia: Annotated[float, Field(ge=0.1, le=1)] | None
+    material_acometida: Literal["cobre", "aluminio"] | None = None
+    aislamiento_acometida: Annotated[str, Field(min_length=1, max_length=40, pattern=r"\S")] | None = None
 
 
 class EquipoEditado(Modelo):
@@ -46,12 +48,16 @@ class Cambios(Modelo):
     base: int = Field(ge=1, description="Número de la revisión sobre la que se trabajó.")
     corriente_cortocircuito_a: Annotated[float, Field(ge=100, le=200_000)] | None
     condiciones: CondicionesEditadas
+    tipo_vivienda: Literal["casa", "apartamento"] = "casa"
     equipos: list[EquipoEditado] = Field(max_length=100)
     fuera_de_alcance: list[Literal[FUERA_DE_ALCANCE]] = Field(max_length=len(FUERA_DE_ALCANCE))
 
 
 _TIPOS = {"material_conductor": str, "aislamiento": str, "temperatura_ambiente_c": float, "canalizacion": str,
-          "caida_maxima_pct": Positivo, "factor_potencia": Proporcion}
+          "caida_maxima_pct": Positivo, "factor_potencia": Proporcion,
+          "material_acometida": str, "aislamiento_acometida": str}
+
+OPCIONALES = ("material_acometida", "aislamiento_acometida")  # vacíos son iguales a los de los circuitos
 
 
 def _dato(t, valor, antes: Dato | None = None) -> Dato:
@@ -82,7 +88,7 @@ def editar(p: Proyecto, c: Cambios) -> Requisitos:
         servicio=r.servicio.model_copy(update={"corriente_cortocircuito_a": _dato(
             Positivo, c.corriente_cortocircuito_a, r.servicio.corriente_cortocircuito_a)}),
         condiciones=Condiciones(**{k: _dato(t, _limpio(getattr(c.condiciones, k)), getattr(r.condiciones, k)) for k, t in _TIPOS.items()}),
-        equipos=equipos, fuera_de_alcance=[x for x in FUERA_DE_ALCANCE if x in c.fuera_de_alcance])
+        tipo_vivienda=c.tipo_vivienda, equipos=equipos, fuera_de_alcance=[x for x in FUERA_DE_ALCANCE if x in c.fuera_de_alcance])
 
 
 def _limpio(v):
@@ -97,7 +103,7 @@ def completados(p: Proyecto) -> bool:
 def pendientes(p: Proyecto) -> list[dict]:
     """Lo que saldrá como "revisar". No impide avanzar."""
     r = p.requisitos
-    lista = [{"campo": k, "equipo": None} for k in _TIPOS if getattr(r.condiciones, k).valor is None]
+    lista = [{"campo": k, "equipo": None} for k in _TIPOS if k not in OPCIONALES and getattr(r.condiciones, k).valor is None]
     if r.servicio.corriente_cortocircuito_a.valor is None:
         lista.append({"campo": "corriente_cortocircuito_a", "equipo": None})
     for e in r.equipos:

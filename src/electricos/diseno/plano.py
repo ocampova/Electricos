@@ -8,9 +8,12 @@ from ezdxf.enums import TextEntityAlignment as TA
 from electricos.calc.base import con_supuestos
 from electricos.diseno import cuadros
 from electricos.diseno.asentar import TABLERO, rutas
-from electricos.diseno.catalogo import catalogo
+from electricos.diseno.catalogo import catalogo, clase
+from electricos.diseno import detalles
+from electricos.diseno.laminas import Zona, agregar_laminas
 from electricos.diseno.lienzo import (Lienzo, al_archivo, cajas, crear_bloques, crear_capas, crear_estilo, espacio_libre)
 from electricos.diseno.unifilar import ANCHO as ANCHO_UNIFILAR
+from electricos.diseno.unifilar import alto as alto_unifilar
 from electricos.diseno.unifilar import dibujar as dibujar_unifilar
 from electricos.extract.control import MARCA
 from electricos.ingest.lectura import abrir
@@ -43,6 +46,44 @@ def _acortar(a: Punto, b: Punto, m: float) -> tuple[Punto, Punto]:
     return (a[0] + x, a[1] + y), (b[0] - x, b[1] - y)
 
 
+def _de_luces(d: Dispositivo) -> bool:
+    return clase(d.tipo) in ("luz", "apagador")
+
+
+def _marcas(z: Lienzo, a: Punto, b: Punto, cuantos: int | None, capa: str) -> None:
+    """Una raya por conductor en medio del arco; la más larga es la tierra."""
+    largo = math.dist(a, b)
+    if not cuantos or largo < 0.6:
+        return
+    u = (b[0] - a[0]) / largo, (b[1] - a[1]) / largo
+    x, y = (a[0] + b[0]) / 2 + u[1] * largo * 0.1, (a[1] + b[1]) / 2 - u[0] * largo * 0.1
+    for i in range(cuantos):
+        s, r = (i - (cuantos - 1) / 2) * 0.05, 0.1 if i == cuantos - 1 else 0.06
+        c = x + u[0] * s, y + u[1] * s
+        z.linea((c[0] - u[1] * r, c[1] + u[0] * r), (c[0] + u[1] * r, c[1] - u[0] * r), capa=capa)
+
+
+def _control(suyos: dict[str, Dispositivo]) -> list[tuple[Dispositivo, Dispositivo]]:
+    """Cada apagador con su luz más cercana, y las luces que encienden juntas, encadenadas."""
+    pares, hechas = [], set()
+    for d in suyos.values():
+        luces = [suyos[i] for i in d.controla if i in suyos]
+        if not luces:
+            continue
+        cerca = min(luces, key=lambda x: math.dist(x.posicion, d.posicion))
+        pares.append((d, cerca))
+        if (grupo := frozenset(x.id for x in luces)) in hechas:
+            continue
+        hechas.add(grupo)
+        unidas, quedan = [cerca], [x for x in luces if x.id != cerca.id]
+        while quedan:
+            a, b = min(((a, b) for a in unidas for b in quedan), key=lambda q: math.dist(q[0].posicion, q[1].posicion))
+            pares.append((a, b))
+            unidas.append(b)
+            quedan.remove(b)
+    return pares
+
+
 def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: dict) -> None:
     tipos = catalogo().tipos
     suyos = {d.id: d for d in p.dispositivos if d.nivel_id == n.id}
@@ -51,29 +92,32 @@ def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: d
         gfci = bool(r and r.falla_tierra and r.falla_tierra.valor)
         z.simbolo(bloques[d.tipo], d.posicion, d.rotacion_grados, t.capa, {
             "ID": d.id, "CIRCUITO": d.circuito_id or "", "ALTURA": "" if d.altura_m.valor is None else f"{d.altura_m.valor:g}", "PROTECCION": "GFCI" if gfci else ""})
-        rotulo = [d.circuito_id] if d.circuito_id and t.clase in ("toma", "equipo", "luz") else []
+        rotulo = [d.circuito_id] if d.circuito_id and t.clase in ("toma", "equipo", "luz", "detector") else []
         rotulo += ["GFCI"] if gfci else []
         if t.muro and d.altura_m.valor is not None and d.altura_m.valor != t.altura_m:
             rotulo.append(f"h={cuadros.numero(d.altura_m.valor, 2)}")
         if rotulo:
-            z.texto(" ".join(rotulo), _hacia(d, 0.36), 0.09, "textos", TA.MIDDLE_CENTER if t.muro else TA.MIDDLE_LEFT)
-        for i in d.controla:
-            if i in suyos:
-                z.arco(*_acortar(_hacia(d, 0.14), suyos[i].posicion, 0.12), "control", tipo="DASHED")
+            z.texto(" ".join(rotulo), _hacia(d, 0.36), 0.09, "textos-luces" if _de_luces(d) else "textos-tomas", TA.MIDDLE_CENTER if t.muro else TA.MIDDLE_LEFT)
+    for a, b in _control(suyos):
+        z.arco(*_acortar(_hacia(a, 0.14) if clase(a.tipo) == "apagador" else a.posicion, b.posicion, 0.12), "control", tipo="DASHED")
     [t] = p.tableros
     if t.nivel_id == n.id and t.posicion:
         z.simbolo(bloques["tablero"], t.posicion, t.rotacion_grados, "tablero", {"ID": t.id})
         g = math.radians(t.rotacion_grados)
-        z.texto(t.id, (t.posicion[0] - math.sin(g) * 0.24, t.posicion[1] + math.cos(g) * 0.24), LETRA, "textos", TA.MIDDLE_CENTER)
+        z.texto(t.id, (t.posicion[0] - math.sin(g) * 0.24, t.posicion[1] + math.cos(g) * 0.24), LETRA, "tablero", TA.MIDDLE_CENTER)
     for c, lista in tramos.items():
+        r = p.resultados.circuitos[c].conductores_totales
         for desde, hasta, _ in lista:
-            b = suyos.get(hasta)
-            if desde != TABLERO and desde in suyos and b:
-                z.arco(*_acortar(_cuerpo(suyos[desde]), _cuerpo(b), 0.12), "circuitos")
-            elif b and t.posicion and t.nivel_id == n.id and math.dist(_cuerpo(b), t.posicion) < 1.3:
-                z.arco(*_acortar(_cuerpo(b), t.posicion, 0.12), "circuitos")
-            elif b and t.posicion:  # el cable que viene del tablero, o de otra planta, es una flecha
-                _flecha(z, _cuerpo(b), t.posicion, f"{t.id}-{c}")
+            if not (b := suyos.get(hasta)):
+                continue
+            capa, a = "circuitos-luces" if _de_luces(b) else "circuitos-tomas", suyos.get(desde)
+            junto = t.posicion and t.nivel_id == n.id and math.dist(_cuerpo(b), t.posicion) < 1.3
+            if desde != TABLERO and a or junto:
+                puntas = _acortar(_cuerpo(a), _cuerpo(b), 0.12) if a else _acortar(_cuerpo(b), t.posicion, 0.12)
+                z.arco(*puntas, capa)
+                _marcas(z, *puntas, r and r.valor, capa)
+            elif t.posicion:  # el cable que viene del tablero, o de otra planta, es una flecha
+                _flecha(z, _cuerpo(b), t.posicion, f"{t.id}-{c}", capa)
     medidor = next((d for d in suyos.values() if d.tipo == "medidor"), None)
     if medidor and t.nivel_id == n.id and t.posicion:
         a, b = _cuerpo(medidor), t.posicion
@@ -81,15 +125,15 @@ def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: d
         z.texto("ACOMETIDA", ((a[0] + b[0]) / 2, a[1] + 0.12), LETRA, "tablero", TA.MIDDLE_CENTER)
 
 
-def _flecha(z: Lienzo, a: Punto, hacia: Punto, texto: str) -> None:
+def _flecha(z: Lienzo, a: Punto, hacia: Punto, texto: str, capa: str) -> None:
     largo = math.dist(a, hacia) or 1
     u = (hacia[0] - a[0]) / largo, (hacia[1] - a[1]) / largo
     r = min(max(largo * 0.6, 0.35), 0.9)
     ini, fin = (a[0] + u[0] * 0.12, a[1] + u[1] * 0.12), (a[0] + u[0] * r, a[1] + u[1] * r)
-    z.linea(ini, fin, capa="circuitos")
+    z.linea(ini, fin, capa=capa)
     base = (fin[0] - u[0] * 0.12, fin[1] - u[1] * 0.12)
-    z.relleno([fin, (base[0] - u[1] * 0.04, base[1] + u[0] * 0.04), (base[0] + u[1] * 0.04, base[1] - u[0] * 0.04)], "circuitos")
-    z.texto(texto, (fin[0] + u[0] * 0.08, fin[1] + u[1] * 0.08 + 0.02), 0.09, "circuitos",
+    z.relleno([fin, (base[0] - u[1] * 0.04, base[1] + u[0] * 0.04), (base[0] + u[1] * 0.04, base[1] - u[0] * 0.04)], capa)
+    z.texto(texto, (fin[0] + u[0] * 0.08, fin[1] + u[1] * 0.08 + 0.02), 0.09, capa,
             TA.MIDDLE_LEFT if u[0] > 0.3 else TA.MIDDLE_RIGHT if u[0] < -0.3 else TA.MIDDLE_CENTER)
 
 
@@ -126,7 +170,7 @@ ALTO_MARCA = 0.8
 
 
 def _alto(p: Proyecto) -> float:
-    return ALTO_MARCA + 0.6 + 13 * FILA + 0.5 + 0.3 + (len(p.circuitos) + 5) * FILA + 0.8 + (len(cuadros.simbologia(p)) + 1) * FILA * 1.6 + 0.8 + 8 * FILA
+    return ALTO_MARCA + 0.6 + 14 * FILA + 0.5 + 0.3 + (len(p.circuitos) + 5) * FILA + 0.8 + (len(cuadros.simbologia(p)) + 1) * FILA * 1.6 + 0.8 + 8 * FILA
 
 
 def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
@@ -174,14 +218,20 @@ def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str) -> None:
             (x0, _), (_, y1) = n.region
             doc.modelspace().add_text(MARCA, height=0.25 / f, dxfattribs={"layer": capas["borrador"], "style": estilo}).set_placement((x0, y1 + 0.4 / f))
     if p.niveles[0].archivo_id != archivo_id:
+        agregar_laminas(doc, p, niveles, capas, estilo, None, None)
         return  # los cuadros van una sola vez, con la primera planta
     n, f = niveles[0], niveles[0].metros_por_unidad.valor
     (_, _), (x1, y1) = n.region or ((0, 0), (max(c[2] for c in ocupado), max(c[3] for c in ocupado)))
-    alto, ancho = max(_alto(p), 3 + 0.62 * len(p.circuitos) + 6), ANCHO + 1.5 + ANCHO_UNIFILAR
+    alto, ancho = max(_alto(p), alto_unifilar(p) + detalles.ALTO), ANCHO + 1.5 + ANCHO_UNIFILAR
     x = espacio_libre(ocupado, x1 + 1.5 / f, y1 - alto / f, y1, ancho / f, 1 / f)
     _cuadros(Lienzo(doc, capas, estilo, lambda q: (x + q[0] / f, y1 + q[1] / f), f), p, bloques)
     dx = x + (ANCHO + 1.5) / f
     dibujar_unifilar(Lienzo(doc, capas, estilo, lambda q: (dx + q[0] / f, y1 + q[1] / f), f), p)
+    dy = y1 - (alto_unifilar(p) + 0.5) / f
+    detalles.puesta_a_tierra(Lienzo(doc, capas, estilo, lambda q: (dx + q[0] / f, dy + q[1] / f), f), p)
+    arriba = y1 - (ALTO_MARCA - 0.1) / f
+    agregar_laminas(doc, p, niveles, capas, estilo, Zona(x, y1 - alto / f, x + ancho / f, y1 + 0.2 / f, f),
+                    Zona(x + (ANCHO - 6.1) / f, arriba - (0.5 + 14 * FILA) / f, x + (ANCHO + 0.1) / f, arriba, f))
 
 
 def escribir_electrico(original: Path, p: Proyecto, archivo_id: str, salida: Path) -> None:

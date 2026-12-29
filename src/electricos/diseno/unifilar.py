@@ -28,7 +28,8 @@ SOFTWARE.
 """
 from ezdxf.enums import TextEntityAlignment as TA
 
-from electricos.diseno.cuadros import REVISAR, calibre, numero
+from electricos.calc.base import con_supuestos
+from electricos.diseno.cuadros import REVISAR, acometida, calibre, numero
 from electricos.diseno.lienzo import Lienzo
 from electricos.modelo import Proyecto
 
@@ -40,6 +41,10 @@ CAPA = "unifilar"
 
 def _v(r):
     return r.valor if r else None
+
+
+def alto(p: Proyecto) -> float:
+    return 3.3 + (len(p.circuitos) + 1) * PASO
 
 
 def dibujar(z: Lienzo, p: Proyecto) -> None:
@@ -70,7 +75,7 @@ def dibujar(z: Lienzo, p: Proyecto) -> None:
     linea((x, -1.5), (x, -2.1), grosor=50)
     metros = t.longitud_alimentador_m.valor
     fases, neutro, tierra = (calibre(_v(getattr(r, k))) for k in ("calibre_fase", "calibre_neutro", "calibre_tierra"))
-    txt(f"2 FASES {fases}, NEUTRO {neutro}", (x + 0.35, -1.7))
+    txt(f"2 FASES {fases}, NEUTRO {neutro}, {acometida(con_supuestos(p.requisitos.condiciones)[0])}", (x + 0.35, -1.7))
     txt(f"LONGITUD {numero(metros, 1)}{' m' if metros else ''}, TUBO {REVISAR}", (x + 0.35, -1.9))
     interruptor((x, -2.1), vertical=True)
     amperios = _v(r.interruptor_a)

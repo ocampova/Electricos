@@ -74,14 +74,20 @@ def circuitos_base(p: Proyecto, reglas: Reglas | None = None) -> Base:
     con_neutro, sin_neutro = _prop(bool, True, "120 V siempre usa neutro"), _prop(bool, False, "carga de 240 V")
     reglamento = "circuitos mínimos del reglamento"
 
+    # La carga por área es de luces y tomacorrientes juntos: se reparte igual entre todos sus circuitos.
     va = area * general["va_por_m2"]
-    cuantos = max(minimos["cantidad"]["general"], math.ceil(va / general["va_por_circuito"] - 1e-9))
-    for i in range(cuantos):
-        agregar(f"Iluminación y tomacorrientes {i + 1}", "general", _prop(Positivo, round(va / cuantos, 1), "área construida"), 120, con_neutro)
+    cuantos = max(minimos["cantidad"]["iluminacion"] + minimos["cantidad"]["general"], math.ceil(va / general["va_por_circuito"] - 1e-9))
+    de_luz = max(minimos["cantidad"]["iluminacion"], cuantos // 4)
+    for uso, nombre, n in (("iluminacion", "Iluminación", de_luz), ("general", "Tomacorrientes generales", cuantos - de_luz)):
+        for i in range(n):
+            agregar(f"{nombre} {i + 1}" if n > 1 else nombre, uso, _prop(Positivo, round(va / cuantos, 1), "área construida"), 120, con_neutro)
     for uso, nombre in (("tomas-cocina", "Tomacorrientes de cocina"), ("lavanderia", "Lavandería"), ("bano", "Baños")):
         n = minimos["cantidad"][uso]
         for i in range(n):
             agregar(f"{nombre} {i + 1}" if n > 1 else nombre, uso, _prop(Positivo, minimos["carga_va"].get(uso), reglamento), 120, con_neutro)
+
+    if p.requisitos.tipo_vivienda == "apartamento":
+        agregar("Detectores de humo", "humo", _prop(Positivo, r.valor("detectores-humo", "carga_va"), "carga habitual"), 120, con_neutro)
 
     # Cocina y calentador van siempre. Si la persona indicó el equipo, manda su placa cuando supera el mínimo.
     equipos = list(p.requisitos.equipos)

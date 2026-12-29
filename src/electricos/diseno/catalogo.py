@@ -19,7 +19,7 @@ class Simbolo(Modelo):
 
 class Tipo(Modelo):
     nombre: str
-    clase: Literal["toma", "luz", "apagador", "equipo", "telecom", "servicio", "tablero"]
+    clase: Literal["toma", "luz", "apagador", "equipo", "detector", "telecom", "servicio", "tablero"]
     volts: Literal[120, 240] | None
     muro: bool
     capa: str
@@ -51,4 +51,4 @@ def clase(tipo: str) -> str | None:
     return t and t.clase
 
 
-CON_CIRCUITO = ("toma", "luz", "equipo")
+CON_CIRCUITO = ("toma", "luz", "equipo", "detector")

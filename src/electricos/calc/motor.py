@@ -5,6 +5,7 @@ resistencia en corriente continua a 75 °C y cada circuito va solo en su tubo.
 """
 import math
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from electricos.calc.reglas import Reglas, cargar
 from electricos.modelo import (Circuito, Condiciones, Dato, Resultado, Resultados, ResultadosCircuito, ResultadosTablero,
@@ -12,95 +13,115 @@ from electricos.modelo import (Circuito, Condiciones, Dato, Resultado, Resultado
 
 PIES_POR_KM = 3280.84
 SIN_NEUTRO = "no lleva"
-GENERALES = ("general", "tomas-cocina", "lavanderia")
+GENERALES = ("general", "iluminacion", "tomas-cocina", "lavanderia")
 SIN_CARGA = ("bano", "incluida")  # su carga ya está contada en los generales
 PLACA = ("motor", "climatizacion")
 FIJOS = ("fijo", "calentador")
 AISLAMIENTO = {"TW": 60, "THW": 75, "THWN": 75, "THWN-2": 90, "THHN": 90, "THHN/THWN-2": 90, "XHHW-2": 90, "RHW-2": 90}
 
 
+@dataclass(frozen=True)
+class Cable:
+    material: Dato
+    aislamiento: Dato
+
+    @property
+    def tabla(self) -> str:
+        return self.material.valor if self.material.valor in ("cobre", "aluminio") else "cobre"
+
+    @property
+    def nombre(self) -> str:
+        return (self.aislamiento.valor or "").upper().replace(" ", "")
+
+
 class Motor:
     def __init__(self, servicio: Servicio, condiciones: Condiciones, reglas: Reglas | None = None):
         self.r, self.servicio, self.cond = reglas or cargar(), servicio, condiciones
-        self.calibres = list(self.r.valor("ampacidad-cobre", "calibres"))
+        c = condiciones
+        self.ramal = Cable(c.material_conductor, c.aislamiento)
+        self.acometida = Cable(*(d if d.valor else igual for d, igual in ((c.material_acometida, c.material_conductor), (c.aislamiento_acometida, c.aislamiento))))
 
     # --- Piezas ---
 
     def protege(self, amperios: float) -> int | None:
         return next((v for v in self.r.valor("protecciones-normalizadas", "valores") if v >= amperios - 1e-9), None)
 
-    def _aislamiento(self) -> str:
-        return (self.cond.aislamiento.valor or "").upper().replace(" ", "")
+    def calibres(self, x: Cable) -> list[str]:
+        return list(self.r.valor(f"ampacidad-{x.tabla}", "calibres"))
 
-    def _sin_tabla(self) -> str | None:
+    def _sin_tabla(self, x: Cable) -> str | None:
         """Por qué no se puede elegir conductor, si es el caso."""
-        c = self.cond
-        for dato, nombre in ((c.material_conductor, "el material"), (c.aislamiento, "el aislamiento"), (c.temperatura_ambiente_c, "la temperatura")):
+        for dato, nombre in ((x.material, "el material"), (x.aislamiento, "el aislamiento"), (self.cond.temperatura_ambiente_c, "la temperatura")):
             if dato.valor is None:
                 return f"Falta {nombre} del conductor"
-        if c.material_conductor.valor != "cobre":
-            return f"No hay tabla de conductores de {c.material_conductor.valor}"
-        if self._aislamiento() not in AISLAMIENTO:
-            return f"No hay tabla para el aislamiento {c.aislamiento.valor}"
-        if self._factor_temperatura() is None:
+        if x.material.valor != x.tabla:
+            return f"No hay tabla de conductores de {x.material.valor}"
+        if x.nombre not in AISLAMIENTO:
+            return f"No hay tabla para el aislamiento {x.aislamiento.valor}"
+        if self._factor_temperatura(x) is None:
             return "Temperatura fuera de la tabla"
         return None
 
-    def _factor_temperatura(self) -> float | None:
-        col = self.r.valor("temperatura-ambiente", "columnas").index(AISLAMIENTO[self._aislamiento()])
+    def _factor_temperatura(self, x: Cable) -> float | None:
+        col = self.r.valor("temperatura-ambiente", "columnas").index(AISLAMIENTO[x.nombre])
         filas = self.r.valor("temperatura-ambiente", "hasta_c")
         return next((f[col] for hasta, f in filas if self.cond.temperatura_ambiente_c.valor <= hasta), None)
 
-    def calibre(self, necesita_a: float, interruptor_a: float | None, terminal: int | None = None) -> str | None:
+    def calibre(self, x: Cable, necesita_a: float, interruptor_a: float | None, terminal: int | None = None) -> str | None:
         """El menor calibre que soporta la corriente por aislamiento, por terminales y por protección."""
-        columnas, tabla = self.r.valor("ampacidad-cobre", "columnas"), self.r.valor("ampacidad-cobre", "calibres")
-        aislamiento, factor = AISLAMIENTO[self._aislamiento()], self._factor_temperatura()
+        columnas, tabla = (self.r.valor(f"ampacidad-{x.tabla}", k) for k in ("columnas", "calibres"))
+        aislamiento, factor = AISLAMIENTO[x.nombre], self._factor_temperatura(x)
         t = self.r.por_id["temperatura-terminales"].parametros
         terminal = min(aislamiento, terminal or (t["columna_menor"] if (interruptor_a or necesita_a) <= t["hasta_a"] else t["columna_mayor"]))
-        limites = self.r.valor("conductores-pequenos", "maximo_a")
+        limites = self.r.valor("conductores-pequenos", x.tabla)
         return next((c for c, fila in tabla.items()
                      if fila[columnas.index(aislamiento)] * factor >= necesita_a - 1e-9
                      and fila[columnas.index(terminal)] >= necesita_a - 1e-9
                      and (interruptor_a or necesita_a) <= limites.get(c, math.inf)), None)
 
-    def caida(self, calibre: str, amperios: float, metros: float, volts: float) -> float:
-        ohm_km = self.r.valor("resistencia-cobre", "calibres")[calibre][0] * PIES_POR_KM / 1000
+    def caida(self, x: Cable, calibre: str, amperios: float, metros: float, volts: float) -> float:
+        ohm_km = self.r.valor(f"resistencia-{x.tabla}", "calibres")[calibre][0] * PIES_POR_KM / 1000
         return 2 * amperios * ohm_km * metros / 1000 / volts * 100
 
-    def aumentar(self, minimo: str, amperios: float, metros: float, volts: float) -> str | None:
+    def aumentar(self, x: Cable, minimo: str, amperios: float, metros: float, volts: float) -> str | None:
         """El menor calibre desde `minimo` que respeta la caída máxima."""
-        tope = self.cond.caida_maxima_pct.valor
-        return next((c for c in self.calibres[self.calibres.index(minimo):] if self.caida(c, amperios, metros, volts) <= tope), None)
+        tope, calibres = self.cond.caida_maxima_pct.valor, self.calibres(x)
+        return next((c for c in calibres[calibres.index(minimo):] if self.caida(x, c, amperios, metros, volts) <= tope), None)
 
-    def tierra(self, interruptor_a: float, minimo: str, fase: str) -> str | None:
-        areas = {c: v[1] for c, v in self.r.valor("resistencia-cobre", "calibres").items()}
-        base = next((c for hasta, c in self.r.valor("tierra-equipos", "cobre") if interruptor_a <= hasta), None)
+    def tierra(self, x: Cable, interruptor_a: float, minimo: str, fase: str) -> str | None:
+        areas, calibres = {c: v[1] for c, v in self.r.valor(f"resistencia-{x.tabla}", "calibres").items()}, self.calibres(x)
+        base = next((c for hasta, c in self.r.valor("tierra-equipos", x.tabla) if interruptor_a <= hasta), None)
         if base is None:
             return None
         necesita = areas[base] * areas[fase] / areas[minimo]
-        propuesta = next((c for c in self.calibres if areas[c] >= necesita - 1e-6), self.calibres[-1])
-        return min(propuesta, fase, key=self.calibres.index)
+        propuesta = next((c for c in calibres if areas[c] >= necesita - 1e-6), calibres[-1])
+        return min(propuesta, fase, key=calibres.index)
 
-    def tubo(self, conductores: list[str]) -> tuple[str | None, str]:
+    def tubo(self, x: Cable, conductores: list[str]) -> tuple[str | None, str]:
         p = self.r.por_id["llenado-tubo"].parametros
         nombre = (self.cond.canalizacion.valor or "").upper().strip()
         if not nombre:
             return None, "Falta el tipo de canalización"
         if nombre not in p["tubos"]:
             return None, f"No hay tabla para la canalización {self.cond.canalizacion.valor}"
-        if not set(self._aislamiento().split("/")) <= set(p["aislamientos"]):
-            return None, f"No hay áreas para el aislamiento {self.cond.aislamiento.valor}"
-        area = sum(p["conductores"][c] for c in conductores)
+        familias = {p["familias"].get(a) for a in x.nombre.split("/")}
+        if None in familias:
+            return None, f"No hay áreas para el aislamiento {x.aislamiento.valor}"
+        area = sum(max(p["conductores"][f][c] for f in familias) for c in conductores)
         maximo = p["maximo"][str(min(len(conductores), 3))]
         return next((t for t, total in p["tubos"][nombre].items() if area <= total * maximo), None), "No cabe en los tubos de la tabla"
 
     # --- Circuitos ---
 
     def circuito(self, c: Circuito) -> ResultadosCircuito:
-        r, cond = self.r, self.cond
+        r, cond, x = self.r, self.cond, self.ramal
         w, fp = c.carga_w.valor, cond.factor_potencia.valor
         # Corriente
-        minimo_a = r.valor("circuitos-minimos", "interruptor_min_a").get(c.uso)
+        criterio = r.por_id["criterio-ramales"].parametros
+        criterio = criterio if c.volts == 120 and c.uso in criterio["usos"] else None
+        minimo_a, regla_minimo = r.valor("circuitos-minimos", "interruptor_min_a").get(c.uso), "circuitos-minimos"
+        if criterio and c.uso not in PLACA:
+            minimo_a, regla_minimo = criterio["interruptor_a"], "criterio-ramales"
         sin_carga = "No se le calcula carga propia" if c.uso == "bano" else "Falta la carga"
         amperios = w / fp / c.volts if w and fp else None
         corriente = r.resultado(None if amperios is None else round(amperios, 2), ["corriente"], [c.carga_w, cond.factor_potencia],
@@ -120,40 +141,44 @@ class Motor:
             reglas_i += ["carga-continua"]
             entradas.append(c.continua)
         if minimo_a:
-            reglas_i.append("circuitos-minimos")
+            reglas_i.append(regla_minimo)
         base_a = max(diseno or 0, minimo_a or 0) if diseno or (minimo_a and w is None) else None
         interruptor = None if placa or base_a is None else self.protege(base_a)
         res_i = r.resultado(interruptor, reglas_i, () if w is None else entradas,
                             "La protección se toma de la placa del equipo" if placa and base_a else falta or "Mayor que las protecciones de la tabla")
         # Fases
         necesita = interruptor or (base_a if placa else None)
-        reglas_f = ["ampacidad-cobre", "temperatura-ambiente", "temperatura-terminales", "conductores-pequenos"] + (["motores"] if placa else [])
-        previos = [cond.material_conductor, cond.aislamiento, cond.temperatura_ambiente_c, *([] if placa else [res_i]), *(entradas if placa else [])]
-        problema = self._sin_tabla() or (None if necesita else res_i.motivo)
-        minimo = None if problema else self.calibre(necesita, interruptor)
+        ampacidad, caida = f"ampacidad-{x.tabla}", ["caida-tension", f"resistencia-{x.tabla}"]
+        reglas_f = [ampacidad, "temperatura-ambiente", "temperatura-terminales", "conductores-pequenos"] + (["motores"] if placa else [])
+        reglas_f += ["criterio-ramales"] if criterio else []
+        previos = [x.material, x.aislamiento, cond.temperatura_ambiente_c, *([] if placa else [res_i]), *(entradas if placa else [])]
+        problema = self._sin_tabla(x) or (None if necesita else res_i.motivo)
+        minimo = None if problema else self.calibre(x, necesita, interruptor)
+        if minimo and criterio:
+            minimo = max(minimo, criterio["calibre"], key=self.calibres(x).index)
         fase, pct = minimo, None
         metros, tope = c.longitud_m.valor, cond.caida_maxima_pct.valor
         if minimo is None:
             problema = problema or "Mayor que los calibres de la tabla"
         elif amperios and metros and tope:
-            fase = self.aumentar(minimo, amperios, metros, c.volts)
+            fase = self.aumentar(x, minimo, amperios, metros, c.volts)
             problema = "Ningún calibre de la tabla respeta la caída máxima" if fase is None else None
-            pct = fase and round(self.caida(fase, amperios, metros, c.volts), 2)
+            pct = fase and round(self.caida(x, fase, amperios, metros, c.volts), 2)
         por_caida = [c.longitud_m, cond.caida_maxima_pct]
-        res_f = r.resultado(fase, reglas_f + ["caida-tension", "resistencia-cobre"], previos + por_caida, problema)
+        res_f = r.resultado(fase, reglas_f + caida, previos + por_caida, problema)
         falta_caida = ("Falta la longitud, que se conoce al ubicar los dispositivos" if metros is None else "Falta la caída máxima" if tope is None else problema or corriente.motivo)
-        res_pct = r.resultado(pct, ["caida-tension", "resistencia-cobre"], [res_f, *por_caida], falta_caida)
-        res_aum = r.resultado(None if pct is None else fase != minimo, ["caida-tension", "resistencia-cobre"], [res_f, *por_caida], falta_caida)
+        res_pct = r.resultado(pct, caida, [res_f, *por_caida], falta_caida)
+        res_aum = r.resultado(None if pct is None else fase != minimo, caida, [res_f, *por_caida], falta_caida)
         # Neutro, tierra y tubo
         lleva = c.con_neutro.valor
         neutro = None if lleva is None else SIN_NEUTRO if not lleva else fase
         res_n = r.resultado(neutro, reglas_f, [res_f, c.con_neutro], "Falta saber si usa neutro" if lleva is None else problema)
-        tierra = self.tierra(interruptor, minimo, fase) if interruptor and fase else None
+        tierra = self.tierra(x, interruptor, minimo, fase) if interruptor and fase else None
         res_t = r.resultado(tierra, ["tierra-equipos"], [res_i, res_f], problema or ("Depende de la protección de la placa" if placa else None))
         total = None if lleva is None else len(c.fases) + lleva + 1
         tubo, sin_tubo = None, problema or ("Falta saber si usa neutro" if lleva is None else res_t.motivo)
         if fase and tierra and lleva is not None:
-            tubo, sin_tubo = self.tubo([fase] * (len(c.fases) + lleva) + [tierra])
+            tubo, sin_tubo = self.tubo(x, [fase] * (len(c.fases) + lleva) + [tierra])
         return ResultadosCircuito(
             corriente_a=corriente, interruptor_a=res_i, calibre_fase=res_f, calibre_neutro=res_n, calibre_tierra=res_t,
             conductores_totales=r.resultado(total, ["tierra-equipos"], [c.con_neutro], "Falta saber si usa neutro"),
@@ -215,7 +240,7 @@ class Motor:
 
     def tablero(self, t: Tablero, circuitos: list[Circuito]) -> ResultadosTablero:
         """`circuitos` incluye los de los tableros que cuelgan de este."""
-        r, cond, fp = self.r, self.cond, self.cond.factor_potencia.valor
+        r, cond, fp, x = self.r, self.cond, self.cond.factor_potencia.valor, self.acometida
         principal = t.alimentado_por is None
         sin_carga = [c for c in circuitos if c.carga_w.valor is None and c.uso not in SIN_CARGA]
         falta = (f"Falta la carga de: {', '.join(c.descripcion for c in sin_carga)}" if sin_carga else
@@ -235,34 +260,36 @@ class Motor:
         # Alimentador
         v = r.por_id["servicio-vivienda"].parametros
         reducido = principal and interruptor is not None and v["desde_a"] <= interruptor <= v["hasta_a"]
-        reglas_f = ["ampacidad-cobre", "temperatura-ambiente", *(["servicio-vivienda"] if reducido else ["temperatura-terminales", "conductores-pequenos"])]
-        problema = self._sin_tabla() or (None if interruptor else res_i.motivo)
+        caida = ["caida-tension", f"resistencia-{x.tabla}"]
+        reglas_f = [f"ampacidad-{x.tabla}", "temperatura-ambiente", *(["servicio-vivienda"] if reducido else ["temperatura-terminales", "conductores-pequenos"])]
+        problema = self._sin_tabla(x) or (None if interruptor else res_i.motivo)
         minimo = None
         if not problema:
-            minimo = self.calibre(interruptor * v["factor"], None, terminal=75) if reducido else self.calibre(interruptor, interruptor)
+            minimo = self.calibre(x, interruptor * v["factor"], None, terminal=75) if reducido else self.calibre(x, interruptor, interruptor)
             problema = None if minimo else "Mayor que los calibres de la tabla"
         fase, pct, metros, tope = minimo, None, t.longitud_alimentador_m.valor, cond.caida_maxima_pct.valor
         if minimo and metros and tope:
-            fase = self.aumentar(minimo, amperios, metros, self.servicio.volts_fase_fase)
+            fase = self.aumentar(x, minimo, amperios, metros, self.servicio.volts_fase_fase)
             problema = None if fase else "Ningún calibre de la tabla respeta la caída máxima"
-            pct = fase and round(self.caida(fase, amperios, metros, self.servicio.volts_fase_fase), 2)
+            pct = fase and round(self.caida(x, fase, amperios, metros, self.servicio.volts_fase_fase), 2)
         por_caida = [t.longitud_alimentador_m, cond.caida_maxima_pct]
-        res_f = r.resultado(fase, reglas_f + ["caida-tension", "resistencia-cobre"],
-                            [cond.material_conductor, cond.aislamiento, cond.temperatura_ambiente_c, res_i, *por_caida], problema)
+        res_f = r.resultado(fase, reglas_f + caida,
+                            [x.material, x.aislamiento, cond.temperatura_ambiente_c, res_i, *por_caida], problema)
         lleva = t.con_neutro.valor
         if not fase:
             tierra = None
         elif principal:
-            tierra = next((e for hasta, e in r.valor("electrodo-tierra", "cobre") if self.calibres.index(fase) <= self.calibres.index(hasta)), None)
+            orden = self.calibres(x).index
+            tierra = next((e for hasta, e in r.valor("electrodo-tierra", x.tabla) if orden(fase) <= orden(hasta)), None)
         else:
-            tierra = self.tierra(interruptor, minimo, fase)
+            tierra = self.tierra(x, interruptor, minimo, fase)
         icc = self.servicio.corriente_cortocircuito_a
         return ResultadosTablero(
             demanda_w=res_d, corriente_a=res_a, interruptor_a=res_i, calibre_fase=res_f,
             calibre_neutro=r.resultado(None if lleva is None else fase if lleva else SIN_NEUTRO, reglas_f, [res_f, t.con_neutro],
                                        "Falta saber si lleva neutro" if lleva is None else problema),
             calibre_tierra=r.resultado(tierra, ["electrodo-tierra" if principal else "tierra-equipos"], [res_f, res_i], problema),
-            caida_pct=r.resultado(pct, ["caida-tension", "resistencia-cobre"], [res_f, *por_caida],
+            caida_pct=r.resultado(pct, caida, [res_f, *por_caida],
                                   "Falta la longitud del alimentador, que se conoce al ubicar el tablero" if metros is None else "Falta la caída máxima" if tope is None else problema),
             capacidad_interruptiva_a=r.resultado(icc.valor, ["poder-corte"], [icc], "Falta la corriente de cortocircuito de la compañía eléctrica"),
             supresor_sobretensiones=r.resultado(True, ["supresor"]) if principal else None)

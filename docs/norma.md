@@ -29,8 +29,8 @@ Ubicación, simbología con alturas de montaje, unifilar, planta con todos los c
 puesta a tierra, notas y detalle de tableros. Cada circuito lleva posición, calibre, aislamiento, tubo, protección,
 polos, VA, tensión y **caída de tensión**. La tabla resumen B va arriba a la derecha de la primera lámina. La corriente de
 cortocircuito en cada tablero solo es obligatoria en el plano si hay transformador, pero la memoria de cálculo la pide (art. 32).
-La fase 5 genera el unifilar, la planta, los cuadros, la simbología, las notas y la tabla B. Faltan el plano de ubicación,
-el detalle de puesta a tierra y la memoria de cálculo. La tabla B va junto a la planta: colocarla en la lámina final es manual.
+La fase 5 genera el unifilar, la planta, los cuadros, la simbología, las notas y la tabla B. También el detalle de
+puesta a tierra, y la tabla B en su lugar. Faltan el plano de ubicación y la memoria de cálculo.
 
 ## Valores de las reglas
 
@@ -49,4 +49,7 @@ aprobar cada regla.
 | Separación en paredes (1,80 m), pared mínima (0,60 m), encimera desde 0,30 m, baño a 0,90 m del lavatorio, pasillo desde 3 m | Coinciden |
 | Lugares con GFCI y con AFCI; tablero fuera de baños y clósets | Coinciden |
 | Separación en encimera (1,20 m), salidas exteriores y de cochera, espacio frente al tablero, iluminación mínima | Sin segunda fuente |
+| Aluminio: tierra de 100 A (#6) y 200 A (#4), y electrodo hasta 3/0 | Coinciden |
+| Aluminio: ampacidad, resistencia, calibres pequeños, resto de tierra y electrodo; áreas del XHHW-2 | **Sin segunda fuente.** Cumplen la relación física entre resistencia y área |
+| Detectores de humo: ubicación y distancias | Sin segunda fuente. No confirmé que sean obligatorios en Costa Rica, ni en qué viviendas |
 | Margen de carga continua y de motores, columna de los terminales, lista de protecciones | Sin segunda fuente |

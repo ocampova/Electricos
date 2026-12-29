@@ -153,7 +153,7 @@ class Tablero(Modelo):
     rotacion_grados: float = 0
 
 
-Uso = Literal["general", "tomas-cocina", "bano", "lavanderia", "cocina", "calentador", "secadora", "fijo", "incluida", "climatizacion", "motor"]
+Uso = Literal["general", "iluminacion", "humo", "tomas-cocina", "bano", "lavanderia", "cocina", "calentador", "secadora", "fijo", "incluida", "climatizacion", "motor"]
 
 
 class Circuito(Modelo):
@@ -189,6 +189,9 @@ class Servicio(Modelo):
     corriente_cortocircuito_a: Dato[Positivo]
 
 
+IGUAL = Dato[str](valor=None, estado="revisar", origen="igual que los circuitos")
+
+
 class Condiciones(Modelo):
     material_conductor: Dato[str]
     aislamiento: Dato[str]
@@ -196,6 +199,8 @@ class Condiciones(Modelo):
     canalizacion: Dato[str]
     caida_maxima_pct: Dato[Positivo]
     factor_potencia: Dato[Proporcion]
+    material_acometida: Dato[str] = Field(default=IGUAL, description="null: el mismo material de los circuitos.")
+    aislamiento_acometida: Dato[str] = Field(default=IGUAL, description="null: el mismo aislamiento de los circuitos.")
 
 
 class Equipo(Modelo):
@@ -210,6 +215,7 @@ class Equipo(Modelo):
 class Requisitos(Modelo):
     servicio: Servicio
     condiciones: Condiciones
+    tipo_vivienda: Literal["casa", "apartamento"] = Field(default="casa", description="Un apartamento lleva detectores de humo con circuito propio.")
     equipos: list[Equipo]
     fuera_de_alcance: list[Texto] = Field(
         description="Lo detectado que el piloto no diseña: solar, cargadores, generadores, trifásico.")

@@ -10,10 +10,15 @@ capas:
   equipos: {nombre: E-EQUIPOS, color: 30}
   telecom: {nombre: E-TELECOM, color: 6}
   tablero: {nombre: E-TABLERO, color: 1}
-  circuitos: {nombre: E-CIRCUITOS, color: 140}
+  detectores: {nombre: E-DETECTORES, color: 30}
+  # Lo de luces y lo de tomacorrientes va aparte para que cada lámina muestre lo suyo.
+  circuitos-luces: {nombre: E-CIRCUITOS-LUCES, color: 140}
+  circuitos-tomas: {nombre: E-CIRCUITOS-TOMAS, color: 140}
   control: {nombre: E-CONTROL, color: 8}
-  textos: {nombre: E-TEXTOS, color: 7}
+  textos-luces: {nombre: E-TEXTOS-LUCES, color: 7}
+  textos-tomas: {nombre: E-TEXTOS-TOMAS, color: 7}
   cuadros: {nombre: E-CUADROS, color: 7}
+  detalles: {nombre: E-DETALLES, color: 7}
   unifilar: {nombre: E-UNIFILAR, color: 7}
   borrador: {nombre: E-BORRADOR, color: 1}
 
@@ -24,7 +29,7 @@ tipos:
     volts: 120
     muro: true
     capa: tomas
-    altura_m: 0.4
+    altura_m: 0.3
     simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24]]}
   toma-alta:
     nombre: Tomacorriente sobre mueble
@@ -42,6 +47,14 @@ tipos:
     capa: tomas
     altura_m: 0.5
     simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24], [-0.12, 0, -0.12, 0.23, 0.12, 0.23, 0.12, 0]]}
+  toma-tv:
+    nombre: Tomacorriente para televisor
+    clase: toma
+    volts: 120
+    muro: true
+    capa: tomas
+    altura_m: 1.8
+    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24]], texto: TV, texto_en: [-0.2, 0.12]}
   toma-240:
     nombre: Tomacorriente de 240 V
     clase: toma
@@ -72,7 +85,7 @@ tipos:
     volts: 120
     muro: true
     capa: apagadores
-    altura_m: 1.2
+    altura_m: 1.1
     simbolo: {lineas: [[0, 0, 0, 0.06]], texto: S, texto_en: [0, 0.14]}
   apagador-3v:
     nombre: Apagador de tres vías
@@ -80,7 +93,7 @@ tipos:
     volts: 120
     muro: true
     capa: apagadores
-    altura_m: 1.2
+    altura_m: 1.1
     simbolo: {lineas: [[0, 0, 0, 0.06]], texto: S3, texto_en: [0, 0.14]}
   salida-equipo:
     nombre: Salida para equipo fijo
@@ -90,13 +103,21 @@ tipos:
     capa: equipos
     altura_m: null
     simbolo: {circulos: [[0, 0.12, 0.1]], lineas: [[0, 0, 0, 0.02]], texto: J, texto_en: [0, 0.12]}
+  detector-humo:
+    nombre: Detector de humo
+    clase: detector
+    volts: 120
+    muro: false
+    capa: detectores
+    altura_m: null
+    simbolo: {lineas: [[-0.17, -0.1, 0.17, -0.1, 0, 0.19, -0.17, -0.1]], texto: H, texto_en: [0, -0.02]}
   telecom:
     nombre: Salida de telecomunicaciones
     clase: telecom
     volts: null
     muro: true
     capa: telecom
-    altura_m: 0.4
+    altura_m: 0.3
     simbolo: {lineas: [[-0.1, 0.02, 0.1, 0.02, 0, 0.19, -0.1, 0.02]]}
   caja-telecom:
     nombre: Entrada de telecomunicaciones

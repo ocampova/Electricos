@@ -19,7 +19,13 @@ interface Pieza {
 
 const TABLERO = "tablero"; // el tablero se edita como una pieza más
 const COLOR: Record<TipoDispositivo["clase"], string> = {
-  toma: "#7ee0a0", luz: "#ffe08a", apagador: "#7fd6f5", equipo: "#ffb27a", telecom: "#e2a6f0", servicio: "#ff9a8c", tablero: "#ff9a8c",
+  toma: "#7ee0a0", luz: "#ffe08a", apagador: "#7fd6f5", equipo: "#ffb27a", detector: "#ffc48f", telecom: "#e2a6f0", servicio: "#ff9a8c", tablero: "#ff9a8c",
+};
+/** Las mismas dos láminas del plano. El tablero sale en ambas. */
+const VISTAS: Record<string, [string, (clase: TipoDispositivo["clase"]) => boolean]> = {
+  todo: ["Todo", () => true],
+  luces: ["Luces", (c) => ["luz", "apagador", "tablero", "servicio"].includes(c)],
+  tomas: ["Tomas", (c) => !["luz", "apagador"].includes(c)],
 };
 const SIN_OCULTAS = new Set<string>();
 const SIN_MARCAS: Zona[] = [];
@@ -66,6 +72,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   const [pasado, setPasado] = useState<Pieza[][]>([]);
   const [nivelId, setNivelId] = useState<string | null>(null);
   const [elegido, setElegido] = useState<string | null>(null);
+  const [vista, setVista] = useState("todo");
   const [circuito, setCircuito] = useState<string | null>(null);
   const [agregar, setAgregar] = useState<string | null>(null); // tipo que se está poniendo
   const [enlazando, setEnlazando] = useState(false); // eligiendo las luces de un apagador
@@ -184,7 +191,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   };
   /** Los circuitos donde cabe un tipo, según su tensión. */
   const posibles = (tipo: string) => r.circuitos.filter((c) => !r.tipos[tipo].volts || c.volts === r.tipos[tipo].volts);
-  const conCircuito = (tipo: string) => ["toma", "luz", "equipo"].includes(r.tipos[tipo].clase);
+  const conCircuito = (tipo: string) => ["toma", "luz", "equipo", "detector"].includes(r.tipos[tipo].clase);
   /** El circuito más usado en ese cuarto para lo mismo; si no hay, el del vecino más cercano. */
   const sugerido = (tipo: string, q: Punto): string | null => {
     if (!conCircuito(tipo) || r.tipos[tipo].clase === "equipo") return null;
@@ -198,10 +205,12 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
     const lugar = ubicar(tipo, q);
     cambiar((v) => [...v.filter((x) => x.id !== id), { id, nivel_id: nivel.id, tipo, ...lugar, altura_m: r.tipos[tipo].altura_m, circuito_id: sugerido(tipo, q), controla: [] }]);
     setAgregar(null);
+    if (!VISTAS[vista][1](r.tipos[tipo].clase)) setVista("todo");
     elegir(id);
   };
 
   // --- Dibujo ---
+  const visible = (x: Pieza) => x.id === elegido || VISTAS[vista][1](tipoDe(x).clase);
   const cuerpo = (x: Pieza, k = 1): Punto => cuerpoEn(x, tipoDe(x).muro ? 0.12 * k : 0);
   const activos = circuito ?? pieza?.circuito_id ?? null;
   const encima: Encima = {
@@ -234,12 +243,12 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
         g.lineWidth = activos ? 2 : 1;
         for (const [i, j] of tramos) {
           const [a, b] = [porId.get(i), porId.get(j)];
-          if (a && b && b.circuito_id === c && (a.id === TABLERO || a.circuito_id === c)) curva(cuerpo(a, k), cuerpo(b, k));
+          if (a && b && visible(b) && b.circuito_id === c && (a.id === TABLERO || a.circuito_id === c)) curva(cuerpo(a, k), cuerpo(b, k));
         }
       }
       g.setLineDash([5, 4]);
       g.lineWidth = 1.5;
-      for (const x of piezas)
+      for (const x of piezas.filter(visible))
         for (const i of x.controla) {
           const luz = porId.get(i);
           if (!luz || (x.id !== elegido && i !== elegido)) continue;
@@ -248,7 +257,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
         }
       g.setLineDash([]);
       const luces = enlazando ? new Set(pieza?.controla) : null;
-      for (const x of piezas) {
+      for (const x of piezas.filter(visible)) {
         const t = tipoDe(x);
         const giro = (x.rotacion_grados * Math.PI) / 180;
         const [co, se] = [Math.cos(giro) * k, Math.sin(giro) * k];
@@ -330,7 +339,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
     if (!m) return;
     const radio = Math.max(16 * px, 0.16 / medida.valor);
     return piezas
-      .filter((x) => !soloLuces || tipoDe(x).clase === "luz")
+      .filter((x) => visible(x) && (!soloLuces || tipoDe(x).clase === "luz"))
       .map((x) => ({ x, d: distancia(m.aDibujo(cuerpo(x)), q) }))
       .filter((y) => y.d < radio)
       .sort((a, b) => a.d - b.d)[0]?.x;
@@ -400,6 +409,15 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
       </div>
       <aside aria-label="Instalación">
         <div className="contenido">
+          <fieldset className="segmentos">
+            <legend>Ver</legend>
+            {Object.entries(VISTAS).map(([k, [nombre]]) => (
+              <label key={k}>
+                <input type="radio" name="vista" checked={vista === k} onChange={() => { setVista(k); elegir(null); }} />
+                <span>{nombre}</span>
+              </label>
+            ))}
+          </fieldset>
           {r.niveles.length > 1 && (
             <label>
               Planta

@@ -61,6 +61,10 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 50 | Al aprobar se guarda la diferencia con la última propuesta | Es la medida de acierto y la materia para aprender |
 | 51 | El medidor no se propone | El plano arquitectónico no dice dónde está la calle |
 | 52 | La arquitectura se copia en el archivo eléctrico, sin tocar sus entidades | Un solo archivo para entregar. Se puede cambiar a referencia externa |
+| 53 | Las costumbres de oficina son reglas aparte, con norma "Criterio de diseño" | No se confunden con la norma y se cambian sin tocar el código |
+| 54 | Se distingue casa de apartamento; los detectores de humo solo se proponen en apartamentos | Varias exigencias del proyecto real se deben a que son apartamentos |
+| 55 | La acometida puede llevar otro material y aislamiento que los circuitos | Es común usar aluminio solo en la acometida |
+| 56 | Las láminas son ventanas al mismo modelo, con capas ocultas | Nada se dibuja dos veces, así que no pueden contradecirse |
 
 ## Verificado en documentación o código oficial
 
