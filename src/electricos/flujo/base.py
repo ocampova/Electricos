@@ -1,5 +1,7 @@
 """Conexión a Postgres, migraciones y auditoría."""
 import re
+import sys
+import time
 from importlib.resources import files
 
 import psycopg
@@ -7,8 +9,28 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 
+# Si la base se reinicia o se mueve, la conexión falla en segundos en vez de quedar esperando.
+CONEXION = {"row_factory": dict_row, "connect_timeout": 10, "keepalives_idle": 30, "keepalives_interval": 10,
+            "keepalives_count": 3, "tcp_user_timeout": 60_000}
+ESPERA_BASE_S = 90
+
+
 def conectar(url: str) -> psycopg.Connection:
-    return psycopg.connect(url, row_factory=dict_row)
+    return psycopg.connect(url, **CONEXION)
+
+
+def esperar_base(url: str) -> None:
+    """Espera a que la base acepte conexiones, por ejemplo si está arrancando."""
+    limite = time.monotonic() + ESPERA_BASE_S
+    while True:
+        try:
+            conectar(url).close()
+            return
+        except psycopg.OperationalError as e:
+            if time.monotonic() > limite:
+                raise
+            print(f"Esperando la base de datos: {type(e).__name__}", file=sys.stderr)
+            time.sleep(2)
 
 
 def migrar(url: str) -> list[str]:

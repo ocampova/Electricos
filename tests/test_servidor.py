@@ -1,5 +1,6 @@
 import hashlib
 import os
+import socket
 import time
 
 import boto3
@@ -53,6 +54,17 @@ def filas(cfg, sql, *args):
 
 def test_migrar_dos_veces(cfg):
     assert base.migrar(cfg.base_datos) == []
+
+
+def test_base_que_no_responde_no_bloquea(monkeypatch):
+    """Un servidor que acepta la conexión y calla, como una base que se está moviendo."""
+    monkeypatch.setitem(base.CONEXION, "connect_timeout", 2)
+    monkeypatch.setattr(base, "ESPERA_BASE_S", 0)
+    with socket.create_server(("127.0.0.1", 0)) as mudo:
+        inicio = time.monotonic()
+        with pytest.raises(psycopg.OperationalError):
+            base.esperar_base(f"postgresql://x@127.0.0.1:{mudo.getsockname()[1]}/x")
+        assert time.monotonic() - inicio < 10
 
 
 def test_rechaza_base_sin_utf8(servidor_pg):

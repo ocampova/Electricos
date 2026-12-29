@@ -13,13 +13,12 @@ from fastapi import Cookie, Depends, FastAPI, Form, HTTPException, Request, Resp
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from electricos.config import Config, desde_entorno
 from electricos.flujo import trabajos, usuarios
-from electricos.flujo.base import auditar
+from electricos.flujo.base import CONEXION, auditar
 
 COOKIE = "sesion"
 CABECERAS = {
@@ -52,7 +51,7 @@ def _formato(nombre: str, inicio: bytes) -> str:
 
 
 def crear_app(cfg: Config) -> FastAPI:
-    pool = ConnectionPool(cfg.base_datos, min_size=1, max_size=8, open=False, kwargs={"row_factory": dict_row},
+    pool = ConnectionPool(cfg.base_datos, min_size=1, max_size=8, open=False, kwargs=CONEXION,
                           check=ConnectionPool.check_connection)
 
     @asynccontextmanager

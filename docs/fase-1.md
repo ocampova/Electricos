@@ -27,7 +27,7 @@ Los proyectos **reservados** se guardan sin analizar, para no ajustar nada con e
 
 ## Resultados
 
-- 133 pruebas pasan y 8 se omiten: los casos de cálculo que esperan a los ingenieros.
+- 134 pruebas pasan y 8 se omiten: los casos de cálculo que esperan a los ingenieros.
 - La imagen de Docker se construyó y se probó completa con un navegador y Postgres 16: entrada, subida, análisis,
   reporte y descarga idéntica al original.
 - 100 000 entidades muy encimadas: 12 s y 378 MB.

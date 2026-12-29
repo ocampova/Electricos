@@ -34,7 +34,8 @@ def _esquema(a: argparse.Namespace) -> int:
 
 def _migrar(_: argparse.Namespace) -> int:
     from electricos.config import _exigir
-    from electricos.flujo.base import migrar
+    from electricos.flujo.base import esperar_base, migrar
+    esperar_base(_exigir("DATABASE_URL"))
     print("Migraciones aplicadas:", ", ".join(migrar(_exigir("DATABASE_URL"))) or "ninguna")
     return 0
 
