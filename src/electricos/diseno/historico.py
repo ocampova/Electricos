@@ -19,6 +19,7 @@ from electricos.modelo import Dato, Dispositivo, Nivel, NoNegativo, Procedencia,
 
 MIN_CUARTOS = 3  # con nombre reconocido
 MIN_DISPOSITIVOS = 5
+POR_CIRCUITO = (3, 40)  # luces: fuera de esto, lo más probable es que el plano se leyó mal
 JUNTO = 0.5  # m: un símbolo dibujado sobre el muro, o por fuera de él, es de ese cuarto
 # El plano no siempre distingue estos tomacorrientes: si no dice la altura, se supone el que tocaba ahí.
 PARECIDOS = {"toma": ("toma-alta", "toma-tv", "toma-exterior", "toma-240")}
@@ -171,7 +172,27 @@ def de_plano(id_: str, lectura: LecturaElectrica, dichos: dict[str, str]) -> tup
         return None, {**resumen, "motivo": "sin-cuartos"}
     finales = _emparejar(propuesto, [x for x in puestos if x[0] != "tablero"])
     final = propuesto.model_copy(update={"dispositivos": finales, "tableros": _tableros(propuesto, puestos)})
-    return Casa(id_, propuesto, final, frozenset(x[0] for x in puestos) | {d.tipo for d in finales}), resumen
+    resumen["circuitos_luz"] = circuitos_de_luz(lectura, tipos, sum(clase(d.tipo) == "luz" for d in finales))
+    return Casa(id_, propuesto, final, frozenset(x[0] for x in puestos) | {d.tipo for d in finales}, resumen["circuitos_luz"]), resumen
+
+
+def circuitos_de_luz(lectura: LecturaElectrica, tipos: list[str | None], luces: int) -> int | None:
+    """Cuántos circuitos de luces tiene el plano. None si no lo dice, o si los rótulos y el cuadro no coinciden."""
+    usos = defaultdict(Counter)
+    for s in lectura.simbolos:
+        if s.circuito and tipos[s.forma] in catalogo().tipos:
+            usos[s.circuito][clase(tipos[s.forma])] += 1
+    if any("/" not in k for k in usos):  # un mismo circuito rotulado con y sin su tablero
+        juntos = defaultdict(Counter)
+        for k, v in usos.items():
+            juntos[k.split("/")[-1]] += v
+        usos = juntos
+    # El rótulo de una flecha al tablero puede caer junto a otra salida: solo valen si al menos la mitad de las luces trae el suyo.
+    rotuladas = 2 * sum(v["luz"] for v in usos.values()) >= luces
+    escritos = rotuladas and sum(v["luz"] > max(1, v["toma"] + v["equipo"]) for v in usos.values())
+    vistos = {n for n in (escritos, lectura.luces_en_cuadro) if n}
+    n = vistos.pop() if len(vistos) == 1 else None
+    return n if n and POR_CIRCUITO[0] <= luces / n <= POR_CIRCUITO[1] else None
 
 
 def _tableros(p: Proyecto, puestos: list) -> list[Tablero]:

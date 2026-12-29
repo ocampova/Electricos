@@ -1,5 +1,6 @@
 """El programa aprende de lo que se repite, lo mide y una persona decide."""
 import json
+from collections import Counter
 
 import psycopg
 import pytest
@@ -74,6 +75,28 @@ def test_quitar_y_agregar(propuesta):
     assert sugeridas["agregar:dormitorio:telecom"].dato["valor"] == 1
 
 
+def test_cuantas_luces_lleva_un_circuito(propuesta):
+    from electricos.diseno.propuesta import NoAlcanza, repartir_luces
+    campos = {k: getattr(propuesta, k) for k in Proyecto.model_fields}
+    de = lambda p: sorted(Counter(d.circuito_id for d in p.dispositivos if d.tipo.startswith("luz")).values())  # noqa: E731
+    luces, nivel = sum(de(propuesta)), propuesta.niveles[0].id
+    final = Proyecto(**repartir_luces(campos, nivel, 3))
+    assert len(de(final)) == 3 and sum(de(final)) == luces and diferencia(propuesta, final) == 0, "solo cambia de qué circuito salen"
+    otros = lambda p: {d.id: d.circuito_id for d in p.dispositivos if d.tipo.startswith("toma")}  # noqa: E731
+    assert otros(final) == otros(propuesta) and all(c.id in final.resultados.circuitos for c in final.circuitos)
+    assert len(de(Proyecto(**repartir_luces({k: getattr(final, k) for k in Proyecto.model_fields}, nivel, 1)))) == 1
+    assert len(de(Proyecto(**repartir_luces(campos, nivel, luces)))) == luces, "ninguno queda vacío"
+    for n in (0, luces + 1):
+        with pytest.raises(NoAlcanza):
+            repartir_luces(campos, nivel, n)
+
+    s = {s.clave: s for s in sugerir(casas(propuesta, final, final, final), Criterios())}["circuitos"]
+    assert s.dato == {"valor": max(4, round(luces / 3))} and s.despues < s.antes
+    otra = Proyecto(**proponer(dict(campos), s.criterios))
+    assert abs(len(de(otra)) - 3) <= 1 and len(de(otra)) > len(de(propuesta))
+    assert not [s for s in sugerir(casas(propuesta, propuesta, propuesta, propuesta), Criterios()) if s.clave == "circuitos"]
+
+
 def test_diferencia(propuesta):
     assert diferencia(propuesta, propuesta) == 0
     assert diferencia(propuesta, propuesta.model_copy(update={"dispositivos": propuesta.dispositivos[1:]})) == 1
@@ -103,6 +126,25 @@ def aprobar_casa(web, cfg, dxf, altura=None, especial=False, entregar=True):  # 
     if entregar:
         assert web.post(f"{ruta}/entrega", json={}).status_code == 201
     return p
+
+
+def test_repartir_las_luces_desde_la_web(web, cfg, planta_dxf):  # noqa: F811
+    p = crear(web)
+    subir(web, p, planta_dxf[1].read_bytes())
+    procesar(cfg)
+    ruta = f"/api/proyectos/{p}"
+    web.put(f"{ruta}/recintos", json=cambios(web.get(f"{ruta}/recintos").json()))
+    assert aprobar(web, p, web.get(f"{ruta}/recintos").json()["sha256"]).status_code == 201
+    d = web.get(f"{ruta}/diseno").json()
+    de = lambda d: len({x["circuito_id"] for x in d["dispositivos"] if x["tipo"].startswith("luz")})  # noqa: E731
+    pide = {"base": d["numero"], "nivel_id": d["niveles"][0]["id"], "circuitos": de(d) + 2}
+    assert web.post(f"{ruta}/diseno/luces", json={**pide, "nivel_id": "otro"}).status_code == 400
+    assert web.post(f"{ruta}/diseno/luces", json={**pide, "circuitos": 60}).status_code == 400
+    assert web.post(f"{ruta}/diseno/luces", json=pide).status_code == 201
+    v = web.get(f"{ruta}/diseno").json()
+    assert de(v) == de(d) + 2 and len(v["dispositivos"]) == len(d["dispositivos"])
+    assert web.post(f"{ruta}/diseno/luces", json=pide).status_code == 409, "sobre una revisión vieja"
+    assert web.put(f"{ruta}/diseno", json=envio(v)).status_code in (200, 201) and de(web.get(f"{ruta}/diseno").json()) == de(v)
 
 
 def test_de_las_correcciones_a_la_casa_siguiente(web, cfg, planta_dxf):  # noqa: F811
@@ -172,5 +214,5 @@ def test_descartar_y_permisos(web, cfg, planta_dxf):  # noqa: F811
 
 
 def test_los_criterios_no_tocan_reglas_ni_calculos():
-    assert set(Criterios.model_fields) == {"alturas", "luces_cada_m", "quitar", "agregar", "tablero", "un_tablero"}
+    assert set(Criterios.model_fields) == {"alturas", "luces_cada_m", "quitar", "agregar", "tablero", "un_tablero", "luces_por_circuito"}
     assert json.loads(Criterios().model_dump_json())

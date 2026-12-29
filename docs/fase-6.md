@@ -16,7 +16,7 @@ En la página [**Base de conocimiento**](conocimiento.md). También hay un aviso
 3. Rehace la propuesta de esas casas con el cambio. Solo lo sugiere si hay menos que corregir y no aparecen más avisos de reglas.
 4. Quien administra el equipo lo adopta o lo descarta. Cada cambio es una versión nueva y se puede deshacer.
 
-Puede aprender la altura de montaje, la separación entre luces, qué agregar en un tipo de cuarto, dónde va el tablero y si la planta alta no lleva otro. También qué no poner, pero solo televisor, telecomunicaciones y luz de pared. **No puede cambiar** reglas, cálculos, protecciones ni los tomacorrientes que pide la norma.
+Puede aprender la altura de montaje, la separación entre luces, cuántas luces lleva cada circuito, qué agregar en un tipo de cuarto, dónde va el tablero y si la planta alta no lleva otro. También qué no poner, pero solo televisor, telecomunicaciones y luz de pared. **No puede cambiar** reglas, cálculos, protecciones ni los tomacorrientes que pide la norma.
 
 Al aprobar se puede marcar la casa como caso especial para que no enseñe nada. Solo enseñan las casas entregadas y los planos ya hechos que se suban. Los reservados no participan.
 

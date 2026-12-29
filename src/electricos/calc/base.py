@@ -87,7 +87,7 @@ def circuitos_base(p: Proyecto, reglas: Reglas | None = None, hay: dict[str, int
     plantas, hay = area_por_planta(p), hay or {}
     para_luz = min(max(minimos["cantidad"]["iluminacion"], cuantos // 4), cuantos - minimos["cantidad"]["general"])
     # Las luces se reparten en más circuitos por planta, pero entre todos llevan la misma carga.
-    de_luz = hay.get("iluminacion") or max(para_luz, sum(math.ceil(a / r.valor("criterio-circuitos", "luces_cada_m2") - 1e-9) for a in plantas.values()))
+    de_luz = max(para_luz, hay.get("iluminacion") or sum(math.ceil(a / r.valor("criterio-circuitos", "luces_cada_m2") - 1e-9) for a in plantas.values()))
     de_toma = max(cuantos - para_luz, hay.get("general") or len(plantas))
     for uso, nombre, n, parte in (("iluminacion", "Iluminación", de_luz, para_luz), ("general", "Tomacorrientes generales", de_toma, cuantos - para_luz)):
         for i in range(n):

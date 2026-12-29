@@ -94,6 +94,11 @@ class Propuesta(BaseModel):
     base: int = Field(ge=1)
 
 
+class Luces(Propuesta):
+    nivel_id: str = Field(max_length=40)
+    circuitos: int = Field(ge=1, le=60)
+
+
 class Aprobacion(BaseModel):
     etapa: Literal["recintos", "diseno"] = "recintos"
     sha256: str = Field(max_length=64)
@@ -641,6 +646,12 @@ def crear_app(cfg: Config) -> FastAPI:
         exigir_operacion(con, usuario, id_)
         conocimiento.exigir_abierto(con, id_)
         return {"numero": diseno.proponer_nueva(con, id_, datos.base, usuario["id"])["numero"]}
+
+    @app.post("/api/proyectos/{id_}/diseno/luces", status_code=201)
+    def repartir_luces(id_: UUID, datos: Luces, con: Con, usuario: Usuario):
+        exigir_operacion(con, usuario, id_)
+        conocimiento.exigir_abierto(con, id_)
+        return {"numero": diseno.luces(con, id_, datos.base, datos.nivel_id, datos.circuitos, usuario["id"])["numero"]}
 
     @app.put("/api/proyectos/{id_}/diseno")
     def guardar_diseno(id_: UUID, cambios: Annotated[bytes, Depends(cuerpo)], con: Con, usuario: Usuario):

@@ -95,6 +95,9 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 84 | Cada circuito sale del tablero de la planta donde tiene más salidas; no se elige a mano | Al mover, agregar o quitar un tablero, todo lo demás se acomoda solo |
 | 85 | Una instalación ya guardada conserva sus circuitos de luces y baños cuando cambia un criterio. Los nuevos salen al proponer de nuevo | Si no, aparecerían circuitos vacíos que impiden aprobar |
 | 86 | Si en la mayoría de las casas corregidas quitan el segundo tablero, el programa sugiere dejar uno solo | Así la costumbre real de la oficina corrige el supuesto |
+| 87 | Cuántas luces lleva un circuito se aprende como las demás costumbres: 3 casas, 6 de cada 10 y una persona la adopta. Se redondea por planta | Reemplaza el supuesto de 60 m² sin tocar el mínimo de circuitos que pide el cálculo |
+| 88 | En un plano ya hecho, los circuitos de luces salen del cuadro del tablero o de los rótulos junto a las luces. Si se contradicen, o si menos de la mitad de las luces tiene rótulo y no hay cuadro, no se cuenta nada | Es mejor no aprender que aprender un número mal leído |
+| 89 | En la instalación se cambia cuántos circuitos de luces tiene cada planta con − y +, y se reparten por cuartos vecinos | Sin eso no había forma de corregirlo, ni de aprender de las casas entregadas |
 
 ## Verificado en documentación o código oficial
 

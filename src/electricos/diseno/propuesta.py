@@ -3,7 +3,7 @@
 Es un punto de partida para que una persona lo corrija. No decide nada que no se pueda explicar con una regla.
 """
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from types import SimpleNamespace
 
 import shapely
@@ -450,12 +450,8 @@ def _circuitos(pr: Proponente, circuitos: list[Circuito]) -> None:
             continue
         cuenta = {n: k for n, l in orden.items() if (k := sum(len(por_recinto.get(r, [])) for r in l))}
         for plantas, suyas in _por_planta(ids, cuenta):
-            total, llevamos = sum(cuenta[n] for n in plantas), 0
-            for r in (r for n in plantas for r in orden[n]):
-                suyos = por_recinto.get(r, [])
-                g = suyas[min(len(suyas) - 1, int((llevamos + len(suyos) / 2) * len(suyas) / total))]
-                asignado.update(dict.fromkeys(suyos, g))
-                llevamos += len(suyos)
+            if plantas:
+                asignado.update(_seguidos(por_recinto, [r for n in plantas for r in orden[n]], suyas))
     pr.salida = [d.model_copy(update={"circuito_id": asignado[d.id]}) if d.id in asignado else d for d in pr.salida]
     de = {d.id: d.circuito_id for d in pr.salida}
     pr.salida = [d.model_copy(update={"circuito_id": de[d.controla[0]]}) if d.controla else d for d in pr.salida]
@@ -470,6 +466,9 @@ def proponer(campos: dict, criterios: Criterios | None = None) -> dict:
     pr.poner_tableros()
     pr.exterior()
     pr.luces()
+    if por_circuito := pr.criterios.luces_por_circuito:  # antes de los equipos, que ya usan el número de su circuito
+        luces = Counter(d.nivel_id for d in pr.salida if clase(d.tipo) == "luz")
+        tableros, circuitos, _ = circuitos_de(campos, sum(max(1, int(n / por_circuito + 0.5)) for n in luces.values()))
     if any(c.uso == "humo" for c in circuitos):
         pr.detectores()
     pr.apagadores()
@@ -484,6 +483,51 @@ def proponer(campos: dict, criterios: Criterios | None = None) -> dict:
         tableros = [tableros[0].model_copy(update={"nivel_id": nivel, "posicion": punto, "rotacion_grados": giro}),
                     *(otro_tablero(f"T{i}", n, *lugar, tableros[0].id) for i, (n, lugar) in enumerate(otros, 2))]
     return asentar({**campos, "dispositivos": pr.salida, "tableros": tableros, "circuitos": circuitos})
+
+
+class NoAlcanza(ValueError):
+    pass
+
+
+def repartir_luces(campos: dict, nivel: str, cuantos: int) -> dict:
+    """Las luces de una planta en `cuantos` circuitos, por cuartos vecinos. Lo demás no cambia."""
+    p = SimpleNamespace(**campos)
+    luces = defaultdict(list)
+    for d in p.dispositivos:
+        if clase(d.tipo) == "luz" and d.nivel_id == nivel:
+            luces[d.recinto_id or nivel].append(d.id)
+    total = sum(map(len, luces.values()))
+    if not 1 <= cuantos <= total:
+        raise NoAlcanza("Cada circuito necesita por lo menos una luz")
+    de_luz = [c for c in p.circuitos if c.uso == "iluminacion"]
+    ajenos = {d.circuito_id for d in p.dispositivos if clase(d.tipo) == "luz" and d.nivel_id != nivel}
+    propios = [c.id for c in de_luz if c.id not in ajenos][:cuantos]
+    usados = {c.id for c in p.circuitos}
+    nuevos = [i for k in range(1, len(usados) + cuantos + 1) if (i := f"C{k}") not in usados][:cuantos - len(propios)]
+    quedan = [c for c in p.circuitos if c.uso != "iluminacion" or c.id in ajenos or c.id in propios]
+    circuitos = [*quedan, *(de_luz[0].model_copy(update={"id": i}) for i in nuevos)]
+    tablero = next((t.posicion for t in p.tableros if t.nivel_id == nivel and t.posicion), p.tableros[0].posicion or (0.0, 0.0))
+    orden = [nivel, *(r.id for r in _en_orden(p.recintos, [nivel], tablero))]
+    asignado = _seguidos(luces, orden, propios + nuevos)
+    r = asentar({**campos, "circuitos": circuitos,
+                 "dispositivos": [d.model_copy(update={"circuito_id": asignado[d.id]}) if d.id in asignado else d for d in p.dispositivos]})
+    if (minimo := sum(c.uso == "iluminacion" for c in r["circuitos"])) > sum(c.uso == "iluminacion" for c in circuitos):
+        raise NoAlcanza(f"Por el área de la casa, hacen falta por lo menos {minimo} circuitos de luces en total")
+    return r
+
+
+def _seguidos(por_recinto: dict[str, list[str]], orden: list[str], ids: list[str]) -> dict[str, str]:
+    """Reparte las salidas en partes parecidas sin separar un cuarto, salvo que haya más circuitos que cuartos."""
+    asignado, total, llevamos = {}, sum(len(por_recinto.get(r, [])) for r in orden), 0
+    lugar = lambda x: ids[min(len(ids) - 1, int(x * len(ids) / total))]  # noqa: E731
+    for r in orden:
+        suyos = por_recinto.get(r, [])
+        asignado.update(dict.fromkeys(suyos, lugar(llevamos + len(suyos) / 2)))
+        llevamos += len(suyos)
+    if len(set(asignado.values())) < len(ids):  # un cuarto grande se tragó un circuito: se cuenta luz por luz
+        todas = [i for r in orden for i in por_recinto.get(r, [])]
+        asignado = {i: lugar(k + 0.5) for k, i in enumerate(todas)}
+    return asignado
 
 
 def salidas_nuevas(campos: dict, circuitos: list[Circuito]) -> list[Dispositivo]:

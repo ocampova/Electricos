@@ -22,9 +22,10 @@ def con_diseno(campos: dict) -> bool:
     return bool(campos["dispositivos"] or any(t.posicion for t in campos["tableros"]))
 
 
-def circuitos_de(campos: dict) -> tuple[list[Tablero], list[Circuito], list[Circuito]]:
-    """Los circuitos que tocan con los datos actuales. Uno que ya existía conserva su id. El tercero son los nuevos."""
-    base = circuitos_base(SimpleNamespace(**campos), hay=Counter(c.uso for c in campos["circuitos"]))
+def circuitos_de(campos: dict, de_luz: int | None = None) -> tuple[list[Tablero], list[Circuito], list[Circuito]]:
+    """Los circuitos que tocan con los datos actuales. Uno que ya existía conserva su id. El tercero son los nuevos.
+    `de_luz` pide cuántos son de iluminación; el cálculo puede exigir más."""
+    base = circuitos_base(SimpleNamespace(**campos), hay=Counter(c.uso for c in campos["circuitos"]) | ({"iluminacion": de_luz} if de_luz else {}))
 
     def con_clave(cs: list[Circuito]) -> dict[tuple, Circuito]:
         cuenta, mapa = {}, {}

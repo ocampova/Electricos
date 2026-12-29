@@ -13,6 +13,13 @@ En **Base de conocimiento**, arrastrar los DXF: uno por casa. Cada archivo tiene
 - Traer la casa dibujada con los nombres de los cuartos. Si es una referencia externa, hay que unirla al archivo.
 - Tener los símbolos como bloques.
 
+Para aprender cuántas luces van en cada circuito, el plano necesita una de estas dos cosas:
+
+- El cuadro del tablero como texto o tabla, con el número del circuito y una descripción que empiece por «Iluminación», «Alumbrado» o «Luces».
+- El circuito escrito junto a las luces, como `TA/ 1` o `C-1`, en al menos la mitad de ellas.
+
+Si las dos no coinciden, no se usa ninguna. La lista de planos dice cuántos circuitos de luces se leyeron.
+
 Las láminas de luces y de tomacorrientes pueden venir en el mismo archivo: se toman como una sola casa.
 
 Si un símbolo no se reconoce, la página muestra su dibujo y pregunta qué es. La respuesta vale para todos los planos del equipo. **No usar** saca un plano del aprendizaje sin borrarlo.
@@ -40,7 +47,8 @@ Desde la terminal: `electricos leer-electrico plano.dxf` muestra qué se reconoc
 
 - No se ha probado con un plano real de una oficina. Es probable que haya que ajustar los nombres de `src/electricos/extract/base.yaml`.
 - No reconoce símbolos explotados en líneas sueltas.
-- No lee los circuitos ni los calibres del plano, solo qué hay y dónde.
+- De los circuitos solo lee cuántos son de luces. No lee calibres ni protecciones.
+- Un cuadro pegado como imagen no se puede leer.
 - Si el plano no dice la altura, no la supone como costumbre.
 - El DXF final solo se compara si el proyecto tiene un único plano arquitectónico.
 - Aprende de las 40 casas más recientes y prueba cada sugerencia en 16.

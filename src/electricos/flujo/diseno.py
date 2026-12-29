@@ -7,7 +7,7 @@ from pydantic import Field
 
 from electricos.diseno.asentar import TABLERO, asentar, con_diseno, otro_tablero, rutas
 from electricos.diseno.catalogo import catalogo, clase
-from electricos.diseno.propuesta import comparar, proponer
+from electricos.diseno.propuesta import NoAlcanza, comparar, proponer, repartir_luces
 from electricos.diseno.revisar import revisar
 from electricos.flujo import aprender, revisiones
 from electricos.flujo.base import auditar
@@ -142,6 +142,20 @@ def guardar(con: psycopg.Connection, proyecto_id, c: Cambios, usuario_id) -> dic
         return r
     fila = revisiones.guardar(con, proyecto_id, campos, r, r["avisos"], usuario_id=usuario_id)
     auditar(con, usuario_id, "diseno_guardado", proyecto_id, numero=fila["numero"], sha256=fila["sha256"])
+    return fila
+
+
+def luces(con: psycopg.Connection, proyecto_id, numero: int, nivel_id: str, cuantos: int, usuario_id) -> dict:
+    """Cambia en cuántos circuitos van las luces de una planta y las reparte de nuevo."""
+    r = vigente(con, proyecto_id, numero)
+    if not tiene(r["proyecto"]) or nivel_id not in {n.id for n in r["proyecto"].niveles}:
+        raise revisiones.CambioInvalido("Primero hay que proponer la instalación")
+    try:
+        campos = repartir_luces(revisiones.campos_de(r["proyecto"]), nivel_id, cuantos)
+    except NoAlcanza as e:
+        raise revisiones.CambioInvalido(str(e)) from None
+    fila = revisiones.guardar(con, proyecto_id, campos, r, r["avisos"], usuario_id=usuario_id)
+    auditar(con, usuario_id, "diseno_guardado", proyecto_id, numero=fila["numero"], sha256=fila["sha256"], circuitos_luces=cuantos)
     return fila
 
 

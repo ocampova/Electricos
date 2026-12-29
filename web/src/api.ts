@@ -191,7 +191,7 @@ export interface Pedido {
 }
 
 export interface Costumbre {
-  que: "altura" | "luces" | "quitar" | "agregar" | "tablero" | "tableros" | "volver";
+  que: "altura" | "luces" | "quitar" | "agregar" | "circuitos" | "tablero" | "tableros" | "volver";
   tipo?: string;
   cuarto?: string;
   valor?: number;
@@ -222,6 +222,8 @@ export interface Conocido {
   dispositivos: number;
   motivo: "sin-dxf" | "ilegible" | "sin-escala" | "sin-cuartos" | "sin-simbolos" | null;
   desconocidos?: number;
+  /** Cuántos circuitos de luces dice el plano; null si no lo dice con claridad. */
+  circuitos_luz?: number | null;
   con_final?: boolean;
   /** Si se pudo comparar el DXF final con lo aprobado; null si no hay o no se ha leído. */
   retoques?: boolean | null;

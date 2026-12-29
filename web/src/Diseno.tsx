@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Gauge, Lightbulb, MousePointer2, Plug, Plus, RotateCw, SendHorizontal, ToggleRight, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { CircleCheck, CircleX, Gauge, Lightbulb, Minus, MousePointer2, Plug, Plus, RotateCw, SendHorizontal, ToggleRight, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Diseno, ErrorApi, pedir, type Pedido, type Proyecto, type Punto, type TipoDispositivo, type Zona } from "./api";
 import { Plantas, Alerta, contar, fecha, mensaje } from "./comun";
@@ -404,6 +404,15 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
     await cargar();
     return nuevo;
   };
+  // Las luces de la planta en más o menos circuitos. Lo que falte guardar se guarda antes.
+  const repartir = (circuitos: number) =>
+    intentar(async () => {
+      const base = sucio ? (await guardar()).numero : r.numero;
+      await pedir("POST", `/proyectos/${p.id}/diseno/luces`, { base, nivel_id: nivel.id, circuitos });
+      setCircuito(null);
+      await traer();
+      await cargar();
+    });
   const aprobar = async (clave: string) => {
     await pedir("POST", `/proyectos/${p.id}/aprobaciones`, { sha256: r.sha256, clave, etapa: "diseno", especial });
     await cargar();
@@ -433,6 +442,9 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   // Con varios tableros, los circuitos se agrupan como en el cuadro del plano.
   const grupos = r.tableros.map((t) => ({ t, circuitos: r.circuitos.filter((c) => c.tablero_id === t.id) }));
   const sinTablero = ed.some((x) => x.id === PRINCIPAL) && !ed.some((x) => x.tipo === TABLERO && x.nivel_id === nivel.id);
+  const luces = piezas.filter((x) => tipoDe(x).clase === "luz" && x.circuito_id);
+  const lucesAqui = luces.length;
+  const deLuces = [...new Set(luces.map((x) => x.circuito_id))];
   const conversa = r.asistente && r.recintos_aprobados;
   const faltan = r.hallazgos.filter((h) => h.bloquea);
   const avisos = r.hallazgos.filter((h) => !h.bloquea);
@@ -564,6 +576,14 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
               <p>Arrastre un símbolo para moverlo, o tóquelo para cambiarlo. Toque un circuito de la lista para verlo en el plano.</p>
               <section>
                 <h2>{contar(r.circuitos.length, "circuito", "circuitos")}</h2>
+                {deLuces.length > 0 && (
+                  <div className="cuantos" role="group" aria-label="Circuitos de luces en esta planta">
+                    <span>Circuitos de luces aquí<small>Unas {Math.round(lucesAqui / deLuces.length)} luces en cada uno</small></span>
+                    <button aria-label="Quitar un circuito de luces" disabled={ocupado || deLuces.length < 2} onClick={() => repartir(deLuces.length - 1)}><Minus aria-hidden /></button>
+                    <strong aria-live="polite">{deLuces.length}</strong>
+                    <button aria-label="Agregar un circuito de luces" disabled={ocupado || deLuces.length >= lucesAqui} onClick={() => repartir(deLuces.length + 1)}><Plus aria-hidden /></button>
+                  </div>
+                )}
                 {grupos.map(({ t, circuitos }) => (
                 <Fragment key={t.id}>
                 {grupos.length > 1 && <h3>Tablero {t.id}, {r.niveles.find((n) => n.id === t.nivel_id)?.nombre.toLowerCase()}</h3>}

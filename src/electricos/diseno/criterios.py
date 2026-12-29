@@ -34,6 +34,7 @@ class Criterios(Modelo):
     quitar: dict[str, list[str]] = Field(default_factory=dict, description="Por tipo de cuarto, lo que no se propone.")
     agregar: dict[str, dict[str, int]] = Field(default_factory=dict, description="Por tipo de cuarto, lo que se agrega y cuánto.")
     tablero: str | None = Field(default=None, description="El tipo de cuarto preferido para el tablero.")
+    luces_por_circuito: int | None = Field(default=None, ge=4, le=40, description="Cuántas luces lleva cada circuito, más o menos.")
     un_tablero: bool = Field(default=False, description="No proponer otro tablero en las plantas altas.")
 
 
@@ -46,6 +47,12 @@ class Casa:
     final: Proyecto
     # En un plano ya hecho, los tipos de símbolo que aparecen: lo que no se dibuja ahí no se puede opinar. None: todos.
     vistos: frozenset[str] | None = None
+    # Los circuitos de luces que dice ese plano, si se pudieron leer.
+    circuitos_luz: int | None = None
+
+    @property
+    def de_luz(self) -> int | None:
+        return self.circuitos_luz if self.vistos is not None else _de_luz(self.final)
 
 
 @dataclass(frozen=True)
@@ -61,6 +68,10 @@ class Sugerencia:
     @property
     def huella(self) -> str:
         return hashlib.sha256(json.dumps([self.clave, self.criterios.model_dump()], sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _de_luz(p: Proyecto) -> int:
+    return sum(c.uso == "iluminacion" for c in p.circuitos)
 
 
 def _cuartos(p: Proyecto) -> dict[str, tuple[str | None, float]]:
@@ -112,6 +123,9 @@ def _votos(c: Casa) -> dict[str, tuple[bool, object]]:
         ra, rb = (recinto_de(t[0], [r for r in p.recintos if r.nivel_id == t[1]]) for p, t in ((c.propuesto, a), (c.final, b)))
         if rb and rb.tipo.valor:
             votos["tablero"] = not ra or ra.tipo.valor != rb.tipo.valor, rb.tipo.valor
+    # Con un solo circuito en las dos no se sabe cuántas luces más le habrían puesto.
+    if (n := c.de_luz) and max(n, m := _de_luz(c.propuesto)) > 1:
+        votos["circuitos"] = n != m, sum(catalogo().tipos[d.tipo].clase == "luz" for d in c.final.dispositivos) / n
     if a[0] and sabe("tablero"):
         # Solo opina una casa con una planta alta tan grande como para llevar el suyo.
         areas, desde = area_por_planta(c.final), cargar().valor("criterio-tableros", "planta_desde_m2")
@@ -135,6 +149,12 @@ def _con(base: Criterios, clave: str, valores: list) -> tuple[Criterios, dict] |
     if que == "tablero":
         c.tablero, n = Counter(valores).most_common(1)[0]
         return (c, {"cuarto": c.tablero}) if n >= len(valores) * MIN_PARTE else None
+    if que == "circuitos":
+        medio = statistics.median(valores)
+        if sum(abs(v - medio) <= 0.25 * medio for v in valores) < len(valores) * MIN_PARTE:
+            return None
+        c.luces_por_circuito = min(40, max(4, round(medio)))
+        return c, {"valor": c.luces_por_circuito}
     if que == "tableros":
         c.un_tablero = True
         return c, {}
@@ -177,7 +197,7 @@ def _medir(casas: list[Casa], c: Criterios) -> tuple[list[float], int]:
     costos, avisos = [], 0
     for x in casas:
         p = Proyecto(**proponer({k: getattr(x.final, k) for k in Proyecto.model_fields}, c))
-        costos.append(diferencia(p, x.final))
+        costos.append(diferencia(p, x.final) + (abs(_de_luz(p) - x.de_luz) if x.de_luz else 0))
         avisos += sum(h["bloquea"] or bool(h["regla"]) for h in revisar(p))
     return costos, avisos
 
@@ -217,6 +237,7 @@ def describir(c: Criterios) -> list[dict]:
             + [{"que": "luces", "cuarto": k, "valor": v} for k, v in sorted(c.luces_cada_m.items())]
             + [{"que": "quitar", "cuarto": k, "tipo": t} for k, v in sorted(c.quitar.items()) for t in v]
             + [{"que": "agregar", "cuarto": k, "tipo": t, "valor": n} for k, v in sorted(c.agregar.items()) for t, n in sorted(v.items())]
+            + ([{"que": "circuitos", "valor": c.luces_por_circuito}] if c.luces_por_circuito else [])
             + ([{"que": "tablero", "cuarto": c.tablero}] if c.tablero else []) + ([{"que": "tableros"}] if c.un_tablero else []))
 
 

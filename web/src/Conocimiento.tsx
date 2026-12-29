@@ -17,6 +17,7 @@ function frase(c: Costumbre, tipos: Record<string, string>): string {
   if (c.que === "luces") return `Luces en ${cuarto}: una cada ${metros(c.valor!)}`;
   if (c.que === "quitar") return `En ${cuarto}, no poner ${minuscula(tipo)}`;
   if (c.que === "agregar") return `En cada ${cuarto}, agregar ${c.valor! > 1 ? `${c.valor} de ` : ""}${minuscula(tipo)}`;
+  if (c.que === "circuitos") return `Unas ${c.valor} luces por circuito`;
   if (c.que === "tableros") return "Un solo tablero para toda la casa";
   if (c.que === "tablero") return `Tablero en ${cuarto}`;
   return c.valor ? `Se volvió a la versión ${c.valor}` : "Se volvió a la propuesta original";
@@ -50,7 +51,7 @@ function Plano({ c, usar, repetir }: { c: Conocido; usar: (usar: boolean) => voi
           <strong>{c.nombre}</strong>
         </a>
         <span className="menor">{c.tipo === "entregado" ? "Casa entregada" : "Plano subido"} el {fecha(c.cuando)}</span>
-        {(c.cuartos > 0 || c.dispositivos > 0) && <span>{contar(c.cuartos, "cuarto", "cuartos")}, {contar(c.dispositivos, "dispositivo", "dispositivos")}</span>}
+        {(c.cuartos > 0 || c.dispositivos > 0) && <span>{contar(c.cuartos, "cuarto", "cuartos")}, {contar(c.dispositivos, "dispositivo", "dispositivos")}{c.circuitos_luz ? `, ${contar(c.circuitos_luz, "circuito de luces", "circuitos de luces")}` : ""}</span>}
         {listo && c.motivo && <span className="menor">{MOTIVOS[c.motivo]}</span>}
         {c.error && c.estado === "fallido" && <span className="bloquea">{c.error}</span>}
         {listo && c.con_final && <span className="menor">{c.retoques ? "Incluye los retoques del plano final." : "El plano final no se pudo comparar. Se aprende de lo aprobado aquí."}</span>}

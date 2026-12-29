@@ -68,7 +68,8 @@ def test_lee_lo_que_dibuja(electrico):
     lectura, p = leer_archivo(electrico[0], "archivo-1"), electrico[1]
     c, r = de_plano("x", lectura, {})
     assert Counter(d.tipo for d in c.final.dispositivos) == Counter(d.tipo for d in p.dispositivos)
-    assert diferencia(c.propuesto, c.final) == 0 and r == {"cuartos": len(p.recintos), "dispositivos": len(p.dispositivos) + 1, "motivo": None}
+    assert diferencia(c.propuesto, c.final) == 0 and r == {
+        "cuartos": len(p.recintos), "dispositivos": len(p.dispositivos) + 1, "motivo": None, "circuitos_luz": sum(c.uso == "iluminacion" for c in p.circuitos)}
     assert all(a[1] == a[2] for f in cuentas([c]) for a in [(0, *f["toma"])] if f["toma"])
     assert {d.id for d in con_retoques(p, p, lectura, {}).dispositivos} == {d.id for d in p.dispositivos}
     assert diferencia(p, con_retoques(p, p, lectura, {})) == 0
@@ -90,6 +91,39 @@ def test_lee_el_plano_de_otra_oficina(electrico, tmp_path, laminas):
     # Tres casas así enseñan la altura de sus apagadores.
     clave = {s.clave: s for s in sugerir([c, c, c], Criterios())}["altura:apagador"]
     assert clave.dato["valor"] == 1.2
+
+
+def con_circuitos(origen, salida, p, cuantos, cuadro=None, rotulo="TA/ {}"):
+    """Rótulos en la punta de una flecha, uno por circuito y cuarto, y el cuadro del tablero."""
+    doc = ezdxf.readfile(origen)
+    msp, f, (x0, y0) = doc.modelspace(), p.niveles[0].metros_por_unidad.valor, p.niveles[0].origen_archivo
+    luces, tomas = ([d for d in p.dispositivos if d.tipo == t] for t in ("luz", "toma"))
+    for i, d in enumerate(luces + tomas):
+        n = i % cuantos + 1 if d.tipo == "luz" else cuantos + 1 + i % 2
+        msp.add_text(rotulo.format(n), height=0.12, dxfattribs={"layer": "E-TEXTOS"}).set_placement((d.posicion[0] / f + x0 + 0.25, d.posicion[1] / f + y0 + 0.2))
+    for i in range(cuadro or 0):
+        for x, texto in ((40, str(i + 1)), (41, "ILUMINACION INTERIOR"), (46, "1200"), (48, "15 A")):
+            msp.add_text(texto, height=0.15).set_placement((x, -0.4 * i))
+    msp.add_text("ILUMINACION DE EMERGENCIA", height=0.15).set_placement((41, -9))
+    doc.saveas(salida)
+    return leer_archivo(salida, "archivo-1")
+
+
+@pytest.mark.parametrize("cuadro, rotulo, leidos", [(None, "TA/ {}", 3), (3, "C-{}", 3), (2, "TA/ {}", None), (3, "{}", 3)],
+                         ids=["rotulos", "coinciden", "se-contradicen", "solo-el-cuadro"])
+def test_lee_los_circuitos_de_luces(electrico, tmp_path, cuadro, rotulo, leidos):
+    lectura = con_circuitos(otra_oficina(electrico[0], tmp_path / "o.dxf"), tmp_path / "c.dxf", electrico[1], 3, cuadro, rotulo)
+    c, r = de_plano("x", lectura, {"zeta": "toma-alta"})
+    assert c.circuitos_luz == r["circuitos_luz"] == leidos
+    s = {s.clave: s for s in sugerir([c, c, c], Criterios())}.get("circuitos")
+    luces = sum(d.tipo.startswith("luz") for d in c.final.dispositivos)
+    assert (s and s.dato["valor"]) == (leidos and max(4, round(luces / leidos)))
+
+
+def test_un_numero_suelto_no_es_un_circuito():
+    from electricos.extract.electrico import _rotulo
+    assert {t: _rotulo(t) for t in ("TA/ 1", "TSC/ 2-4", "T1-C3", "C-1", "CTO. 12", "12", "A-1", "C5/8", "V-3", "N.P.T. 0.15")} == {
+        "TA/ 1": "TA/1", "TSC/ 2-4": "TSC/2", "T1-C3": "T1/3", "C-1": "1", "CTO. 12": "12", "12": None, "A-1": None, "C5/8": "C5/8", "V-3": None, "N.P.T. 0.15": None}
 
 
 def test_lo_que_no_se_dibuja_no_se_aprende_a_quitar(electrico, tmp_path):
