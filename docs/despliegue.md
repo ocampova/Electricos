@@ -47,7 +47,14 @@ No hay registro público. Cada proyecto es de un equipo y solo lo ven sus miembr
 3. **Más equipos:** la primera cuenta es la propietaria y puede crearlos en su página de cuenta. Queda dentro del equipo
    nuevo; si no debe ver sus proyectos, nombra a otra persona administradora y se sale.
 
-Si alguien olvida la clave, con la CLI de Railway:
+### Clave olvidada
+
+- **Por correo:** en la entrada, **Olvidé mi clave**. Requiere configurar el envío y que la persona haya confirmado su
+  correo en su cuenta. En `web`: `ELECTRICOS_CORREO_CLAVE` (clave de Resend solo para enviar) y `ELECTRICOS_CORREO_DE`
+  (un remitente de un dominio verificado). El enlace usa el dominio público de Railway, o `ELECTRICOS_URL`.
+- **Propietaria del sistema:** poner en `web` `ELECTRICOS_RECUPERAR_PROPIETARIO` con 32 caracteres al azar o más y
+  desplegar. `https://<dominio>/#/recuperar/<ese valor>` sirve una vez, durante 24 horas. Después conviene borrar la variable.
+- **Cualquiera, con la CLI de Railway:**
 
 ```bash
 railway link                # proyecto electricos, servicio web

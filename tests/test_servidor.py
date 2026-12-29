@@ -156,7 +156,9 @@ def test_rechaza_archivos(web, cfg, nombre, datos, estado):
 def test_todo_exige_sesion(anonimo):
     x = "00000000-0000-0000-0000-000000000000"
     publicas = {("GET", "/api/salud"), ("POST", "/api/sesion"), ("DELETE", "/api/sesion"),
-                ("POST", "/api/invitaciones/ver"), ("POST", "/api/invitaciones/aceptar")}
+                ("POST", "/api/invitaciones/ver"), ("POST", "/api/invitaciones/aceptar"),
+                ("GET", "/api/recuperaciones"), ("POST", "/api/recuperaciones"), ("POST", "/api/recuperaciones/ver"),
+                ("POST", "/api/recuperaciones/usar"), ("POST", "/api/recuperaciones/correo")}
     vistas = 0
     for r in anonimo.app.routes:
         for metodo in getattr(r, "methods", None) or ():

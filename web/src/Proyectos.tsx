@@ -1,4 +1,4 @@
-import { Lightbulb, Plus, Search } from "lucide-react";
+import { Lightbulb, Mail, Plus, Search } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { type Aprendizaje, pedir, type Resumen, type Uso, type Yo } from "./api";
 import { Alerta, contar, fecha, mensaje, Miniatura, USOS } from "./comun";
@@ -107,10 +107,19 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
         </div>
       </main>
     );
+  const sinCorreo = yo.correo_activo && !yo.correo && (
+    <p className="aviso novedad">
+      <Mail aria-hidden />
+      <span>
+        Si olvida la clave, no podrá recuperarla sin un correo. <a href="#/cuenta">Agregar mi correo</a>
+      </span>
+    </p>
+  );
   if (!proyectos.length)
     return (
       <main className="pagina primero">
         {yo.equipos.length > 1 && <div className="titulo">{titulo}</div>}
+        {sinCorreo}
         <h2 className="grande">Empiece con un proyecto</h2>
         <p>
           Cada proyecto guarda los planos de una casa. Al subir uno verá el plano en pantalla, su escala, sus capas y lo que
@@ -138,6 +147,7 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
         )}
       </div>
       {creando && <Nuevo equipo={equipo} cerrar={() => setCreando(false)} />}
+      {sinCorreo}
       {sugerencias > 0 && (
         <p className="aviso novedad">
           <Lightbulb aria-hidden />

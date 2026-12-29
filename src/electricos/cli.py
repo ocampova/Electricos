@@ -107,6 +107,11 @@ def _migrar(_: argparse.Namespace) -> int:
     for rol, variable in (("electricos_worker", "ELECTRICOS_CLAVE_WORKER"), ("electricos_mcp", "ELECTRICOS_CLAVE_BASE_MCP")):
         if clave := os.environ.get(variable):
             dar_clave(url, rol, clave)
+    if token := os.environ.get("ELECTRICOS_RECUPERAR_PROPIETARIO"):
+        from electricos.flujo.base import conectar
+        from electricos.flujo.recuperar import enlace_propietario
+        with conectar(url) as con:
+            print("Enlace de recuperación:", "creado" if enlace_propietario(con, token) else "ya existía")
     return 0
 
 

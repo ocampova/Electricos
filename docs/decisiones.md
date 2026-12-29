@@ -71,6 +71,8 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 60 | Hermes entrega operaciones, no un proyecto; el `worker` las aplica | El código comprueba cada una y el resultado es una revisión sin aprobar |
 | 61 | El MCP corre aparte, con un rol que solo lee revisiones y anota la propuesta | Aunque engañen al modelo, no puede aprobar |
 | 62 | Hermes no tiene disco permanente y su configuración se repone en cada arranque | No acumula memoria ni conserva cambios propios |
+| 63 | La clave se recupera con un enlace al correo confirmado de la cuenta, de un solo uso y una hora | Cada quien repone solo la suya; mantiene la decisión 30 |
+| 64 | Para poner o cambiar el correo se pide la clave | Quien controla el correo puede cambiar la clave y aprobar |
 
 ## Verificado en documentación o código oficial
 

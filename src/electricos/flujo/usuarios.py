@@ -92,12 +92,13 @@ def cambiar_clave(con: psycopg.Connection, usuario: str, actual: str, nueva: str
         return False
     con.execute("UPDATE usuarios SET clave_hash = %s WHERE id = %s", [clave_hash, id_])
     con.execute("DELETE FROM sesiones WHERE usuario_id = %s AND token_hash <> %s", [id_, hash_token(token)])
+    con.execute("UPDATE recuperaciones SET usada = now() WHERE usuario_id = %s AND usada IS NULL", [id_])
     auditar(con, id_, "clave_cambiada", id_)
     return True
 
 
 def reponer_clave(con: psycopg.Connection, usuario: str, nueva: str) -> None:
-    """Para quien olvidó la clave. Solo por CLI: quien la repone podría entrar como esa persona."""
+    """Para quien olvidó la clave. Solo por CLI o con un enlace propio: quien la repone podría entrar como esa persona."""
     fila = con.execute("UPDATE usuarios SET clave_hash = %s WHERE usuario = %s RETURNING id",
                        [_hash_clave(nueva), usuario.strip().lower()]).fetchone()
     if fila is None:
@@ -107,7 +108,7 @@ def reponer_clave(con: psycopg.Connection, usuario: str, nueva: str) -> None:
 
 
 def de_sesion(con: psycopg.Connection, token: str) -> dict | None:
-    return con.execute("SELECT u.id, u.usuario, u.nombre, u.propietario FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id "
+    return con.execute("SELECT u.id, u.usuario, u.nombre, u.propietario, u.correo FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id "
                        "WHERE s.token_hash = %s AND s.vence > now() AND u.activo", [hash_token(token)]).fetchone()
 
 

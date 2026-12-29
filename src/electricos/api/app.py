@@ -9,7 +9,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 import psycopg
-from fastapi import Cookie, Depends, FastAPI, Form, HTTPException, Request, Response, UploadFile
+from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, Form, HTTPException, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from electricos.config import Config, desde_entorno
 from electricos.extract.mapeo import cargar
-from electricos.flujo import aprender, calculo, diseno, equipos, pedidos, requisitos, revisiones, trabajos, usuarios
+from electricos.flujo import aprender, calculo, diseno, equipos, pedidos, recuperar, requisitos, revisiones, trabajos, usuarios
 from electricos.flujo.base import CONEXION, auditar
 from electricos.modelo import Punto
 
@@ -40,6 +40,15 @@ class ClaveNueva(BaseModel):
     nueva: str = Field(max_length=200)
 
 
+class Olvido(BaseModel):
+    quien: str = Field(max_length=200)
+
+
+class Correo(BaseModel):
+    correo: str = Field(max_length=200)
+    clave: str = Field(max_length=200)
+
+
 class EquipoNuevo(BaseModel):
     nombre: str = Field(min_length=1, max_length=100, pattern=r"\S")
 
@@ -50,6 +59,10 @@ class Rol(BaseModel):
 
 class Invitacion(BaseModel):
     token: str = Field(max_length=200)
+
+
+class Reposicion(Invitacion):
+    clave: str = Field(max_length=200)
 
 
 class Cuenta(BaseModel):
@@ -262,7 +275,7 @@ def crear_app(cfg: Config) -> FastAPI:
 
     @app.get("/api/yo")
     def yo(con: Con, usuario: Usuario):
-        return {**usuario, "equipos": equipos.de_usuario(con, usuario["id"])}
+        return {**usuario, "correo_activo": cfg.correo_clave is not None, "equipos": equipos.de_usuario(con, usuario["id"])}
 
     @app.post("/api/yo/clave")
     def cambiar_clave(datos: ClaveNueva, usuario: Usuario, sesion: Annotated[str, Cookie()]):
@@ -276,6 +289,57 @@ def crear_app(cfg: Config) -> FastAPI:
                 error = 400, str(e)
         if error:
             raise HTTPException(*error)
+        return {}
+
+    @app.post("/api/yo/correo")
+    def poner_correo(datos: Correo, usuario: Usuario):
+        """Pide la clave: quien controla el correo puede cambiarla."""
+        if cfg.correo_clave is None:
+            raise HTTPException(409, "El correo no está configurado")
+        with pool.connection() as con:  # propia, como al entrar
+            try:
+                valida = usuarios.verificar(con, usuario["usuario"], datos.clave)
+                error = None if valida else (400, "La clave no es correcta")
+                if valida:
+                    direccion, token = recuperar.pedir_correo(con, usuario, datos.correo)
+            except usuarios.Bloqueado:
+                error = 429, f"Demasiados intentos. Espere {usuarios.MINUTOS_BLOQUEO} minutos"
+            except ValueError as e:
+                error = 400, str(e)
+        if error:
+            raise HTTPException(*error)
+        try:
+            recuperar.enviar_confirmacion(cfg, direccion, token)
+        except OSError as e:
+            raise HTTPException(502, "No se pudo enviar el correo. Intente más tarde") from e
+        return {}
+
+    @app.get("/api/recuperaciones")
+    def hay_recuperacion():
+        return {"correo": cfg.correo_clave is not None}
+
+    @app.post("/api/recuperaciones", status_code=202)
+    def olvide(datos: Olvido, tareas: BackgroundTasks):
+        if cfg.correo_clave is None:
+            raise HTTPException(409, "El correo no está configurado")
+        tareas.add_task(recuperar.pedir, pool, cfg, datos.quien)
+        return {}
+
+    @app.post("/api/recuperaciones/ver")
+    def ver_recuperacion(datos: Invitacion, con: Con):
+        return recuperar.ver(con, datos.token)
+
+    @app.post("/api/recuperaciones/usar")
+    def usar_recuperacion(datos: Reposicion, con: Con, respuesta: Response):
+        try:
+            poner_cookie(respuesta, recuperar.cambiar(con, datos.token, datos.clave))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        return {}
+
+    @app.post("/api/recuperaciones/correo")
+    def confirmar_correo(datos: Invitacion, con: Con):
+        recuperar.confirmar_correo(con, datos.token)
         return {}
 
     @app.post("/api/equipos", status_code=201)

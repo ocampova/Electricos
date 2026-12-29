@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { pedir } from "./api";
 import { Alerta, mensaje } from "./comun";
 import { Portada } from "./Portada";
@@ -38,11 +38,16 @@ export function FormularioEntrar({ listo, texto = "Entrar" }: { listo: () => unk
 }
 
 export function Entrar({ listo }: { listo: () => unknown }) {
+  const [correo, setCorreo] = useState(false);
+  useEffect(() => {
+    pedir<{ correo: boolean }>("GET", "/recuperaciones").then((r) => setCorreo(r.correo), () => {});
+  }, []);
   return (
     <Portada>
       <h1>Eléctricos</h1>
       <p>Del plano arquitectónico al borrador eléctrico, con revisión profesional.</p>
       <FormularioEntrar listo={listo} />
+      {correo && <a href="#/olvide">Olvidé mi clave</a>}
       <p className="menor">¿Sin cuenta? Pida un enlace de invitación a quien administra su equipo.</p>
     </Portada>
   );

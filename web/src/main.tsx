@@ -15,6 +15,7 @@ import { Invitacion } from "./Invitacion";
 import { VerProyecto } from "./Proyecto";
 import { Proyectos } from "./Proyectos";
 import { Recintos } from "./Recintos";
+import { ClaveNueva, ConfirmarCorreo, Olvide } from "./Recuperar";
 import { Visor } from "./Visor";
 import "./estilo.css";
 
@@ -91,6 +92,19 @@ function App() {
         }}
       />
     );
+  if (seccion === "recuperar")
+    return (
+      <ClaveNueva
+        key={id}
+        token={id}
+        listo={async () => {
+          await quien();
+          location.replace("#/");
+        }}
+      />
+    );
+  if (seccion === "correo") return <ConfirmarCorreo key={id} token={id} listo={quien} />;
+  if (yo === null && seccion === "olvide") return <Olvide />;
   if (yo === null) return <Entrar listo={quien} />;
   return (
     <>

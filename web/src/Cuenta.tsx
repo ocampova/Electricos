@@ -6,6 +6,8 @@ export function Cuenta({ yo, elegir, recargar }: { yo: Yo; elegir: (equipo: stri
   const [error, setError] = useState<string | null>(null);
   const [cambiada, setCambiada] = useState(false);
   const [errorEquipo, setErrorEquipo] = useState<string | null>(null);
+  const [errorCorreo, setErrorCorreo] = useState<string | null>(null);
+  const [enviado, setEnviado] = useState<string | null>(null);
   const clave = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formulario = e.currentTarget;
@@ -18,6 +20,20 @@ export function Cuenta({ yo, elegir, recargar }: { yo: Yo; elegir: (equipo: stri
       setCambiada(true);
     } catch (e) {
       setError(mensaje(e));
+    }
+  };
+  const correo = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formulario = e.currentTarget;
+    const f = new FormData(formulario);
+    setErrorCorreo(null);
+    setEnviado(null);
+    try {
+      await pedir("POST", "/yo/correo", { correo: f.get("correo"), clave: f.get("clave") });
+      setEnviado(String(f.get("correo")));
+      formulario.reset();
+    } catch (e) {
+      setErrorCorreo(mensaje(e));
     }
   };
   const equipo = async (e: FormEvent<HTMLFormElement>) => {
@@ -63,6 +79,31 @@ export function Cuenta({ yo, elegir, recargar }: { yo: Yo; elegir: (equipo: stri
           </form>
         )}
       </section>
+      {yo.correo_activo && (
+        <section>
+          <h2>Correo para recuperar la clave</h2>
+          <p className="suave">{yo.correo ?? "Sin correo no podrá recuperar la clave si la olvida."}</p>
+          <form className="columna" onSubmit={correo}>
+            <label>
+              {yo.correo ? "Correo nuevo" : "Correo"}
+              <input name="correo" type="email" autoComplete="email" required maxLength={200} />
+            </label>
+            <label>
+              Su clave
+              <input name="clave" type="password" autoComplete="current-password" required />
+            </label>
+            <Alerta>{errorCorreo}</Alerta>
+            {enviado && (
+              <p className="bien" role="status">
+                Abra el enlace que enviamos a {enviado}. Vence en una hora.
+              </p>
+            )}
+            <div>
+              <button>Enviar confirmación</button>
+            </div>
+          </form>
+        </section>
+      )}
       <section>
         <h2>Cambiar la clave</h2>
         <form className="columna" onSubmit={clave}>

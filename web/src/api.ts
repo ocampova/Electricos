@@ -8,6 +8,8 @@ export interface Yo {
   usuario: string;
   nombre: string;
   propietario: boolean;
+  correo: string | null;
+  correo_activo: boolean;
   equipos: { id: string; nombre: string; rol: RolEquipo }[];
 }
 
