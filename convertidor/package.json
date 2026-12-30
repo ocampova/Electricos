@@ -1,0 +1,10 @@
+{
+  "name": "electricos-convertidor",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "description": "Pasa un DWG a DXF con LibreDWG. Es un programa aparte: el resto solo lo ejecuta.",
+  "dependencies": {
+    "@mlightcad/libredwg-web": "0.10.4"
+  }
+}

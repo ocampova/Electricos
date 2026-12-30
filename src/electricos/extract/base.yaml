@@ -19,7 +19,7 @@ bloques:
   escritorio: ['\bescritorio', '\bdesk']
   television: ['\btv\b', '\btelevis']
   inodoro: ['\bwc\b', '\binodoro', '\btoilet', '\bsanitario\b', '\bwater ?closet']
-  lavatorio: ['\blavabo', '\blavatorio', '\blavamanos', '\bsink bath']
+  lavatorio: ['\blavabo', '\blavatorio', '\blavamanos', '\bsink bath', '\bwash ?basin']
   ducha: ['\bducha', '\bregadera', '\bshower', '\btina\b', '\bbath ?tub']
   cocina: ['\bcocina', '\bcocineta', '\bstove', '\bestufa', '\brange\b', '\bplantilla']
   fregadero: ['\bfregadero', '\bkitchen sink', '\bsink\b']
@@ -58,7 +58,7 @@ recintos:
 # Símbolos de un plano eléctrico ya hecho, por el nombre del bloque o por lo que dice la simbología. Gana el primero.
 # `ninguno` es algo que se reconoce pero que el programa no propone.
 simbolos:
-  ninguno: ['\bemergencia\b', '^(breaker|disyuntor|conductor|tuberia|cable)', '^interruptor para', '\btoma de agua\b', '\bvarilla\b', '\btierra fisica\b']
+  ninguno: ['\bemergencia\b', '^(breaker|disyuntor|conductor|tuberia|cable)', '^interruptor para', '\btoma de agua\b', '\bvarilla\b', '\btierra fisica\b', '^sensor\b(?!.*\bhumo)', '\bcontacto magnetico']
   medidor: ['\bmedidor', '\bcontador\b', '\bmeter\b']
   caja-telecom: ['\bgabinete\b.*\btelecom', '\bdistribuidor telef', '\bcaja (de |para )?(telecom|telef)', '\bcaja telecom']
   tablero: ['\btablero', '\bcentro de carga', '\bload ?cent', '\bpanel\b(?!.*solar)']

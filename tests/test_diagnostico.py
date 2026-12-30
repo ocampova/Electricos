@@ -1,5 +1,8 @@
+import json
 import os
 import stat
+import subprocess
+import sys
 from pathlib import Path
 
 import ezdxf
@@ -7,7 +10,8 @@ import pytest
 import sinteticos
 from ezdxf import units
 
-from electricos.ingest.convertidor import OdaFileConverter
+from electricos.extract.extraccion import reconocer_archivo
+from electricos.ingest.convertidor import LibreDwg, OdaFileConverter
 from electricos.ingest.diagnostico import diagnosticar
 from electricos.ingest.lectura import sha256
 
@@ -135,3 +139,18 @@ def test_dwg_con_convertidor_simulado(planta_dxf, tmp_path, monkeypatch):
     d = diagnosticar(tmp_path / "x.dwg")
     assert (d.estado, d.formato, d.calidad) == ("leido", "dwg", "alta")
     assert Path(tmp_path / "x.dwg").read_bytes() == b"AC1032"
+
+
+@pytest.mark.skipif(not LibreDwg().disponible(), reason="falta Node o convertidor/node_modules")
+def test_dwg_real(tmp_path):
+    """El mismo dibujo en DWG y en DXF se lee igual, también con el límite de memoria del servidor."""
+    from conftest import PLANTAS, generar_planta
+    (tmp_path / "x.dwg").write_bytes(sinteticos.dwg())
+    original = next(p for p in PLANTAS if p.stem == "casa_2_recamaras")
+    a, b = reconocer_archivo(tmp_path / "x.dwg", "arq"), reconocer_archivo(generar_planta(original, tmp_path)[1], "arq")
+    ver = lambda e: ([(r.tipo.valor, r.poligono) for r in e.recintos], [(x.tipo, x.extremos) for x in e.aberturas], [m.tipo for m in e.muebles])  # noqa: E731
+    assert ver(a) == ver(b) and len(a.recintos) == 5
+    p = subprocess.run([sys.executable, "-m", "electricos.cli", "diagnosticar", tmp_path / "x.dwg", "--json", "--limite-mb", "4096"], capture_output=True, check=True)
+    assert json.loads(p.stdout)["estado"] == "leido"
+    (tmp_path / "roto.dwg").write_bytes(sinteticos.dwg()[:9000])
+    assert codigos(diagnosticar(tmp_path / "roto.dwg")) == {"conversion_fallida"}

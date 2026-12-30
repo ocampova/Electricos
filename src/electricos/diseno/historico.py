@@ -17,7 +17,7 @@ from electricos.diseno.propuesta import proponer
 from electricos.extract.electrico import LecturaElectrica
 from electricos.modelo import Dato, Dispositivo, Nivel, NoNegativo, Procedencia, Proyecto, Punto, Recinto, Tablero
 
-MIN_CUARTOS = 3  # con nombre reconocido
+MIN_CUARTOS = 3  # aunque no se sepa cuál es cada uno
 MIN_DISPOSITIVOS = 5
 POR_CIRCUITO = (3, 40)  # luces: fuera de esto, lo más probable es que el plano se leyó mal
 JUNTO = 0.5  # m: un símbolo dibujado sobre el muro, o por fuera de él, es de ese cuarto
@@ -150,12 +150,29 @@ def _paredes(recintos: list[Recinto], aberturas: list) -> dict[str, Pared]:
     return {r.id: Pared(Polygon(r.poligono), [a for a in aberturas if a.nivel_id == r.nivel_id]) for r in recintos}
 
 
+def _alturas(lectura: LecturaElectrica, tipos: list[str | None]) -> dict[str, float]:
+    """A qué altura va cada cosa, según la simbología. Si un tipo sale con dos alturas, no se sabe."""
+    vistas = defaultdict(set)
+    for f, t in zip(lectura.formas, tipos):
+        if f.altura_m and t in catalogo().tipos and catalogo().tipos[t].muro:
+            vistas[t].add(f.altura_m)
+    return {t: next(iter(v)) for t, v in vistas.items() if len(v) == 1}
+
+
 def de_plano(id_: str, lectura: LecturaElectrica, dichos: dict[str, str]) -> tuple[Casa | None, dict]:
-    """La casa de un plano subido y un resumen de lo que se leyó. Sin casa, `motivo` dice qué faltó."""
+    """La casa de un plano subido y un resumen de lo que se leyó. Sin casa, `motivo` dice qué faltó.
+
+    Si la casa no se pudo leer pero sí la simbología, se aprende de eso: `parcial` dice qué faltó."""
     planta, tipos = lectura.planta, tipos_de(lectura, dichos)
     resumen = {"cuartos": sum(r.tipo.valor is not None for r in planta.recintos), "dispositivos": 0, "motivo": None}
+
+    def sin(motivo: str) -> tuple[Casa | None, dict]:
+        if not planta.niveles or not (alturas := _alturas(lectura, tipos)):
+            return None, {**resumen, "motivo": motivo}
+        vacia = Proyecto(**_campos(id_, lectura, {}) | {"recintos": [], "aberturas": [], "muebles": []})
+        return Casa(id_, vacia, vacia, frozenset(alturas), alturas=alturas), {**resumen, "parcial": motivo}
     if not planta.niveles or planta.niveles[0].metros_por_unidad.valor is None:
-        return None, {**resumen, "motivo": "sin-escala"}
+        return sin("sin-escala")
     niveles = [n for n in planta.niveles if any(r.nivel_id == n.id for r in planta.recintos)]
     copias = _copias(niveles, planta.recintos)
     suyos = [r for r in planta.recintos if r.nivel_id not in copias]
@@ -163,13 +180,13 @@ def de_plano(id_: str, lectura: LecturaElectrica, dichos: dict[str, str]) -> tup
     paredes = _paredes(planta.recintos, planta.aberturas)
     puestos = _ubicar(lectura, tipos, niveles, planta.recintos, paredes, copias)
     resumen["dispositivos"] = len(puestos)
-    if resumen["cuartos"] < MIN_CUARTOS:
-        return None, {**resumen, "motivo": "sin-cuartos"}
+    if len(suyos) < MIN_CUARTOS:
+        return sin("sin-cuartos")
     if len(puestos) < MIN_DISPOSITIVOS:
-        return None, {**resumen, "motivo": "sin-simbolos"}
+        return sin("sin-simbolos")
     propuesto = Proyecto(**proponer(_campos(id_, lectura, copias)))
     if not propuesto.tableros:
-        return None, {**resumen, "motivo": "sin-cuartos"}
+        return sin("sin-cuartos")
     finales = _emparejar(propuesto, [x for x in puestos if x[0] != "tablero"])
     final = propuesto.model_copy(update={"dispositivos": finales, "tableros": _tableros(propuesto, puestos)})
     resumen["circuitos_luz"] = circuitos_de_luz(lectura, tipos, sum(clase(d.tipo) == "luz" for d in finales))

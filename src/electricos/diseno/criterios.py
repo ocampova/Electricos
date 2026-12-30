@@ -49,6 +49,8 @@ class Casa:
     vistos: frozenset[str] | None = None
     # Los circuitos de luces que dice ese plano, si se pudieron leer.
     circuitos_luz: int | None = None
+    # Un plano del que solo se supo a qué altura va cada cosa. None: la casa se leyó completa.
+    alturas: dict[str, float] | None = None
 
     @property
     def de_luz(self) -> int | None:
@@ -80,6 +82,8 @@ def _cuartos(p: Proyecto) -> dict[str, tuple[str | None, float]]:
 
 def _votos(c: Casa) -> dict[str, tuple[bool, object]]:
     """Por cada costumbre que se pudo ver en la casa: si la persona la cambió y a qué."""
+    if c.alturas is not None:
+        return {f"altura:{t}": (abs(h - habitual) > 0.01, h) for t, h in c.alturas.items() if (habitual := catalogo().tipos[t].altura_m)}
     votos, cuartos = {}, _cuartos(c.final)
     antes, despues = {d.id: d for d in c.propuesto.dispositivos}, {d.id: d for d in c.final.dispositivos}
     sabe = lambda tipo: c.vistos is None or tipo in c.vistos  # noqa: E731
@@ -196,6 +200,9 @@ def _medir(casas: list[Casa], c: Criterios) -> tuple[list[float], int]:
     from electricos.diseno.revisar import revisar
     costos, avisos = [], 0
     for x in casas:
+        if x.alturas is not None:
+            costos.append(0.5 * sum(abs(h - (c.alturas.get(t) or catalogo().tipos[t].altura_m or h)) > 0.05 for t, h in x.alturas.items()))
+            continue
         p = Proyecto(**proponer({k: getattr(x.final, k) for k in Proyecto.model_fields}, c))
         costos.append(diferencia(p, x.final) + (abs(_de_luz(p) - x.de_luz) if x.de_luz else 0))
         avisos += sum(h["bloquea"] or bool(h["regla"]) for h in revisar(p))

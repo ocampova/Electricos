@@ -224,6 +224,8 @@ export interface Conocido {
   error: string | null;
   cuartos: number;
   dispositivos: number;
+  /** La casa no se pudo leer, pero sí a qué altura van las cosas. */
+  parcial?: "sin-escala" | "sin-cuartos" | "sin-simbolos" | null;
   motivo: "sin-dxf" | "ilegible" | "sin-escala" | "sin-cuartos" | "sin-simbolos" | null;
   desconocidos?: number;
   /** Cuántos circuitos de luces dice el plano; null si no lo dice con claridad. */

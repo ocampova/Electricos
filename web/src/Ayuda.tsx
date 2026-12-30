@@ -6,14 +6,14 @@ export function Ayuda({ equipo }: { equipo?: string }) {
       <nav aria-label="Temas">
         <a href="#casa" onClick={(e) => ir(e, "casa")}>Diseñar una casa</a>
         <a href="#edificio" onClick={(e) => ir(e, "edificio")}>Apartamentos</a>
-        <a href="#dxf" onClick={(e) => ir(e, "dxf")}>Sacar el DXF</a>
+        <a href="#archivos" onClick={(e) => ir(e, "archivos")}>Qué archivos sirven</a>
         <a href="#aprender" onClick={(e) => ir(e, "aprender")}>Enseñarle al programa</a>
         <a href="#problemas" onClick={(e) => ir(e, "problemas")}>Si algo sale mal</a>
       </nav>
       <section id="casa">
         <h2>Diseñar una casa</h2>
         <ol>
-          <li><strong>Suba el plano arquitectónico</strong> en DXF, desde <a href="#/">Proyectos</a>.</li>
+          <li><strong>Suba el plano arquitectónico</strong> en DWG o DXF, desde <a href="#/">Proyectos</a>.</li>
           <li><strong>Confirme los cuartos.</strong> El programa los encuentra solo. Usted revisa que los nombres y las medidas estén bien.</li>
           <li><strong>Revise la instalación.</strong> Tomacorrientes, luces, apagadores y circuitos ya vienen puestos. Arrastre lo que quiera mover, o escriba el cambio en «Pedir cambios».</li>
           <li><strong>Descargue el plano eléctrico.</strong> Es su mismo plano, con la instalación, los cuadros y el unifilar en capas nuevas. Ahí mismo sale la memoria de cálculo en Word.</li>
@@ -32,16 +32,17 @@ export function Ayuda({ equipo }: { equipo?: string }) {
         </ol>
         <p className="suave">La compañía eléctrica define el punto de entrega y si hace falta un transformador. El programa no hace servicios trifásicos, ascensores ni locales comerciales.</p>
       </section>
-      <section id="dxf">
-        <h2>Sacar el DXF</h2>
-        <p>El programa lee DXF. No lee DWG ni PDF.</p>
+      <section id="archivos">
+        <h2>Qué archivos sirven</h2>
+        <p>Suba el plano original, en DWG o DXF. Los planos que entrega el programa son DXF y se abren en AutoCAD. No lee PDF.</p>
+        <p>Si un DWG no se puede abrir, o la casa viene de otro archivo:</p>
         <ol>
           <li>Abra el plano en AutoCAD.</li>
           <li>Si la casa viene de otro archivo (referencia externa), escriba <kbd>XREF</kbd>, haga clic derecho sobre ella y elija <strong>Unir</strong> (Bind).</li>
           <li>Escriba <kbd>DXFOUT</kbd> y presione Enter.</li>
           <li>Elija el tipo «AutoCAD 2018 DXF» o uno anterior, y guarde.</li>
         </ol>
-        <p>Para que lo lea bien:</p>
+        <p>No es obligatorio, pero así lo lee mejor:</p>
         <ul>
           <li>Cada cuarto con su nombre escrito adentro.</li>
           <li>Muros, puertas y ventanas en capas separadas.</li>

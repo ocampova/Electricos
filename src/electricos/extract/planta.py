@@ -98,6 +98,7 @@ class Vista:
     muebles: list[MuebleVisto]
     sin_contorno: list[Rotulo]  # nombres escritos fuera de todo recinto encontrado
     muros_por_capa: bool
+    rayas: list[tuple[float, float, float, float]] = field(default_factory=list)  # las líneas rectas, para buscar muebles sin nombre
 
 
 # ---------------------------------------------------------------- lectura de entidades
@@ -579,7 +580,7 @@ def leer_planta(doc: Drawing, metros_por_unidad: float, caja: tuple[float, float
     formas = [r.poligono for r in recintos]
     aberturas = [o for o in (*puertas, *ventanas, *utiles)
                  if any(f.distance(LineString([o.a, o.b])) < ESPESOR[1] for f in formas)]
-    return Vista(recintos, aberturas, muebles, sin_contorno, por_capa)
+    return Vista(recintos, aberturas, muebles, sin_contorno, por_capa, seg.puntos)
 
 
 def recintos_de(a, b, formas: list[tuple[str, Polygon]]) -> list[str]:

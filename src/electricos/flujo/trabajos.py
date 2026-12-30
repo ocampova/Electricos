@@ -11,10 +11,11 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from electricos.config import Config
-from electricos.extract.electrico import LecturaElectrica
+from electricos.extract.electrico import VERSION, LecturaElectrica
 from electricos.extract.extraccion import Extraccion
 from electricos.flujo import pedidos, revisiones, ubicaciones
 from electricos.flujo.base import conectar, esperar_base
+from electricos.ingest.convertidor import instalado
 from electricos.ingest.diagnostico import Diagnostico
 from electricos.ingest.lectura import sha256
 
@@ -57,7 +58,7 @@ def encolar_lectura(con: psycopg.Connection, archivo_id) -> bool:
 
 
 def completar(con: psycopg.Connection) -> None:
-    """Pone al día los archivos analizados antes de que existiera el reconocimiento."""
+    """Pone al día los archivos analizados con una versión anterior del programa."""
     con.execute(
         "INSERT INTO trabajos (tipo, archivo_id) SELECT 'diagnosticar', a.id FROM archivos a "
         "JOIN proyectos p ON p.id = a.proyecto_id CROSS JOIN LATERAL "
@@ -70,6 +71,19 @@ def completar(con: psycopg.Connection) -> None:
         "(SELECT resultado FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) d "
         "WHERE p.uso <> 'reservado' AND a.rol = 'electrico_historico' AND d.resultado->>'estado' = 'leido' "
         "AND NOT EXISTS (SELECT FROM trabajos WHERE archivo_id = a.id AND tipo = 'leer') ON CONFLICT DO NOTHING")
+    # Lo que se leyó con un lector anterior. Si la relectura falla no se repite sola en cada arranque.
+    con.execute(
+        "INSERT INTO trabajos (tipo, archivo_id) SELECT 'leer', a.id FROM archivos a "
+        "JOIN proyectos p ON p.id = a.proyecto_id CROSS JOIN LATERAL "
+        "(SELECT resultado, creada FROM lecturas WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) l "
+        "WHERE p.uso <> 'reservado' AND coalesce((l.resultado::jsonb->>'version')::int, 1) < %s "
+        "AND NOT EXISTS (SELECT FROM trabajos WHERE archivo_id = a.id AND tipo = 'leer' AND creado > l.creada) ON CONFLICT DO NOTHING", [VERSION])
+    if instalado().disponible():  # los DWG que se subieron cuando todavía no se podían abrir
+        con.execute(
+            "INSERT INTO trabajos (tipo, archivo_id) SELECT 'diagnosticar', a.id FROM archivos a "
+            "JOIN proyectos p ON p.id = a.proyecto_id CROSS JOIN LATERAL "
+            "(SELECT resultado FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) d "
+            "WHERE p.uso <> 'reservado' AND d.resultado->'hallazgos'->0->>'codigo' = 'dwg_sin_convertidor' ON CONFLICT DO NOTHING")
 
 
 def tomar(con: psycopg.Connection) -> dict | None:
@@ -89,7 +103,7 @@ def tomar(con: psycopg.Connection) -> dict | None:
 
 def _aislado(carpeta: Path, orden: str, *args) -> bytes:
     """Un archivo dañado o malicioso no puede tumbar al worker ni leer sus credenciales."""
-    entorno = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "PYTHONPATH", "TMPDIR", "ELECTRICOS_MAPEO")}
+    entorno = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "PYTHONPATH", "TMPDIR", "ELECTRICOS_MAPEO", "ELECTRICOS_CONVERTIDOR")}
     entorno["HOME"] = str(carpeta)
     try:
         p = subprocess.run([sys.executable, "-m", "electricos.cli", orden, *map(str, args), "--limite-mb", str(LIMITE_MB)],

@@ -37,8 +37,8 @@ Los proyectos **reservados** se guardan sin analizar, para no ajustar nada con e
 - La vista previa es solo para mirar: no muestra imágenes incrustadas y se recorta en planos enormes. Ningún cálculo
   sale de ella.
 - **Ningún plano real probado.** La calidad estimada puede cambiar al ver archivos reales.
-- **DWG:** la conexión con ODA File Converter se probó con un programa simulado, no con el real. No está en la imagen:
-  falta confirmar la licencia. Por ahora un DWG se guarda y el reporte pide exportarlo a DXF.
+- **DWG:** lo abre LibreDWG (ver `convertidor/`). Se probó con archivos 2000, 2013 y 2018 hechos por otro programa, no con
+  uno guardado por AutoCAD. Si no se puede abrir, el reporte pide exportarlo a DXF.
 - En Railway se comprobó que la web responde, exige sesión y migró la base. Falta la primera subida con un usuario real,
   que también probará el bucket: hasta ahora solo se usó un S3 simulado.
 - Cada equipo ve solo sus proyectos. Los permisos de aprobación llegan en la fase 2.

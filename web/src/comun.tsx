@@ -88,7 +88,7 @@ export function Estado({ a, uso }: { a: Archivo; uso: Uso }) {
         : a.estado === "fallido"
           ? [CircleX, "bloquea", "El análisis falló"]
           : a.lectura === "necesita_dxf"
-            ? [CircleX, "bloquea", "Falta el DXF"]
+            ? [CircleX, "bloquea", "No se pudo abrir"]
             : a.calidad === "alta"
               ? [CircleCheck, "bien", "Plano legible"]
               : a.calidad === "media"

@@ -288,12 +288,12 @@ def analizar(ruta: Path, convertidor: Convertidor | None = None) -> tuple[Diagno
     except ConversionNoDisponible:
         d.estado = "necesita_dxf"
         d.hallazgos = [Hallazgo(codigo="dwg_sin_convertidor", gravedad="bloquea",
-                                mensaje="Todavía no se pueden convertir archivos DWG.",
+                                mensaje="Este servidor no tiene con qué abrir archivos DWG.",
                                 accion="Exportar a DXF desde AutoCAD (DXFOUT) y subirlo.")]
     except ConversionFallida:
         d.estado = "necesita_dxf"
         d.hallazgos = [Hallazgo(codigo="conversion_fallida", gravedad="bloquea",
-                                mensaje="La conversión del DWG falló.",
+                                mensaje="No se pudo abrir este DWG: puede estar dañado o ser de una versión que no se reconoce.",
                                 accion="Exportar a DXF desde AutoCAD (DXFOUT) y subirlo.")]
     except ArchivoIlegible as e:
         d.estado = "ilegible"

@@ -12,7 +12,7 @@ from ezdxf import recover
 from ezdxf.audit import Auditor
 from ezdxf.document import Drawing
 
-from electricos.ingest.convertidor import Convertidor, OdaFileConverter
+from electricos.ingest.convertidor import Convertidor, instalado
 
 FORMATOS = (".dxf", ".dwg")
 
@@ -48,6 +48,15 @@ def _leer_dxf(ruta: Path) -> Lectura:
     return Lectura(doc, auditor, reparado=True)
 
 
+def _limpiar(doc: Drawing) -> None:
+    """LibreDWG escribe en (0, 0) los puntos y direcciones que un texto no usa, y así no se puede mover ni medir."""
+    for e in doc.entitydb.values():
+        if e.dxftype() in ("TEXT", "ATTRIB", "ATTDEF") and not e.dxf.get("halign", 0) and not e.dxf.get("valign", 0):
+            e.dxf.discard("align_point")
+        elif e.dxftype() == "MTEXT" and e.dxf.hasattr("text_direction") and e.dxf.text_direction.is_null:
+            e.dxf.discard("text_direction")
+
+
 @contextmanager
 def abrir(ruta: Path, convertidor: Convertidor | None = None) -> Iterator[Lectura]:
     """Abre una copia temporal; al salir se borra. El original solo se lee."""
@@ -60,6 +69,9 @@ def abrir(ruta: Path, convertidor: Convertidor | None = None) -> Iterator[Lectur
         shutil.copyfile(ruta, copia)
         if formato == ".dwg":
             dxf = Path(carpeta) / "convertido.dxf"
-            (convertidor or OdaFileConverter()).convertir(copia, dxf)
+            (convertidor or instalado()).convertir(copia, dxf)
             copia = dxf
-        yield _leer_dxf(copia)
+        lectura = _leer_dxf(copia)
+        if formato == ".dwg":
+            _limpiar(lectura.doc)
+        yield lectura

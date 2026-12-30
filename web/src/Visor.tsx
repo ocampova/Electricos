@@ -253,7 +253,7 @@ export function Visor({ a, p, cargar, fallo }: { a: Archivo; p: Proyecto; cargar
           ) : (
             <>
               <p className="veredicto">
-                {d.estado === "necesita_dxf" ? "Falta el DXF: este archivo todavía no se puede leer." : VEREDICTO[d.calidad]}
+                {d.estado === "necesita_dxf" ? "No se pudo abrir este DWG. Guárdelo como DXF en AutoCAD y súbalo de nuevo." : VEREDICTO[d.calidad]}
               </p>
               <ul className="hallazgos">
                 {d.hallazgos.map((h) => {

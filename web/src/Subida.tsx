@@ -58,7 +58,7 @@ export function Subida({ titulo, ayuda, principal, children, subir, listo, fallo
     >
       <div>
         <h2>{titulo}</h2>
-        <p>{ayuda} <a href="#/ayuda">¿Cómo saco el DXF?</a></p>
+        <p>{ayuda} <a href="#/ayuda">¿Qué archivos sirven?</a></p>
       </div>
       {children}
       <label className={`boton ${principal ? "principal" : ""} ${ocupado ? "apagado" : ""}`}>

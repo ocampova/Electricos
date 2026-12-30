@@ -4,6 +4,7 @@ from collections import Counter
 
 import ezdxf
 import pytest
+from sinteticos import dwg, lamina_en_bloque
 from test_aprender import aprobar_casa
 from test_diseno import campos_de_plano, casa  # noqa: F401
 from test_recintos import planta_dxf, procesar  # noqa: F401
@@ -14,7 +15,8 @@ from electricos.diseno.historico import con_retoques, cuentas, de_plano
 from electricos.diseno.plano import escribir_electrico
 from electricos.extract.electrico import altura_de, leer_archivo
 from electricos.extract.mapeo import cargar
-from electricos.flujo import base, conocimiento
+from electricos.flujo import base, conocimiento, trabajos
+from electricos.ingest.convertidor import LibreDwg
 
 CUADROS = ("E-CUADROS", "E-DETALLES", "E-UNIFILAR", "E-BORRADOR", "E-TEXTOS-LUCES", "E-TEXTOS-TOMAS")
 NOMBRES = {"E_TOMA": "BLOQUE12", "E_LUZ": "SPOT LED", "E_APAGADOR": "XT-1", "E_APAGADOR_3V": "XT-3", "E_TOMA_TV": "TOMA TV", "E_TELECOM": "RJ45",
@@ -141,13 +143,40 @@ def test_planos_que_no_alcanzan(planta_dxf):  # noqa: F811
     assert c is None and r["motivo"] == "sin-simbolos" and r["cuartos"] >= 3
 
 
+def test_laminas_en_un_bloque_al_doble_y_sin_nombres(casa, tmp_path):  # noqa: F811
+    lamina_en_bloque(*casa).saveas(tmp_path / "l.dxf")
+    lectura, p = leer_archivo(tmp_path / "l.dxf", "archivo-1"), casa[1]
+    assert {n.metros_por_unidad.valor for n in lectura.planta.niveles} == {0.5}, "las puertas dicen que está al doble"
+    c, r = de_plano("x", lectura, {})
+    assert r["motivo"] is None and "parcial" not in r and r["cuartos"] >= 2
+    puestos, dibujados = (Counter(d.tipo for d in x.dispositivos) for x in (c.final, p))
+    # Los de los cuartos abiertos (la terraza, la cochera) no tienen dónde ir si nadie dijo que son cuartos.
+    assert puestos["luz"] >= 0.85 * dibujados["luz"] and puestos["toma"] >= 0.7 * dibujados["toma"] and puestos["apagador"] == dibujados["apagador"]
+    assert {d.altura_m.valor for d in c.final.dispositivos if d.tipo == "toma"} == {0.4}
+    deducidos = [x.tipo for x in lectura.planta.recintos if x.tipo.valor]
+    assert deducidos and all(t.estado == "revisar" for t in deducidos)
+    assert "bano" in {t.valor for t in deducidos} and {t.valor for t in deducidos} <= {x.tipo.valor for x in p.recintos}
+
+
+def test_sin_cuartos_se_aprenden_las_alturas(electrico, tmp_path):
+    doc = ezdxf.readfile(otra_oficina(electrico[0], tmp_path / "o.dxf"))
+    for e in list(doc.modelspace()):
+        if e.dxf.layer != "SIMBOLOGIA" and not e.dxf.layer.startswith("E-"):
+            doc.modelspace().delete_entity(e)
+    doc.saveas(tmp_path / "s.dxf")
+    c, r = de_plano("x", leer_archivo(tmp_path / "s.dxf", "archivo-1"), {})
+    assert (r["motivo"], r["parcial"], c.alturas["apagador"]) == (None, "sin-cuartos", 1.2)
+    [s] = [s for s in sugerir([c, c, c], Criterios()) if s.clave == "altura:apagador"]
+    assert s.dato["valor"] == 1.2 and s.despues < s.antes and cuentas([c]) == []
+
+
 def test_nombres_y_alturas():
     m = cargar()
     esperado = {
         "TOMACORRIENTE DOBLE CON POLO A TIERRA, 120 VCA, CON PROTECCION CONTRA FALLA A TIERRA": "toma", "LUMINARIA DE PARED TIPO LED, 15 W": "luz-pared",
         "SALIDA ESPECIAL PARA COCINA, 240 VCA, 50 AMP": "salida-equipo", "SALIDA PARA TELECOMUNICACIONES (VOZ o DATOS)": "telecom",
         "TABLERO DE DISTRIBUCION ELECTRICA": "tablero", "MEDIDOR DE ENERGIA ELECTRICA, 240V": "medidor", "LAMPARA DE EMERGENCIA": "ninguno",
-        "DETECTOR INTELIGENTE DE HUMO": "detector-humo", "S3": "apagador-3v", "TOMA INTEMPERIE WP": "toma-exterior", "SILLA": None, "ESCRITORIO": None}
+        "DETECTOR INTELIGENTE DE HUMO": "detector-humo", "SENSOR DE HUMO": "detector-humo", "SENSOR DE CONTACTO MAGNETICO": "ninguno", "S3": "apagador-3v", "TOMA INTEMPERIE WP": "toma-exterior", "SILLA": None, "ESCRITORIO": None}
     assert {k: m.simbolo(k) for k in esperado} == esperado
     assert [altura_de(t) for t in ("A 0.30mts S.N.P.T.", "h=1,10 m", "a 30 cm", "ALTURA A DEFINIR", "120 VCA, 15 AMP")] == [0.3, 1.1, 0.3, None, None]
     assert m.capa_electrica("E-LUCES") and m.capa_electrica("Tomacorrientes") and not m.capa_electrica("E-MUROS") and not m.capa_electrica("MOBILIARIO")
@@ -193,6 +222,46 @@ def test_subir_planos_sin_proyecto(web, cfg, equipo, electrico, tmp_path):  # no
     s = next(s for s in web.get(aprendido).json()["sugerencias"] if s.get("tipo") == "apagador")
     assert web.post(aprendido, json={"accion": "adoptar", "huella": s["huella"]}).status_code == 201
     assert not [s for s in web.get(aprendido).json()["sugerencias"] if s.get("tipo") == "apagador"]
+
+
+def test_lo_leido_con_un_lector_anterior_se_vuelve_a_leer(web, cfg, equipo, electrico):  # noqa: F811
+    ruta = f"/api/equipos/{equipo}/conocimiento"
+    web.post(f"{ruta}/archivos", files={"archivo": ("casa.dxf", electrico[0].read_bytes())})
+    procesar(cfg)
+    leer = lambda: len(filas(cfg, "SELECT 1 FROM trabajos WHERE tipo = 'leer'"))  # noqa: E731
+
+    def arrancar():
+        with base.conectar(cfg.base_datos) as con:
+            trabajos.completar(con)
+    arrancar()
+    assert leer() == 1, "ya está al día"
+    with base.conectar(cfg.base_datos) as con:
+        con.execute("UPDATE lecturas SET resultado = (resultado::jsonb - 'version')::text")
+    arrancar()
+    arrancar()
+    assert leer() == 2
+    with base.conectar(cfg.base_datos) as con:
+        con.execute("UPDATE trabajos SET estado = 'fallido' WHERE estado = 'pendiente'")
+    arrancar()
+    assert leer() == 2, "si falla no se repite en cada arranque"
+
+
+@pytest.mark.skipif(not LibreDwg().disponible(), reason="falta Node o convertidor/node_modules")
+def test_un_dwg_que_esperaba_se_abre_solo(web, cfg, equipo, monkeypatch):  # noqa: F811
+    p = crear(web)
+    a = web.post(f"/api/proyectos/{p}/archivos", data={"rol": "arquitectonico"}, files={"archivo": ("casa.dwg", dwg())}).json()["id"]
+    with monkeypatch.context() as m:
+        m.setenv("ELECTRICOS_CONVERTIDOR", "/no-existe")
+        procesar(cfg)
+        with base.conectar(cfg.base_datos) as con:
+            trabajos.completar(con)
+        assert not trabajos.procesar_uno(cfg), "sin convertidor no se insiste"
+    assert web.get(f"/api/archivos/{a}/diagnostico").json()["estado"] == "necesita_dxf"
+    with base.conectar(cfg.base_datos) as con:
+        trabajos.completar(con)
+    procesar(cfg)
+    assert web.get(f"/api/archivos/{a}/diagnostico").json()["estado"] == "leido"
+    assert len(web.get(f"/api/proyectos/{p}/recintos").json()["recintos"]) == 5
 
 
 def test_un_reservado_no_se_lee(web, cfg, equipo, electrico):  # noqa: F811

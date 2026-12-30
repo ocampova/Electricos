@@ -49,6 +49,29 @@ def radios_de_puerta(doc: Drawing) -> list[float]:
     return _radios(doc.modelspace(), frozenset())
 
 
+def puertas_ampliadas(doc: Drawing) -> tuple[str, float, int, float] | None:
+    """Una casa insertada a otro tamaño (al doble, para que la lámina quede a cierta escala): (unidad, ampliación, puertas, proporción)."""
+    grupos: dict[float, list[float]] = defaultdict(list)
+
+    def ver(entidades: Iterable[DXFEntity], ampliacion: float, nivel: int) -> None:
+        for e in entidades:
+            if es_abatimiento(e):
+                grupos[round(ampliacion, 3)].append(e.dxf.radius)
+            elif isinstance(e, Insert) and nivel < 6 and e.dxf.name in doc.blocks and math.isclose(abs(e.dxf.xscale), abs(e.dxf.yscale), rel_tol=0.01):
+                bloque = doc.blocks[e.dxf.name]
+                if 1 <= len(hojas := [x.dxf.radius for x in bloque if es_abatimiento(x)]) <= 2:  # la puerta misma: su escala le da el ancho
+                    grupos[round(ampliacion, 3)].extend(r * abs(e.dxf.xscale) for r in hojas)
+                else:
+                    ver(bloque, ampliacion * abs(e.dxf.xscale), nivel + 1)
+    ver(doc.modelspace(), 1.0, 0)
+    mejor = None
+    for k, radios in grupos.items():
+        unidad, n, proporcion = unidad_por_puertas([r for r in radios if r > max(radios) / 5])  # los arcos chicos son de muebles y símbolos
+        if unidad and k not in (0.0, 1.0) and n >= 4 and proporcion >= 0.7 and (mejor is None or n > mejor[2]):
+            mejor = unidad, k, n, proporcion
+    return mejor
+
+
 def unidad_por_puertas(radios: list[float]) -> tuple[str | None, int, float]:
     """Unidad en la que los arcos miden como puertas reales: (unidad, arcos a favor, proporción)."""
     votos = Counter(u for r in radios for u, f in METROS_POR_UNIDAD.items()

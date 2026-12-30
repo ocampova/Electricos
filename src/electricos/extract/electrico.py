@@ -19,9 +19,11 @@ from electricos.diseno.catalogo import catalogo
 from electricos.extract.extraccion import Extraccion, _escala, reconocer
 from electricos.extract.mapeo import cargar, normalizar
 from electricos.extract.planta import _vertices
+from electricos.extract.sueltos import INTEMPERIE, abrir_laminas, juntar_simbolos
 from electricos.ingest.lectura import abrir
 from electricos.modelo import Modelo
 
+VERSION = 2  # sube cuando el lector reconoce más: los planos ya subidos se vuelven a leer
 TAMANO_M = (0.04, 1.6)  # lo que puede medir un símbolo; lo mayor es un plano metido en un bloque
 PROFUNDIDAD = 3
 MAX_SIMBOLOS = 6000
@@ -39,6 +41,11 @@ DE_CIRCUITO = ("CIRCUITO", "CIRC", "CTO", "CKT", "CIRCUIT")
 # Una fila del cuadro del tablero: el número, "ILUMINACION INTERIOR" y sus valores.
 FILA_LUCES = re.compile(r"^(?:(\d{1,2})\s+)?(?:circuitos? (?:de )?)?(?:ilumina|alumbra|luces|luminaria|lampara)(?!.*(?:emergencia|minima))")
 NUMERO = re.compile(r"^(?:c(?:to|irc)?\.?\s*-?\s*)?\d{1,2}(?:\s*[-,y]\s*\d{1,2})*$")
+
+
+# Lo que se escribe junto a una salida especial dice en qué cuarto está.
+PISTAS = {"SEC": "cuarto-pilas", "SECADORA": "cuarto-pilas", "LAV": "cuarto-pilas", "LAVADORA": "cuarto-pilas",
+          "HOR": "cocina", "HORNO": "cocina", "COC": "cocina", "COCINA": "cocina", "SALIDA EXTRACTOR": "cocina"}
 
 
 class Forma(Modelo):
@@ -66,6 +73,7 @@ class Simbolo(Modelo):
 
 
 class LecturaElectrica(Modelo):
+    version: int = Field(default=1, description="Con qué versión del lector se hizo.")
     planta: Extraccion
     formas: list[Forma]
     simbolos: list[Simbolo]
@@ -152,7 +160,9 @@ def _tipo_por_nombre(nombre: str, electrica: bool) -> str | None:
 def leer(doc: Drawing, archivo_id: str) -> LecturaElectrica:
     m, metros = cargar(), _escala(doc, None).valor
     if not metros:
-        return LecturaElectrica(planta=reconocer(doc, archivo_id), formas=[], simbolos=[])
+        return LecturaElectrica(version=VERSION, planta=reconocer(doc, archivo_id), formas=[], simbolos=[])
+    abrir_laminas(doc, metros, m)
+    juntar_simbolos(doc, metros, m)
     rotulos = []  # (texto, x, y)
     cache, vistos, textos = bbox.Cache(), [], []  # (bloque, clave, x, y, tamaño, eléctrica, altura, id, circuito)
     dibujos: dict[str, tuple[str, str]] = {}
@@ -196,7 +206,7 @@ def leer(doc: Drawing, archivo_id: str) -> LecturaElectrica:
     ver(list(doc.modelspace()), None, 0)
     for e in quitar:  # los cuartos se buscan sin la instalación encima
         doc.modelspace().delete_entity(e)
-    planta = reconocer(doc, archivo_id, metros)
+    planta = reconocer(doc, archivo_id, metros, pistas=[(k, x, y) for t, x, y, _ in textos if (k := PISTAS.get(t.upper()))])
 
     def clave_de(bloque: str, nombre: str) -> str:
         if bloque not in dibujos:
@@ -216,7 +226,7 @@ def leer(doc: Drawing, archivo_id: str) -> LecturaElectrica:
         alturas = {altura_de(t) for t in dichos}
         if dichos:
             descripcion = dichos[0]
-            if not PROPIO.match(clave):  # la simbología del plano manda sobre un nombre de bloque
+            if not PROPIO.match(clave) and clave != normalizar(INTEMPERIE):  # la simbología del plano manda sobre un nombre de bloque
                 tipo, segun = m.simbolo(descripcion), "simbología"
         if len(formas) >= MAX_FORMAS:
             break
@@ -228,7 +238,7 @@ def leer(doc: Drawing, archivo_id: str) -> LecturaElectrica:
         simbolos += [Simbolo(forma=len(formas) - 1, x=round(v[2], 6), y=round(v[3], 6), altura_m=v[7], id=v[8], circuito=v[9]) for v in vs if not afuera(v[2], v[3]) or tipo == "medidor"]
     _alturas_escritas(simbolos, formas, textos, metros)
     _circuitos_escritos(simbolos, rotulos, metros)
-    return LecturaElectrica(planta=planta, formas=formas, simbolos=simbolos, luces_en_cuadro=_luces_en_cuadro(textos))
+    return LecturaElectrica(version=VERSION, planta=planta, formas=formas, simbolos=simbolos, luces_en_cuadro=_luces_en_cuadro(textos))
 
 
 def _numero(texto: str | None) -> float | None:

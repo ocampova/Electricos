@@ -13,11 +13,11 @@ function Nuevo({ equipo, cerrar }: { equipo: string; cerrar?: () => void }) {
   const elegir = (lista: FileList | null) => {
     const nuevos = [...(lista ?? [])];
     if (!nuevos.length) return;
-    const malo = nuevos.find((a) => !/\.dxf$/i.test(a.name));
-    setError(malo ? `${malo.name} no es un DXF.` : null);
+    const malo = nuevos.find((a) => !/\.(dxf|dwg)$/i.test(a.name));
+    setError(malo ? `${malo.name} no es un DWG ni un DXF.` : null);
     if (malo) return;
     setPlanos(nuevos);
-    if (!nombre.trim()) setNombre(nuevos[0].name.replace(/\.dxf$/i, "").replace(/[_-]+/g, " ").trim().replace(/^./, (x) => x.toUpperCase()));
+    if (!nombre.trim()) setNombre(nuevos[0].name.replace(/\.(dxf|dwg)$/i, "").replace(/[_-]+/g, " ").trim().replace(/^./, (x) => x.toUpperCase()));
   };
   const crear = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -42,11 +42,11 @@ function Nuevo({ equipo, cerrar }: { equipo: string; cerrar?: () => void }) {
         onDrop={(e) => { e.preventDefault(); setEncima(false); elegir(e.dataTransfer.files); }}>
         {planos.length ? <FileCheck className="bien" aria-hidden /> : <Upload aria-hidden />}
         <p>
-          {planos.length ? <strong>{planos.map((a) => a.name).join(", ")}</strong> : <><strong>Plano arquitectónico en DXF</strong><br />Arrástrelo aquí o elíjalo. <a href="#/ayuda">¿Cómo saco el DXF?</a></>}
+          {planos.length ? <strong>{planos.map((a) => a.name).join(", ")}</strong> : <><strong>Plano arquitectónico en DWG o DXF</strong><br />Arrástrelo aquí o elíjalo. <a href="#/ayuda">¿Qué archivos sirven?</a></>}
         </p>
         <label className="boton">
           {planos.length ? "Cambiar" : "Elegir archivo"}
-          <input type="file" accept=".dxf" multiple onChange={(e) => { elegir(e.target.files); e.target.value = ""; }} />
+          <input type="file" accept=".dxf,.dwg" multiple onChange={(e) => { elegir(e.target.files); e.target.value = ""; }} />
         </label>
       </div>
       <label>

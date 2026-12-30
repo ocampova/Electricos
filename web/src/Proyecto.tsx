@@ -10,7 +10,7 @@ function Subir({ p, cargar, fallo }: { p: Proyecto; cargar: () => Promise<void>;
   return (
     <Subida
       titulo={p.archivos.length ? "Agregar planos" : "Suba el primer plano"}
-      ayuda={`${p.uso === "operacion" ? "Solo el arquitectónico. " : ""}Arrastre aquí los archivos DXF, o elíjalos.`}
+      ayuda={`${p.uso === "operacion" ? "Solo el arquitectónico. " : ""}Arrastre aquí los archivos DWG o DXF, o elíjalos.`}
       principal={!p.archivos.length}
       subir={(a, avance) => subirArchivo(`/proyectos/${p.id}/archivos`, a, avance, rol)}
       listo={cargar}

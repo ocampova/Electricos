@@ -122,6 +122,9 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 111 | Cada medidor lleva como mínimo una protección de 100 A | Es lo que trae el proyecto real que se tomó de ejemplo |
 | 112 | Los tableros iguales salen en un solo cuadro, con la mayor longitud | Así lo hacen los planos reales, y es el caso más desfavorable |
 | 113 | No se puede guardar un dispositivo de un apartamento en el circuito de otro: bloquea la aprobación | Es lo que pide 210.25 |
+| 114 | El DWG se convierte a DXF con LibreDWG en WebAssembly, como programa aparte | Las oficinas trabajan en DWG. Es GPL-3.0: por eso corre en su propio proceso y no se mezcla con el código del programa |
+| 115 | De un plano que no se lee completo se aprende lo que sí se entendió, y la página dice qué faltó | Descartarlo entero desperdicia planos buenos |
+| 116 | Al subir la versión del lector, los planos ya subidos se vuelven a leer solos | Nadie tiene que volver a subirlos |
 
 ## Verificado en documentación o código oficial
 
@@ -140,6 +143,7 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | Tema | Por qué | Cuándo hace falta |
 |---|---|---|
 | Valores de la norma contra el libro oficial | No es de acceso abierto | Antes de aprobar reglas |
-| Licencia de ODA File Converter para uso en servidor | El sitio está bloqueado en este entorno | Antes de instalarlo en Railway |
-| Que XDATA sobreviva la conversión a DWG y la edición en AutoCAD | Requiere ODA y un archivo real | Al agregar DWG |
+| Licencia de ODA File Converter para uso en servidor | El sitio está bloqueado en este entorno | Solo si LibreDWG no alcanza |
+| Que XDATA sobreviva la edición en AutoCAD y la vuelta desde DWG | Requiere un archivo guardado por AutoCAD | Al recibir el primer plano final en DWG |
+| Leer un DWG guardado por AutoCAD | Solo se probó con archivos hechos por otro programa | Con el primer DWG real |
 | Un cambio hecho por el modelo real | El primer pedido leyó bien la casa y contestó, pero no cambió nada | Con el próximo pedido desde la web |

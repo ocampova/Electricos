@@ -7,11 +7,12 @@ El programa aprende cómo resuelve una casa cada equipo. Aprende de dos fuentes:
 
 ## Subir planos ya hechos
 
-En **Base de conocimiento**, arrastrar los DXF: uno por casa. Cada archivo tiene que cumplir esto:
+En **Base de conocimiento**, arrastrar los planos en DWG o DXF: uno por casa. El programa aprovecha lo que traiga cada uno.
 
-- Ser DXF. Un DWG se guarda, pero no se puede leer.
-- Traer la casa dibujada con los nombres de los cuartos. Si es una referencia externa, hay que unirla al archivo.
-- Tener los símbolos como bloques.
+- **Cuartos sin nombre:** los deduce por lo que tienen adentro (un inodoro, una cama, la salida de la secadora). Si no hay seguridad, el cuarto queda sin nombre y se aprende lo demás.
+- **Láminas metidas en un bloque, o ampliadas:** las abre y saca la escala del ancho de las puertas.
+- **Símbolos en líneas sueltas:** los vuelve a juntar y los busca en la simbología del plano. Reconoce los que son un círculo con algo, los apagadores con una S y el tablero.
+- **Sin cuartos:** si la casa no se pudo leer (por ejemplo, es una referencia externa sin unir), aprende las alturas que dice la simbología.
 
 Para aprender cuántas luces van en cada circuito, el plano necesita una de estas dos cosas:
 
@@ -26,7 +27,7 @@ Si un símbolo no se reconoce, la página muestra su dibujo y pregunta qué es. 
 
 ## Dar por entregado
 
-Es el último paso de un proyecto y lo hace quien administra el equipo. Si el plano se retocó en AutoCAD, se sube el DXF final y también se aprende de esos retoques. El proyecto queda cerrado hasta que se reabra.
+Es el último paso de un proyecto y lo hace quien administra el equipo. Si el plano se retocó en AutoCAD, se sube el archivo final y también se aprende de esos retoques. El proyecto queda cerrado hasta que se reabra.
 
 ## Cómo aprende
 
@@ -45,10 +46,11 @@ Desde la terminal: `electricos leer-electrico plano.dxf` muestra qué se reconoc
 
 ## Limitaciones
 
-- No se ha probado con un plano real de una oficina. Es probable que haya que ajustar los nombres de `src/electricos/extract/base.yaml`.
-- No reconoce símbolos explotados en líneas sueltas.
+- Se ha probado con un solo plano real, y no todos sus cuartos quedaron con nombre. Es probable que haya que ajustar los nombres de `src/electricos/extract/base.yaml`.
+- Un símbolo explotado que no es un círculo, un apagador con S ni un tablero no se reconoce.
+- Un espacio abierto y sin nombre, como una cochera, no cuenta como cuarto.
 - De los circuitos solo lee cuántos son de luces. No lee calibres ni protecciones.
 - Un cuadro pegado como imagen no se puede leer.
 - Si el plano no dice la altura, no la supone como costumbre.
-- El DXF final solo se compara si el proyecto tiene un único plano arquitectónico.
+- El plano final solo se compara si el proyecto tiene un único plano arquitectónico.
 - Aprende de las 40 casas más recientes y prueba cada sugerencia en 16.

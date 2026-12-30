@@ -24,10 +24,10 @@ function frase(c: Costumbre, tipos: Record<string, string>): string {
 }
 
 const MOTIVOS: Record<NonNullable<Conocido["motivo"]>, string> = {
-  "sin-dxf": "Es un DWG. Sáquelo como DXF y súbalo de nuevo.",
-  ilegible: "El archivo está dañado o no es un DXF.",
+  "sin-dxf": "No se pudo abrir este DWG. Guárdelo como DXF en AutoCAD y súbalo de nuevo.",
+  ilegible: "El archivo está dañado o no es un plano de AutoCAD.",
   "sin-escala": "No se pudo saber la escala del plano.",
-  "sin-cuartos": "No se reconocieron cuartos con nombre. La casa tiene que venir dibujada en el mismo archivo, no como referencia externa.",
+  "sin-cuartos": "No se encontraron los cuartos de la casa. Si el plano la trae de otro archivo (referencia externa), hay que unirla.",
   "sin-simbolos": "No se reconocieron símbolos eléctricos sobre los cuartos.",
 };
 
@@ -37,6 +37,7 @@ function leido(c: Conocido): [LucideIcon, string, string] {
   if (c.estado === "fallido") return [CircleX, "bloquea", c.tipo === "entregado" ? "No se pudo leer el plano final" : "No se pudo leer"];
   if (c.motivo) return [TriangleAlert, "atencion", "Todavía no sirve para aprender"];
   if (!c.usar) return [CircleX, "neutro", "No se usa"];
+  if (c.parcial) return [TriangleAlert, "atencion", "Se aprende una parte"];
   return [CircleCheck, "bien", "Se usa para aprender"];
 }
 
@@ -51,8 +52,9 @@ function Plano({ c, usar, repetir }: { c: Conocido; usar: (usar: boolean) => voi
           <strong>{c.nombre}</strong>
         </a>
         <span className="menor">{c.tipo === "entregado" ? "Casa entregada" : "Plano subido"} el {fecha(c.cuando)}</span>
-        {(c.cuartos > 0 || c.dispositivos > 0) && <span>{contar(c.cuartos, "cuarto", "cuartos")}, {contar(c.dispositivos, "dispositivo", "dispositivos")}{c.circuitos_luz ? `, ${contar(c.circuitos_luz, "circuito de luces", "circuitos de luces")}` : ""}</span>}
+        {(c.cuartos > 0 || c.dispositivos > 0) && <span>{contar(c.cuartos, "cuarto reconocido", "cuartos reconocidos")}, {contar(c.dispositivos, "dispositivo", "dispositivos")}{c.circuitos_luz ? `, ${contar(c.circuitos_luz, "circuito de luces", "circuitos de luces")}` : ""}</span>}
         {listo && c.motivo && <span className="menor">{MOTIVOS[c.motivo]}</span>}
+        {listo && c.parcial && <span className="menor">Se aprende a qué altura va cada cosa. {MOTIVOS[c.parcial]}</span>}
         {c.error && c.estado === "fallido" && <span className="bloquea">{c.error}</span>}
         {listo && c.con_final && <span className="menor">{c.retoques ? "Incluye los retoques del plano final." : "El plano final no se pudo comparar. Se aprende de lo aprobado aquí."}</span>}
         {listo && !!c.desconocidos && <span className="menor">{contar(c.desconocidos, "símbolo sin reconocer", "símbolos sin reconocer")}</span>}
@@ -148,7 +150,7 @@ export function BaseConocimiento({ id, admin, fallo }: { id: string; admin: bool
       </p>
       <Subida
         titulo={b.planos.length ? "Agregar planos ya hechos" : "Suba sus planos ya hechos"}
-        ayuda="Arrastre aquí todos los DXF eléctricos que tenga, uno por casa. La casa debe venir dibujada en el mismo archivo."
+        ayuda="Arrastre aquí todos los planos eléctricos que tenga, en DWG o DXF, uno por casa."
         principal={!b.planos.length}
         subir={(archivo, avance) => subirArchivo(`/equipos/${id}/conocimiento/archivos`, archivo, avance)}
         listo={cargar}

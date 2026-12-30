@@ -1,4 +1,6 @@
 """Convierte la lectura de un plano en niveles, recintos, aberturas y muebles del contrato."""
+import math
+from collections import Counter
 from pathlib import Path
 
 import shapely
@@ -72,6 +74,10 @@ def _escala(doc: Drawing, indicada: float | None) -> Dato[Positivo]:
         return Dato[Positivo](valor=geo.METROS_POR_UNIDAD[u.estimada], confianza=u.proporcion,
                               estado="revisar" if u.estado == "contradice" else "detectado",
                               origen=f"el ancho de {u.puertas_usadas} puertas")
+    if a := geo.puertas_ampliadas(doc):
+        unidad, veces, n, proporcion = a
+        return Dato[Positivo](valor=round(geo.METROS_POR_UNIDAD[unidad] / veces, 9), confianza=round(proporcion, 2), estado="revisar",
+                              origen=f"el ancho de {n} puertas: la casa está dibujada a {veces:g} veces su tamaño")
     if u.declarada:
         return Dato[Positivo](valor=geo.METROS_POR_UNIDAD[u.declarada], estado="revisar", origen="la unidad declarada en el archivo")
     return Dato[Positivo](valor=None, estado="revisar", origen="sin datos")
@@ -113,8 +119,91 @@ def _contrato(v: Vista, nivel: str) -> Extraccion:
     return e
 
 
-def reconocer(doc: Drawing, archivo_id: str, metros_por_unidad: float | None = None) -> Extraccion:
-    """Un nivel por cada dibujo separado del modelo que tenga recintos."""
+# Qué cuarto es por lo que tiene adentro. Los que faltan salen en varios.
+POR_MUEBLE = {"inodoro": "bano", "ducha": "bano", "cama": "dormitorio", "lavadora": "cuarto-pilas", "secadora": "cuarto-pilas", "pila": "cuarto-pilas",
+              "cocina": "cocina", "refrigeradora": "cocina", "vehiculo": "cochera", "comedor": "comedor", "sofa": "sala"}
+CAMA_M = (0.9, 1.85, 2.15)  # el ancho menor, y el largo mínimo y máximo
+COCINA_MAX_M2 = 25  # más grande es un solo ambiente con la sala y el comedor
+
+
+def _casas(v: Vista) -> list[list]:
+    """Los cuartos de cada casa. Un detalle o una tabla también encierran espacios, pero no tienen puertas ni ventanas."""
+    if not v.recintos:
+        return []
+    zonas = shapely.get_parts(shapely.union_all([r.poligono.buffer(0.5) for r in v.recintos]))
+    salida = []
+    for z in zonas:
+        suyos = [r for r in v.recintos if z.contains(r.poligono.representative_point())]
+        if len(suyos) >= 3 and sum(a.tipo != "vano" and z.intersects(shapely.LineString([a.a, a.b])) for a in v.aberturas) >= 2:
+            salida.append(suyos)
+    return salida
+
+
+def _tiene_cama(cuarto: Polygon, rayas: list) -> bool:
+    """Un rectángulo del tamaño de una cama, con espacio alrededor."""
+    if cuarto.area < 6:
+        return False
+    dentro = cuarto.buffer(0.02)
+    suyas = [r for r in rayas if CAMA_M[0] <= math.dist(r[:2], r[2:]) <= CAMA_M[2] and dentro.covers(shapely.LineString([r[:2], r[2:]]))]
+    lados = shapely.union_all([shapely.LineString([r[:2], r[2:]]).buffer(0.06) for r in suyas]) if len(suyas) >= 4 else None
+    for i, r in enumerate(suyas):
+        a, b = sorted((r[:2], r[2:]))
+        for s in suyas[i + 1:]:
+            c, d = sorted((s[:2], s[2:]))
+            largo, alto = math.dist(a, b), math.dist(a, c)
+            menor, mayor = sorted((largo, alto))
+            if not (menor >= CAMA_M[0] and CAMA_M[1] <= mayor <= CAMA_M[2]) or abs(math.dist(b, d) - alto) > 0.1 or abs(math.dist(c, d) - largo) > 0.1:
+                continue
+            if abs(math.dist(a, d) - math.hypot(largo, alto)) > 0.1:  # no es un rectángulo
+                continue
+            cama = Polygon([a, b, d, c])
+            orillas = [shapely.LineString(x) for x in ((a, b), (b, d), (d, c), (c, a))]
+            libres = sum(o.centroid.distance(cuarto.exterior) >= 0.4 for o in orillas)
+            if libres >= 3 and cama.area < 0.5 * cuarto.area and all(o.intersection(lados).length > 0.8 * o.length for o in orillas):
+                return True
+    return False
+
+
+def _deducir(e: Extraccion, v: Vista, pistas: list[tuple[str, tuple[float, float]]]) -> None:
+    """Nombra los cuartos sin rótulo cuando lo que tienen adentro no deja duda."""
+    for i, r in enumerate(e.recintos):
+        if r.tipo.valor or r.tipo.origen != "sin nombre":
+            continue
+        forma = Polygon(r.poligono)
+        votos = Counter(POR_MUEBLE[m.tipo] for m in e.muebles if m.recinto_id == r.id and m.tipo in POR_MUEBLE)
+        votos.update(t for t, q in pistas if forma.buffer(0.1).contains(shapely.Point(q)))
+        if not votos and _tiene_cama(forma, v.rayas):
+            votos["dormitorio"] += 1
+        if len(votos) != 1 or (tipo := next(iter(votos))) == "cocina" and forma.area > COCINA_MAX_M2:
+            continue
+        e.recintos[i] = r.model_copy(update={"tipo": Dato[str](valor=tipo, estado="revisar", origen="lo que tiene adentro"),
+                                             "exterior": Dato[bool](valor=False, estado="revisar", origen=r.procedencia.metodo)})
+
+
+def _leer_casas(doc: Drawing, escala: float, caja: tuple, id_: str, pistas: list) -> list[tuple[str, tuple, Extraccion]]:
+    """Cada casa de un dibujo, leída otra vez sin los detalles y tablas de al lado: (id, región, lo leído)."""
+    v, salida = leer_planta(doc, escala, caja), []
+    casas = _casas(v)
+    if not casas:
+        return [(id_, caja, _contrato(v, id_))]
+    for i, suyos in enumerate(casas):
+        x0, y0, x1, y1 = shapely.union_all([r.poligono for r in suyos]).buffer(1.5).bounds
+        region = tuple(max(a, b) if k < 2 else min(a, b) for k, (a, b) in enumerate(
+            zip((caja[0] + x0 / escala, caja[1] + y0 / escala, caja[0] + x1 / escala, caja[1] + y1 / escala), caja)))
+        otra = leer_planta(doc, escala, region)
+        nombre = id_ if len(casas) == 1 else f"{id_}-{i + 1}"
+        e = _contrato(otra, nombre)
+        _deducir(e, otra, [(t, ((x - region[0]) * escala, (y - region[1]) * escala)) for t, x, y in pistas])
+        if e.recintos:
+            salida.append((nombre, region, e))
+    return salida
+
+
+def reconocer(doc: Drawing, archivo_id: str, metros_por_unidad: float | None = None, pistas: list[tuple[str, float, float]] | None = None) -> Extraccion:
+    """Un nivel por cada dibujo separado del modelo que tenga recintos.
+
+    Con `pistas` (un plano ya hecho, que nadie va a revisar) separa la casa de los detalles y deduce los cuartos sin nombre.
+    """
     total = Extraccion(niveles=[], recintos=[], aberturas=[], muebles=[])
     escala = _escala(doc, metros_por_unidad)
     msp = doc.modelspace()
@@ -130,6 +219,18 @@ def reconocer(doc: Drawing, archivo_id: str, metros_por_unidad: float | None = N
         nivel = Nivel(id=id_, archivo_id=archivo_id, nombre=f"Planta {len(total.niveles) + 1}", espacio="model",
                       region=(caja[:2], caja[2:]), metros_por_unidad=escala, origen_archivo=caja[:2], rotacion_grados=0)
         parte = Extraccion(niveles=[], recintos=[], aberturas=[], muebles=[])
+        if escala.valor and pistas is not None:
+            try:
+                for otro, region, e in _leer_casas(doc, escala.valor, caja, id_, pistas):
+                    if e.recintos:
+                        total.niveles.append(nivel.model_copy(update={"id": otro, "region": (region[:2], region[2:]), "origen_archivo": region[:2]}))
+                        for campo in ("recintos", "aberturas", "muebles", "avisos"):
+                            getattr(total, campo).extend(getattr(e, campo))
+                    else:
+                        vacios.append((nivel, e.avisos))
+            except PlantaMuyGrande:
+                vacios.append((nivel, [Aviso(nivel_id=id_, codigo="muy_grande")]))
+            continue
         if escala.valor:
             try:
                 parte = _contrato(leer_planta(doc, escala.valor, caja), id_)

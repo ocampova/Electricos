@@ -125,7 +125,7 @@ def ver(con: psycopg.Connection, equipo_id) -> dict:
         faltan = r.get("desconocidos", [])
         motivo = "sin-dxf" if f["lectura"] == "necesita_dxf" else "ilegible" if f["lectura"] == "ilegible" else r.get("motivo")
         filas.append({"tipo": "subido", **{k: f[k] for k in ("id", "proyecto_id", "nombre", "cuando", "usar", "miniatura", "estado", "error")},
-                      "cuartos": r.get("cuartos", 0), "dispositivos": r.get("dispositivos", 0), "motivo": motivo, "desconocidos": len(faltan)})
+                      "cuartos": r.get("cuartos", 0), "dispositivos": r.get("dispositivos", 0), "motivo": motivo, "parcial": r.get("parcial"), "desconocidos": len(faltan)})
         for x in faltan if f["usar"] else ():
             y = desconocidos.setdefault(x["clave"], {**x, "veces": 0, "planos": 0})
             y["veces"] += x["veces"]

@@ -3,7 +3,8 @@
 !uv.lock
 !src
 !web
-web/node_modules
+!convertidor
+**/node_modules
 web/dist
 **/__pycache__
 **/*.egg-info

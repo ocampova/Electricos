@@ -77,6 +77,6 @@ falta aprobar de nuevo.
 - Una planta alta grande lleva su propio tablero. Para varios apartamentos, vea [edificios](edificios.md).
 - Las rayas de conductores no cuentan los retornos de los apagadores.
 - Las instalaciones hechas antes de separar la iluminación deben proponerse de nuevo y aprobarse otra vez.
-- Solo DXF. El DWG necesita ODA, que no está instalado.
+- El plano que se entrega es DXF, también si el original era DWG.
 - La memoria de cálculo no compara curvas de protección y calcula el cortocircuito solo entre fases.
 - No comprueba el espacio de trabajo frente al tablero. Solo que no quede en un lugar prohibido.

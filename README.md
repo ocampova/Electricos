@@ -2,7 +2,7 @@
 
 Borradores de planos eléctricos para casas y edificios pequeños de apartamentos en Costa Rica. Un ingeniero siempre los revisa y corrige.
 
-**Estado: fase 6.** De un plano arquitectónico en DXF sale un borrador eléctrico con circuitos, cuadros y unifilar. Solo se ha
+**Estado: fase 6.** De un plano arquitectónico en DWG o DXF sale un borrador eléctrico con circuitos, cuadros y unifilar. Solo se ha
 probado con planos sintéticos y ninguna regla de cálculo está aprobada todavía.
 
 - [Plan](docs/plan.md)
@@ -17,6 +17,7 @@ probado con planos sintéticos y ninguna regla de cálculo está aprobada todav�
 
 ```bash
 uv sync --extra dev
+(cd convertidor && npm ci)                 # para abrir DWG; necesita Node
 uv run pytest                              # necesita Postgres instalado
 uv run electricos diagnosticar plano.dxf   # reporte sin servidor
 ```

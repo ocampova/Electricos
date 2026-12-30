@@ -22,7 +22,7 @@ function Entrega({ p, admin, cargar }: { p: Proyecto; admin: boolean; cargar: ()
   };
   const entregar = (archivo?: string) => pedir("POST", `/proyectos/${p.id}/entrega`, { archivo: archivo ?? null });
   const conFinal = (a: File) => hacer(async () => {
-    if (!/\.dxf$/i.test(a.name)) throw new Error("El plano final tiene que ser DXF");
+    if (!/\.(dxf|dwg)$/i.test(a.name)) throw new Error("El plano final tiene que ser DWG o DXF");
     const { id } = await subirArchivo(`/proyectos/${p.id}/archivos`, a, setAvance, "entregado");
     await entregar(id);
   });
@@ -40,13 +40,13 @@ function Entrega({ p, admin, cargar }: { p: Proyecto; admin: boolean; cargar: ()
   if (!admin) return <p>Cuando la casa esté terminada, quien administra el equipo la da por entregada y pasa a la {base}.</p>;
   return (
     <>
-      <p>Cierra el proyecto y lo pasa a la {base}. Si retocaron el plano en AutoCAD, suba el DXF final: así también se aprende de esos retoques.</p>
+      <p>Cierra el proyecto y lo pasa a la {base}. Si retocaron el plano en AutoCAD, suba el archivo final, en DWG o DXF: así también se aprende de esos retoques.</p>
       <div className="acciones">
         <button disabled={ocupado} onClick={() => hacer(() => entregar())}>Dar por entregado</button>
         <label className={`boton ${ocupado ? "apagado" : ""}`}>
           <Upload aria-hidden />
-          Entregar con el DXF final
-          <input type="file" accept=".dxf" disabled={ocupado}
+          Entregar con el plano final
+          <input type="file" accept=".dxf,.dwg" disabled={ocupado}
             onChange={(e) => {
               if (e.target.files?.[0]) conFinal(e.target.files[0]);
               e.target.value = "";
