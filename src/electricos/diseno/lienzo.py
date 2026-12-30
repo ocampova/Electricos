@@ -22,6 +22,16 @@ def al_archivo(n: Nivel) -> Transformar:
     return t
 
 
+def del_archivo(n: Nivel) -> Transformar:
+    """Al revés: de las unidades del archivo a los metros del nivel."""
+    f, giro = n.metros_por_unidad.valor, math.radians(n.rotacion_grados)
+
+    def t(q: Punto) -> Punto:
+        x, y = q[0] - n.origen_archivo[0], q[1] - n.origen_archivo[1]
+        return (x * math.cos(giro) + y * math.sin(giro)) * f, (y * math.cos(giro) - x * math.sin(giro)) * f
+    return t
+
+
 class Lienzo:
     """Dibuja en metros. `t` y `f` llevan a las unidades del archivo; `giro` es el del nivel."""
 
@@ -32,8 +42,8 @@ class Lienzo:
         """El mismo, con el origen en otro punto."""
         return Lienzo(self.doc, self.capas, self.estilo, lambda q: self.t((q[0] + dx, q[1] + dy)), self.f, self.giro)
 
-    def linea(self, *puntos: Punto, capa: str, cerrar: bool = False, grosor: int = -1, tipo: str = "Continuous") -> None:
-        self.msp.add_lwpolyline([self.t(q) for q in puntos], close=cerrar, dxfattribs=self._a(capa, lineweight=grosor, linetype=tipo))
+    def linea(self, *puntos: Punto, capa: str, cerrar: bool = False, grosor: int = -1, tipo: str = "Continuous", color: int = 256) -> None:
+        self.msp.add_lwpolyline([self.t(q) for q in puntos], close=cerrar, dxfattribs=self._a(capa, lineweight=grosor, linetype=tipo, color=color))
 
     def circulo(self, c: Punto, r: float, capa: str) -> None:
         self.msp.add_circle(self.t(c), r / self.f, dxfattribs=self._a(capa))
@@ -50,10 +60,14 @@ class Lienzo:
                           dxfattribs=self._a(capa, style=self.estilo, color=color, width=ancho)).set_placement(self.t(q), align=al)
 
     def simbolo(self, bloque: str, q: Punto, giro: float, capa: str, datos: dict[str, str] | None = None) -> None:
+        """`datos` incluye SIMBOLO, la letra que se ve; va derecha aunque el símbolo esté girado."""
         ref = self.msp.add_blockref(bloque, self.t(q), dxfattribs=self._a(capa, rotation=giro + math.degrees(self.giro)))
         ref.set_scale(1 / self.f)
         if datos:
             ref.add_auto_attribs(datos)
+            for a in ref.attribs:
+                if a.dxf.tag == "SIMBOLO":
+                    a.dxf.rotation, a.dxf.layer = math.degrees(self.giro), self.capas[capa]
 
     def _a(self, capa: str, **otros) -> dict:
         return {"layer": self.capas[capa], **otros}
@@ -79,34 +93,45 @@ def crear_estilo(doc: Drawing) -> str:
     return nombre
 
 
+def rotulo_de(tipo: str) -> str:
+    """La letra del símbolo en el plano."""
+    t = catalogo().tipos[tipo]
+    return "S" if t.clase == "apagador" else t.simbolo.texto or ""
+
+
 def crear_bloques(doc: Drawing, estilo: str) -> dict[str, str]:
     """Un bloque por tipo, en metros y en la capa 0 para que tome la capa de cada inserción."""
     bloques = {}
     for tipo, t in catalogo().tipos.items():
         nombre = _libre(lambda n: n in doc.blocks, f"E_{tipo.upper().replace('-', '_')}")
         b, s = doc.blocks.new(nombre), t.simbolo
-        _formas(b, s, estilo)
+        _formas(b, s)
         # Datos que se leen al tocar el símbolo en AutoCAD; no se dibujan.
         for i, dato in enumerate(("ID", "CIRCUITO", "ALTURA", "PROTECCION")):
             b.add_attdef(dato, (0, -0.1 * i), dxfattribs={"height": 0.08, "style": estilo, "flags": 1})
+        if s.texto:  # solo la S: que es de tres vías lo dice su rótulo
+            b.add_attdef("SIMBOLO", text=rotulo_de(tipo), dxfattribs={"layer": "0", "height": s.texto_alto, "style": estilo}).set_placement(s.texto_en, align=TA.MIDDLE_CENTER)
         bloques[tipo] = nombre
     return bloques
 
 
-def _formas(b, s: Simbolo, estilo: str) -> None:
+def _formas(b, s: Simbolo) -> None:
     for x in s.lineas:
         b.add_lwpolyline(list(zip(x[::2], x[1::2])), dxfattribs={"layer": "0"})
     for x, y, r in s.circulos:
         b.add_circle((x, y), r, dxfattribs={"layer": "0"})
     for x in s.rellenos:
         b.add_hatch(color=256, dxfattribs={"layer": "0"}).paths.add_polyline_path(list(zip(x[::2], x[1::2])), is_closed=True)
-    if s.texto:
-        b.add_text(s.texto, height=0.13, dxfattribs={"layer": "0", "style": estilo}).set_placement(s.texto_en, align=TA.MIDDLE_CENTER)
 
 
 def cajas(doc: Drawing) -> list[tuple[float, float, float, float]]:
     """Lo que ocupa cada entidad del modelo, en unidades del archivo."""
     return [(b.extmin.x, b.extmin.y, b.extmax.x, b.extmax.y) for b in bbox.multi_flat(doc.modelspace(), fast=True) if b.has_data]
+
+
+def textos(doc: Drawing) -> list[tuple[float, float, float, float]]:
+    """Lo que ocupa cada texto del original: nombres de cuartos, códigos de puertas y ventanas."""
+    return [(b.extmin.x, b.extmin.y, b.extmax.x, b.extmax.y) for b in bbox.multi_flat(doc.modelspace().query("TEXT MTEXT"), fast=True) if b.has_data]
 
 
 def espacio_libre(ocupado: list[tuple[float, float, float, float]], x: float, y0: float, y1: float, ancho: float, margen: float) -> float:

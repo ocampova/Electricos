@@ -1,6 +1,6 @@
 # Lo que se puede poner en el plano y cómo se dibuja. Medidas en metros, para verse bien a escala 1:50.
 # El símbolo se define con el muro en y = 0 y el cuarto hacia +y. Los de cielo se centran en el origen.
-#   lineas: [[x, y, x, y, ...]]   circulos: [[x, y, radio]]   rellenos: [[x, y, ...]]   texto: va al centro de `texto_en`
+#   lineas: [[x, y, x, y, ...]]   circulos: [[x, y, radio]]   rellenos: [[x, y, ...]]   texto: va derecho, con el centro en `texto_en`; `texto_alto` es su letra
 # altura_m: valor habitual, siempre "propuesto". Sin altura va en el cielo o la fija el equipo.
 
 capas:
@@ -14,7 +14,6 @@ capas:
   # Lo de luces y lo de tomacorrientes va aparte para que cada lámina muestre lo suyo.
   circuitos-luces: {nombre: E-CIRCUITOS-LUCES, color: 140}
   circuitos-tomas: {nombre: E-CIRCUITOS-TOMAS, color: 140}
-  control: {nombre: E-CONTROL, color: 8}
   textos-luces: {nombre: E-TEXTOS-LUCES, color: 7}
   textos-tomas: {nombre: E-TEXTOS-TOMAS, color: 7}
   cuadros: {nombre: E-CUADROS, color: 7}
@@ -39,7 +38,7 @@ tipos:
     muro: true
     capa: tomas
     altura_m: 1.1
-    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24], [-0.09, 0.27, 0.09, 0.27]]}
+    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24]], rellenos: [[-0.03, 0.025, 0.03, 0.025, 0.03, 0.195, -0.03, 0.195]]}
   toma-exterior:
     nombre: Tomacorriente para intemperie
     clase: toma
@@ -47,7 +46,7 @@ tipos:
     muro: true
     capa: tomas
     altura_m: 0.5
-    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24], [-0.12, 0, -0.12, 0.23, 0.12, 0.23, 0.12, 0]]}
+    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24]], texto: WP, texto_en: [0, 0.34]}
   toma-tv:
     nombre: Tomacorriente para televisor
     clase: toma
@@ -55,7 +54,7 @@ tipos:
     muro: true
     capa: tomas
     altura_m: 1.8
-    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24]], texto: TV, texto_en: [-0.2, 0.12]}
+    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24]], rellenos: [[-0.03, 0.025, 0.03, 0.025, 0.03, 0.195, -0.03, 0.195]], texto: TV, texto_en: [0, 0.34]}
   toma-240:
     nombre: Tomacorriente de 240 V
     clase: toma
@@ -71,7 +70,7 @@ tipos:
     muro: false
     capa: luces
     altura_m: null
-    simbolo: {circulos: [[0, 0, 0.12]], lineas: [[-0.18, 0, 0.18, 0], [0, -0.18, 0, 0.18]]}
+    simbolo: {circulos: [[0, 0, 0.1], [0, 0, 0.056]]}
   luz-pared:
     nombre: Luz de pared
     clase: luz
@@ -79,7 +78,7 @@ tipos:
     muro: true
     capa: luces
     altura_m: 2.0
-    simbolo: {circulos: [[0, 0.13, 0.09]], lineas: [[0, 0, 0, 0.04], [-0.064, 0.066, 0.064, 0.194], [-0.064, 0.194, 0.064, 0.066]]}
+    simbolo: {circulos: [[0, 0.19, 0.075]], lineas: [[-0.06, 0, -0.06, 0.03, 0.06, 0.03, 0.06, 0], [0, 0.03, 0, 0.3], [-0.11, 0.19, 0.11, 0.19]], rellenos: [[-0.028, 0.19, -0.02, 0.21, 0, 0.218, 0.02, 0.21, 0.028, 0.19, 0.02, 0.17, 0, 0.162, -0.02, 0.17]]}
   luz-emergencia:
     nombre: Lámpara de emergencia, 90 minutos
     clase: luz
@@ -95,7 +94,7 @@ tipos:
     muro: true
     capa: apagadores
     altura_m: 1.1
-    simbolo: {lineas: [[0, 0, 0, 0.06]], texto: S, texto_en: [0, 0.14]}
+    simbolo: {lineas: [[0, 0, 0, 0.05]], texto: S, texto_en: [0, 0.16], texto_alto: 0.22}
   apagador-3v:
     nombre: Apagador de tres vías
     clase: apagador
@@ -103,7 +102,7 @@ tipos:
     muro: true
     capa: apagadores
     altura_m: 1.1
-    simbolo: {lineas: [[0, 0, 0, 0.06]], texto: S3, texto_en: [0, 0.14]}
+    simbolo: {lineas: [[0, 0, 0, 0.05]], texto: S3, texto_en: [0, 0.16], texto_alto: 0.22}
   salida-equipo:
     nombre: Salida para equipo fijo
     clase: equipo
@@ -127,7 +126,7 @@ tipos:
     muro: true
     capa: telecom
     altura_m: 0.3
-    simbolo: {lineas: [[-0.1, 0.02, 0.1, 0.02, 0, 0.19, -0.1, 0.02]]}
+    simbolo: {rellenos: [[-0.1, 0, 0.1, 0, 0.1, 0.05, -0.1, 0.05], [-0.07, 0.17, 0.07, 0.17, 0, 0.05]]}
   caja-telecom:
     nombre: Entrada de telecomunicaciones
     clase: telecom
@@ -135,7 +134,7 @@ tipos:
     muro: true
     capa: telecom
     altura_m: 1.5
-    simbolo: {lineas: [[-0.16, 0, -0.16, 0.12, 0.16, 0.12, 0.16, 0, -0.16, 0]], texto: T, texto_en: [0, 0.06]}
+    simbolo: {lineas: [[-0.16, 0, -0.16, 0.12, 0.16, 0.12, 0.16, 0, -0.16, 0], [-0.16, 0, 0.16, 0.12], [-0.16, 0.12, 0.16, 0]], texto: PDT, texto_en: [0, 0.22]}
   medidor:
     nombre: Medidor
     clase: servicio

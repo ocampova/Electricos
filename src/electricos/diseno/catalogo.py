@@ -15,6 +15,7 @@ class Simbolo(Modelo):
     rellenos: list[list[float]] = []
     texto: str | None = None
     texto_en: tuple[float, float] = (0, 0)
+    texto_alto: float = 0.13
 
 
 class Tipo(Modelo):

@@ -16,7 +16,9 @@ from electricos.calc.base import area_por_planta, con_supuestos
 from electricos.calc.reglas import cargar
 from electricos.cli import main
 from electricos.diseno import cajetin, cuadros, detalles, paredes, telecom
-from electricos.diseno.asentar import CIELO, asentar, espacios, rutas
+from electricos.diseno.asentar import CIELO, asentar, espacios, rutas, TABLERO
+from electricos.diseno.control import control, letra
+from electricos.diseno.rotulos import Ocupado, alrededor, arco
 from electricos.diseno.catalogo import catalogo, clase
 from electricos.diseno.criterios import Casa, Criterios, _votos
 from electricos.diseno.cuadros import REVISAR
@@ -675,3 +677,94 @@ def test_cada_tuberia_lleva_sus_conductores():
     corta = Hoja()
     _marcas(corta, (0, 0), (0.3, 0), 3, "x")
     assert not corta.rayas, "en un tramo tan corto taparían los símbolos"
+
+
+# --- Los patrones de los planos de la oficina ---
+
+def test_una_sola_llegada_por_circuito(casa):
+    for lista in rutas(casa[1]).values():
+        assert [a for a, _, _ in lista].count(TABLERO) == 1 and len({b for _, b, _ in lista}) == len(lista)
+
+
+def test_letras_del_abecedario():
+    assert [letra(i) for i in (0, 11, 12, 15, 27, 28)] == ["A", "L", "LL", "Ñ", "Z", "A1"]
+
+
+def _con_apagadores(p, *apagadores):
+    """Tres luces en fila desde el tablero, a, b y c, y lo que las enciende: (id, tipo, x, luces)."""
+    luz = next(d for d in p.dispositivos if d.tipo == "luz")
+    luces = [luz.model_copy(update={"id": i, "posicion": (x, 0.0)}) for i, x in (("a", 0.0), ("b", 3.0), ("c", 6.0))]
+    nuevos = [luz.model_copy(update={"id": i, "tipo": t, "posicion": (x, 1.0), "controla": list(q), "circuito_id": luz.circuito_id}) for i, t, x, q in apagadores]
+    tramos = {luz.circuito_id: [(TABLERO, "a", 1.0), ("a", "b", 4.0), ("b", "c", 7.0)]}
+    return control(p.model_copy(update={"dispositivos": luces + nuevos}), tramos)
+
+
+def test_conductores_de_los_apagadores(casa):
+    """Fase, neutro y tierra van en toda la ruta; aquí se cuenta lo que agrega cada apagador."""
+    p = casa[1]
+    m = _con_apagadores(p, ("s1", "apagador", 0, "a"), ("s2", "apagador", 6, "bc"))
+    assert m.letras == {"a": "A", "b": "B", "c": "B"} and m.apagadores == {"s1": "A", "s2": "B"}
+    assert m.bajadas == {"s1": ("a", 3), "s2": ("c", 3)}, "fase, retorno y tierra"
+    assert m.retornos == {("b", "c"): 1}, "el retorno vuelve de c hasta b"
+    m = _con_apagadores(p, ("s1", "apagador-3v", 0, "abc"), ("s2", "apagador-3v", 6, "abc"))
+    assert m.apagadores == {"s1": "3A", "s2": "3A"} and m.bajadas == {"s1": ("a", 4), "s2": ("c", 4)}, "dos viajeros"
+    assert m.retornos == {("a", "b"): 3, ("b", "c"): 3}, "dos viajeros y el retorno"
+    m = _con_apagadores(p, ("s1", "apagador", 0, "ab"), ("s2", "apagador", 3, "ab"), ("s3", "apagador", 6, "c"))
+    assert m.letras == {"a": "A", "b": "A", "c": "B"}
+    assert _con_apagadores(p).letras == {}, "sin apagador no hay letra"
+
+
+def test_rotulos_como_los_de_la_oficina(dibujado):
+    _, plano, p = dibujado
+    msp = plano.modelspace()
+    m, luces = control(p, rutas(p)), [t.dxf.text for t in msp.query("TEXT[layer=='E-TEXTOS-LUCES']")]
+    for rotulo in {*m.letras.values(), *m.apagadores.values()}:
+        assert luces.count(rotulo) == [*m.letras.values(), *m.apagadores.values()].count(rotulo) + (rotulo == "A"), rotulo  # y la A de la simbología
+    llegadas = [t.dxf.text for x in ("LUCES", "TOMAS") for t in msp.query(f"TEXT[layer=='E-CIRCUITOS-{x}']")]
+    for c in p.circuitos:
+        assert llegadas.count(f"T1/ {'-'.join(map(str, c.posiciones))}") == (1 if any(d.circuito_id == c.id for d in p.dispositivos) else 0) + (c.posiciones == [1])
+    # La S se lee derecha aunque la pared esté girada, y va en la capa de su símbolo.
+    eses = [a for x in msp.query("INSERT[layer=='E-APAGADORES']") for a in x.attribs if a.dxf.tag == "SIMBOLO"]
+    assert eses and {(a.dxf.text, a.dxf.rotation, a.dxf.layer) for a in eses} == {("S", 0, "E-APAGADORES")}
+    altas = [t.dxf.text for t in msp.query("TEXT[layer=='E-TEXTOS-TOMAS']")]
+    assert altas.count("1,80 m S.N.P.T.") >= sum(d.tipo == "toma-tv" for d in p.dispositivos)
+    arriba = [t.dxf.text for t in plano.layout("E1 ILUMINACIÓN").query("TEXT")]
+    assert any(t.startswith("E1  PLANTA DE DISTRIBUCIÓN ELÉCTRICA, ") and t.endswith("(ILUMINACIÓN)") for t in arriba)
+    detalles_ = " ".join(t.dxf.text for t in msp.query("TEXT[layer=='E-DETALLES']"))
+    assert "CONEXIÓN DE APAGADORES" in detalles_ and "CONEXIÓN DE TOMACORRIENTES" in detalles_
+
+
+def test_apagador_en_la_otra_planta(con_dos, tmp_path):
+    """Una flecha en cada planta dice a dónde sigue la tubería."""
+    ruta, p = con_dos
+    baja, alta = p.niveles
+    luz = next(d for d in p.dispositivos if d.tipo == "luz" and d.nivel_id == alta.id)
+    s = next(d for d in p.dispositivos if d.tipo == "apagador" and d.nivel_id == baja.id)
+    otro = s.model_copy(update={"id": "X1", "tipo": "apagador-3v", "controla": [luz.id], "circuito_id": luz.circuito_id})
+    p = p.model_copy(update={"dispositivos": [*p.dispositivos, otro]})
+    escribir_electrico(ruta, p, "arq", salida := tmp_path / "e.dxf")
+    textos = [t.dxf.text for t in ezdxf.readfile(salida).modelspace().query("TEXT[layer=='E-CIRCUITOS-LUCES']")]
+    m = control(p, rutas(p))
+    assert f'SUBE A "{m.letras[luz.id]}"' in textos and f'BAJA A "S {m.apagadores["X1"]}"' in textos
+
+
+def test_tubo_mayor_si_no_caben_los_retornos(casa, tmp_path):
+    from types import SimpleNamespace
+
+    from electricos.calc.motor import Motor
+    from electricos.diseno.plano import _Planta
+    p = casa[1]
+    c = next(c for c in p.circuitos if c.uso == "iluminacion")
+    z = SimpleNamespace(p=p, motor=Motor(p.requisitos.servicio, con_supuestos(p.requisitos.condiciones)[0]))
+    assert _Planta.tubo_mayor(z, c.id, 3) == _Planta.tubo_mayor(z, c.id, 4) == "" and _Planta.tubo_mayor(z, c.id, 14).startswith("TUBO ")
+    assert _Planta.tubo_mayor(z, c.id, 900) == f"TUBO {cuadros.REVISAR}"
+
+
+def test_los_rotulos_buscan_lugar():
+    o = Ocupado()
+    lugares = alrededor((0, 0), 0.4, 0.1, 0.15)
+    assert o.mejor(lugares, 0.4, 0.1) == lugares[0]
+    assert o.mejor(lugares, 0.4, 0.1) == lugares[1], "el primero ya está tomado"
+    # Los puntos del arco pasan por donde lo dibuja el DXF.
+    q = arco((0, 0), (2, 0), 0.5)
+    assert q[0] == pytest.approx((0, 0)) and q[-1] == pytest.approx((2, 0)) and q[12] == pytest.approx((1, -0.5))

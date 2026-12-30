@@ -23,7 +23,7 @@ from electricos.extract.sueltos import INTEMPERIE, abrir_laminas, juntar_simbolo
 from electricos.ingest.lectura import abrir
 from electricos.modelo import Modelo
 
-VERSION = 3  # sube cuando el lector reconoce más: los planos ya subidos se vuelven a leer
+VERSION = 4  # sube cuando el lector reconoce más: los planos ya subidos se vuelven a leer
 TAMANO_M = (0.04, 1.6)  # lo que puede medir un símbolo; lo mayor es un plano metido en un bloque
 PROFUNDIDAD = 3
 MAX_SIMBOLOS = 6000

@@ -105,7 +105,8 @@ def _recto(a: Punto, b: Punto) -> float:
 
 
 def rutas(p) -> dict[str, list[tuple[str, str, float]]]:
-    """Por circuito, los tramos (desde, hasta, metros acumulados desde el tablero). Cada salida se une a la más cercana."""
+    """Por circuito, los tramos (desde, hasta, metros acumulados desde el tablero). Cada salida se une a la más cercana, y una
+    sola baja al tablero, como se dibuja y se construye."""
     piso = {n.id: i for i, n in enumerate(p.niveles)}
     lugar = {d.id: (d.nivel_id, d.posicion) for d in p.dispositivos}
     salida = {}
@@ -125,8 +126,8 @@ def rutas(p) -> dict[str, list[tuple[str, str, float]]]:
             metros[i] = metros[desde] + d
             tramos.append((desde, i, round(metros[i], 2)))
             for j in cerca:
-                if (e := lejos(i, j)) < cerca[j][0] - 1e-9:
-                    cerca[j] = e, i
+                if cerca[j][1] == TABLERO or lejos(i, j) < cerca[j][0] - 1e-9:
+                    cerca[j] = lejos(i, j), i
         salida[c.id] = tramos
     return salida
 

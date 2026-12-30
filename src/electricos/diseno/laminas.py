@@ -17,7 +17,7 @@ MARGEN = 15
 CABEZA = 28  # mm arriba para el título
 ESCALAS = (50, 75, 100, 125, 150, 200, 250, 500)
 OCULTAS = {"ILUMINACIÓN": ("tomas", "equipos", "telecom", "detectores", "circuitos-tomas", "textos-tomas"),
-           "TOMACORRIENTES": ("luces", "apagadores", "control", "circuitos-luces", "textos-luces")}
+           "TOMACORRIENTES": ("luces", "apagadores", "circuitos-luces", "textos-luces")}
 
 
 @dataclass(frozen=True)
@@ -50,7 +50,7 @@ def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict
     doc.layers.add(ventanas, color=8).dxf.plot = 0
     numero = datos.desde
 
-    def lamina(titulo: str, zona: Zona, ocultas: tuple[str, ...] = (), al_lado: Zona | None = None, indicada: bool = False) -> None:
+    def lamina(titulo: str, zona: Zona, ocultas: tuple[str, ...] = (), al_lado: Zona | None = None, indicada: bool = False, dice_arriba: str = "") -> None:
         nonlocal numero
         numero += 1
         ancho, alto = PAPEL[0] - 2 * MARGEN - cajetin.ANCHO, PAPEL[1] - 2 * MARGEN - CABEZA
@@ -66,7 +66,7 @@ def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict
 
         def texto(s: str, x: float, y: float, h: float, capa: str, al: TA = TA.MIDDLE_LEFT, rojo: bool = False) -> None:
             hoja.add_text(s, height=h, dxfattribs={"layer": capas[capa], "style": estilo, "color": 1 if rojo else 256}).set_placement((x, y), align=al)
-        texto(f"E{numero}  {titulo}", MARGEN + 6, arriba - 9, 6, "cuadros")
+        texto(f"E{numero}  {dice_arriba or titulo}", MARGEN + 6, arriba - 9, 6, "cuadros")
         texto(f"ESCALA {dice}", MARGEN + 6, arriba - 19, 4, "cuadros")
         texto(MARCA, derecha - 6, arriba - 9, 6, "borrador", TA.MIDDLE_RIGHT)
         cajetin.dibujar(hoja, texto, capas["cuadros"], datos, derecha, MARGEN, arriba, titulo, dice, numero)
@@ -84,6 +84,7 @@ def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict
     for i, n in enumerate(niveles):
         for titulo, ocultas in OCULTAS.items():
             nombre = f"{titulo}{f' {n.nombre.upper()}' if len(p.niveles) > 1 else ''}"
-            lamina(nombre, _de_planta(p, n), ocultas, resumen if i == 0 and numero == datos.desde else None)
+            lamina(nombre, _de_planta(p, n), ocultas, resumen if i == 0 and numero == datos.desde else None,
+                   dice_arriba=f"PLANTA DE DISTRIBUCIÓN ELÉCTRICA, {n.nombre.upper()} ({titulo})")
     for titulo, zona, indicada in propias:
         lamina(titulo, zona, indicada=indicada)

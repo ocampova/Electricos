@@ -155,7 +155,7 @@ export interface TipoDispositivo {
   volts: 120 | 240 | null;
   muro: boolean;
   altura_m: number | null;
-  simbolo: { lineas: number[][]; circulos: [number, number, number][]; rellenos: number[][]; texto: string | null; texto_en: Punto };
+  simbolo: { lineas: number[][]; circulos: [number, number, number][]; rellenos: number[][]; texto: string | null; texto_en: Punto; texto_alto: number };
 }
 
 /** La instalación de la última revisión. Sin propuesta, solo vienen los primeros campos. */

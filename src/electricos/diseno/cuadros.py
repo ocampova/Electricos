@@ -81,7 +81,7 @@ def sin_circuito(p, condiciones, t) -> list[list[str]]:
     return filas
 
 
-CIRCUITOS = ["ESP.", "CIRC.", "DESCRIPCIÓN", "VA", "V", "FASE", "POLOS", "PROT. (A)", "FASES", "NEUTRO", "TIERRA", "AISLAMIENTO",
+CIRCUITOS = ["CIRC.", "ID", "DESCRIPCIÓN", "VA", "V", "FASE", "POLOS", "PROT. (A)", "FASES", "NEUTRO", "TIERRA", "AISLAMIENTO",
              "TUBO", "L (m)", "CAÍDA %", "PROTECCIÓN"]
 
 
@@ -241,7 +241,20 @@ def alturas(p) -> dict[str, float | None]:
     return {k: t.altura_m if k not in vistas or t.altura_m in (m := statistics.multimode(vistas[k])) else m[0] for k, t in catalogo().tipos.items()}
 
 
-SIMBOLOGIA = ["", "DESCRIPCIÓN", "VOLTIOS", "POTENCIA", "AMPERIOS", "ALTURA"]
+def llegada(c) -> str:
+    """Lo que dice la flecha de un circuito: "T1/ 10-12"."""
+    return f"{c.tablero_id}/ {'-'.join(map(str, c.posiciones))}"
+
+
+def sigla(p, d) -> str:
+    """CAL, SEC, COC: el equipo que alimenta una salida especial."""
+    c = d.circuito_id and catalogo().tipos[d.tipo].volts != 120 and next((c for c in p.circuitos if c.id == d.circuito_id), None)
+    return c.descripcion.upper()[:3].strip() if c else ""
+
+
+TRAZOS = {"tuberia": "TUBERÍA POR CIELO, PARED O PISO, CON EL NÚMERO DE CONDUCTORES INDICADO", "llegada": "LLEGADA AL TABLERO: TABLERO/ CIRCUITO",
+          "letra": "LUZ Y LA LETRA DEL APAGADOR QUE LA ENCIENDE"}
+SIMBOLOGIA = ["", "DESCRIPCIÓN", "VOLTIOS", "POTENCIA", "AMPERIOS", "S.N.P.T."]
 
 
 def simbologia(p) -> list[list[str]]:
@@ -270,7 +283,7 @@ def simbologia(p) -> list[list[str]]:
         elif w := a["luces_w"].get(tipo):
             fila(tipo, " LED", t.volts, f"{w} W", f"{numero(w / t.volts, 2)} A")
         elif x := a["amperios"].get(tipo):
-            fila(tipo, "", t.volts, amperios=f"{x} A")
+            fila(tipo, " CON POLO A TIERRA" if t.clase == "toma" else "", t.volts, amperios=f"{x} A")
         elif t.clase in ("toma", "equipo"):
             for id_ in dict.fromkeys(d.circuito_id for d in suyos):
                 if (c := circuitos.get(id_)) is None:
@@ -281,7 +294,7 @@ def simbologia(p) -> list[list[str]]:
                     i = next((x for x in a["toma_240_a"] if i and x >= i), None)
                 w = c.carga_w.valor
                 tipico = edificio and any(len(g) > 1 for i, g in juntos.items() if unidades.de_tablero(i) == unidades.de_circuito(c.id))
-                fila(tipo, f": {c.descripcion.upper()}, {corto(c.id) if tipico else c.id}", c.volts, "INCLUIDA" if c.uso in SIN_CARGA else f"{numero(w)} W" if w else REVISAR, f"{numero(i)} A" if i else REVISAR)
+                fila(tipo, f"{f', {s}' if (s := sigla(p, next(d for d in suyos if d.circuito_id == c.id))) else ''}: {c.descripcion.upper()}, {corto(c.id) if tipico else c.id}", c.volts, "INCLUIDA" if c.uso in SIN_CARGA else f"{numero(w)} W" if w else REVISAR, f"{numero(i)} A" if i else REVISAR)
         elif t.clase == "detector":
             fila(tipo, "", t.volts, "SEGÚN MARCA", "SEGÚN MARCA")
         else:
@@ -299,13 +312,16 @@ def notas(p, condiciones, supuestos: list[str]) -> list[str]:
              f"{REVISAR}: FALTA UN DATO O EL PROGRAMA NO PUEDE DECIDIRLO.",
              f"CIRCUITOS CON CONDUCTORES DE {(condiciones.material_conductor.valor or REVISAR).upper()}. LAS LONGITUDES SE MIDIERON EN EL PLANO.",
              "GFCI: PROTECCIÓN DE FALLA A TIERRA. AFCI: PROTECCIÓN DE FALLA POR ARCO.",
-             "LAS RAYAS SOBRE CADA TRAMO DE TUBERÍA SON SUS CONDUCTORES: FASES, NEUTRO Y, CON SU SÍMBOLO EN LA PUNTA, LA TIERRA. NO INCLUYEN LOS RETORNOS DE LOS APAGADORES.",
-             "LA FLECHA DE CADA CIRCUITO APUNTA A SU TABLERO. LA LÍNEA DISCONTINUA UNE EL APAGADOR CON SU LUZ."]
+             "LAS RAYAS SOBRE CADA TRAMO DE TUBERÍA SON SUS CONDUCTORES: FASES, NEUTRO, RETORNOS Y VIAJEROS DE LOS APAGADORES Y, CON SU SÍMBOLO EN LA PUNTA, LA TIERRA.",
+             "LA FLECHA DE CADA CIRCUITO DICE SU TABLERO Y LOS ESPACIOS QUE OCUPA. EL APAGADOR LLEVA LA LETRA DE SUS LUCES; CON UN 3 DELANTE ES DE TRES VÍAS.",
+             "A LA CAJA DEL APAGADOR NO LLEGA EL NEUTRO. SI SE USA UNO INTELIGENTE O ELECTRÓNICO, HAY QUE AGREGARLO.",
+             "COLORES: FASES ROJO, NEGRO O AZUL; NEUTRO BLANCO; TIERRA VERDE. EN TODA CAJA SE DEJAN AL MENOS 15 cm DE CABLE.",
+             "S.N.P.T.: ALTURA SOBRE EL NIVEL DE PISO TERMINADO, AL CENTRO DE LA CAJA."]
     lista.append("SIMBOLOGÍA: LOS AMPERIOS DE UN TOMACORRIENTE O APAGADOR SON SU CAPACIDAD; LOS DE UN EQUIPO FIJO, SU PROTECCIÓN. "
                  "LA CARGA DE LOS CIRCUITOS DE LUCES SALE DEL ÁREA, NO DE SUMAR LUMINARIAS.")
     if es_edificio(p):
         lista += ["CADA APARTAMENTO Y LOS SERVICIOS COMUNES TIENEN SU MEDIDOR Y SU PROTECCIÓN EN EL PANEL DE MEDIDORES.",
-                  "EN EL PLANO, EL CIRCUITO C1 DEL TABLERO TA SE ROTULA CA1. LOS TABLEROS IGUALES VAN EN UN SOLO CUADRO, CON LA MAYOR LONGITUD.",
+                  "EN EL PLANO, TA/ 3 ES EL CIRCUITO DEL ESPACIO 3 DEL TABLERO TA. LOS TABLEROS IGUALES VAN EN UN SOLO CUADRO, CON LA MAYOR LONGITUD.",
                   "LA COMPAÑÍA ELÉCTRICA DEFINE EL PUNTO DE ENTREGA Y SI HACE FALTA UN TRANSFORMADOR."]
     if supuestos:
         lista.append(f"SUPUESTO POR FALTA DE DATOS: {', '.join(llamados[k] for k in supuestos)}.")

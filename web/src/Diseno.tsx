@@ -75,9 +75,9 @@ function Vacia({ p, d, proponer, ocupado, error }: { p: Proyecto; d: Diseno; pro
 /** El símbolo tal como sale en el plano. */
 function Dibujo({ t }: { t: TipoDispositivo }) {
   const ruta = (l: number[]) => l.reduce((s, v, i) => s + (i % 2 ? ` ${-v}` : `${i ? "L" : "M"}${v}`), "");
-  const { lineas, circulos, rellenos, texto, texto_en } = t.simbolo;
+  const { lineas, circulos, rellenos, texto, texto_en, texto_alto } = t.simbolo;
   const puntos = [...lineas, ...rellenos].flatMap((l) => l.reduce<Punto[]>((s, v, i) => (i % 2 ? [...s.slice(0, -1), [s[s.length - 1][0], v]] : [...s, [v, 0]]), []))
-    .concat(circulos.flatMap(([a, b, c]): Punto[] => [[a - c, b - c], [a + c, b + c]]), texto ? [[texto_en[0] - 0.1, texto_en[1] - 0.08], [texto_en[0] + 0.1, texto_en[1] + 0.08]] : []);
+    .concat(circulos.flatMap(([a, b, c]): Punto[] => [[a - c, b - c], [a + c, b + c]]), texto ? [[texto_en[0] - texto_alto * 0.8, texto_en[1] - texto_alto * 0.6], [texto_en[0] + texto_alto * 0.8, texto_en[1] + texto_alto * 0.6]] : []);
   const [xs, ys] = [puntos.map((q) => q[0]), puntos.map((q) => -q[1])];
   const lado = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 0.3) * 1.25;
   const [cx, cy] = [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2];
@@ -86,7 +86,7 @@ function Dibujo({ t }: { t: TipoDispositivo }) {
       {lineas.map((l, i) => <path key={i} d={ruta(l)} />)}
       {circulos.map(([a, b, c], i) => <circle key={i} cx={a} cy={-b} r={c} />)}
       {rellenos.map((l, i) => <path key={i} d={ruta(l)} fill={COLOR[t.clase]} />)}
-      {texto && <text x={texto_en[0]} y={-texto_en[1] + 0.055} fontSize={0.15} textAnchor="middle" fill={COLOR[t.clase]} stroke="none" fontWeight="700">{texto}</text>}
+      {texto && <text x={texto_en[0]} y={-texto_en[1] + texto_alto * 0.42} fontSize={texto_alto * 1.15} textAnchor="middle" fill={COLOR[t.clase]} stroke="none" fontWeight="700">{texto}</text>}
     </svg>
   );
 }
@@ -358,14 +358,14 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
         }
         g.textAlign = "center";
         if (t.simbolo.texto) {
-          g.font = `700 ${Math.round(0.15 * k * metro)}px 'Archivo Variable', sans-serif`;
+          g.font = `700 ${Math.round(t.simbolo.texto_alto * 1.15 * k * metro)}px 'Archivo Variable', sans-serif`;
           const [a, b] = lugar(...t.simbolo.texto_en);
-          g.fillText(t.simbolo.texto, a, b + 0.055 * k * metro);
+          g.fillText(t.simbolo.texto, a, b + t.simbolo.texto_alto * 0.42 * k * metro);
         }
         if (x.circuito_id && conCircuito(x.tipo) && (metro > 85 || x.circuito_id === activos)) {
           g.fillStyle = "#e6f0ef";
           g.font = "500 11px 'Archivo Variable', sans-serif";
-          const [a, b] = t.muro ? lugar(0, 0.36) : lugar(0.24, 0.16);
+          const [a, b] = t.muro ? lugar(0, t.simbolo.texto && t.simbolo.texto_en[1] > 0.2 ? 0.52 : 0.36) : lugar(0.24, 0.16);
           g.fillText(x.circuito_id, a, b + 4);
         }
         g.globalAlpha = 1;

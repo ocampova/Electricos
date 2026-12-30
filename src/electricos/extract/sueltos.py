@@ -215,7 +215,9 @@ def juntar_simbolos(doc: Drawing, metros: float, m: Mapeo) -> None:
         nombre = "APAGADOR SUELTO 3 VIAS" if k in tres else "APAGADOR SUELTO"
         poner(_bloque(doc, nombre, [(0.6, -1, 0.6, 1)], [], "S"), x, y, 0.1 / metros)
 
-    # El tablero es la caja junto a su nombre: el mismo que llevan los circuitos, como TA en «TA/ 5».
+    # El tablero es la caja junto a su nombre: el mismo que llevan los circuitos, como TA en «TA/ 5». La que encierra ese rótulo no es.
+    flechas = [(x, y) for t, x, y in textos if TABLERO.match(t)]
+    cajas = [c for c in cajas if all(math.dist(c, q) * metros > 0.1 for q in flechas)]
     nombres = {q[1] for t, _, _ in textos if (q := TABLERO.match(t))}
     for t, x, y in textos:
         if t in nombres and cajas:

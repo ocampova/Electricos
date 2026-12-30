@@ -14,12 +14,21 @@ El plano trae tres láminas A1 listas para imprimir (con dos plantas, son más):
 - **E1, iluminación:** luces, apagadores y sus circuitos, con la tabla B arriba a la derecha.
 - **E2, tomacorrientes:** tomacorrientes, equipos, telecomunicaciones y detectores.
 - **E3, cuadros:** circuitos, datos del tablero (espacios, barras, libres), simbología con watts, amperios y alturas, notas y unifilar.
-- **E4, detalles:** acometida con alturas y tubos, zanja, puesta a tierra y unifilar de telecomunicaciones.
+- **E4, detalles:** acometida con alturas y tubos, zanja, puesta a tierra, unifilar de telecomunicaciones y conexión de apagadores y tomacorrientes.
 
 Todas llevan a la derecha el cajetín con proyecto, propietario, cédula, catastro, folio real, dirección, profesional, contenido, escala,
 fecha y número de lámina. Se llena en «Cajetín y ubicación».
 
-Son vistas del mismo modelo. Cada tramo de tubería lleva una raya por conductor: fases, neutro y, con su símbolo en la punta, la tierra.
+Son vistas del mismo modelo. La planta sigue los patrones de los planos de la oficina:
+
+- Luz de dos círculos, tomacorriente con dos rayas (relleno si va alto), `WP`, `TV`, `GFCI` y la sigla del equipo: `CAL`, `SEC`, `COC`.
+- El apagador es una `S` con las letras de sus luces (`B,C`), y un `3` delante si es de tres vías. Las luces llevan la misma letra.
+- La tubería va en arcos de salida a salida y hasta cada apagador, con una raya por conductor: fases, neutro, retornos, viajeros y,
+  con su símbolo en la punta, la tierra. Si los retornos piden un tubo mayor que el del circuito, ese tramo lo dice.
+- Una sola flecha por circuito llega al tablero, con su rótulo en un recuadro: `T1/ 10-12`, tablero y espacios.
+- Si la tubería sigue en otra planta, hay una flecha en cada una: `SUBE A "U"`, `BAJA A T1/ 5`.
+- Los rótulos buscan un lugar donde no tapen símbolos, tubería, paredes ni textos. El que queda lejos lleva una línea a su símbolo.
+
 Todo va en capas `E-*` nuevas y con la marca de borrador.
 
 ## Dónde está
@@ -30,6 +39,8 @@ Todo va en capas `E-*` nuevas y con la marca de borrador.
 | Circuitos, recorridos y resultados | `diseno/asentar.py` |
 | Avisos y reglas de ubicación | `diseno/revisar.py` |
 | Símbolos, capas y alturas | `diseno/catalogo.yaml` |
+| Letras, retornos y viajeros de los apagadores | `diseno/control.py` |
+| Dónde va cada rótulo | `diseno/rotulos.py` |
 | Plano, láminas, cuadros y unifilar | `diseno/plano.py`, `diseno/laminas.py`, `diseno/cajetin.py`, `diseno/detalles.py`, `diseno/telecom.py`, `diseno/cuadros.py`, `diseno/unifilar.py` |
 | Editor | `web/src/Diseno.tsx` |
 
@@ -75,7 +86,8 @@ falta aprobar de nuevo.
 
 - El medidor lo ubica la persona. Sin él, la longitud y la caída de la acometida quedan en `REVISAR`.
 - Una planta alta grande lleva su propio tablero. Para varios apartamentos, vea [edificios](edificios.md).
-- Las rayas de conductores no cuentan los retornos de los apagadores.
+- A la caja del apagador no se le cuenta el neutro. Hay que agregarlo si es inteligente; el plano lo dice en una nota.
+- Las letras de los apagadores solo salen en el plano, no en el editor.
 - Las instalaciones hechas antes de separar la iluminación deben proponerse de nuevo y aprobarse otra vez.
 - El plano que se entrega es DXF, también si el original era DWG.
 - La memoria de cálculo no compara curvas de protección y calcula el cortocircuito solo entre fases.

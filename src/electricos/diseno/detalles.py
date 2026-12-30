@@ -187,3 +187,66 @@ def zanja(z: Lienzo, p: Proyecto) -> None:
     linea(q(luz, cubre + 2 * radio), (q(luz, 0)[0], abajo - 0.9), (r - 0.1, abajo - 0.9))
     txt(f"ACOMETIDA ELÉCTRICA: TUBO {tubo_de(p, 'PVC')}", (r, abajo - 0.9))
     txt(f"SOBRE EL TUBO: MÍNIMO {numero(minimo['casa_m'], 2)} m EN LA CASA Y {numero(minimo['calle_m'], 2)} m BAJO CALLE", (0, abajo - 1.25), alto=0.08)
+
+
+ALTO_CONEXION = 5.2
+CABLES = {"fase": (1, "FASE: ROJO, NEGRO O AZUL"), "retorno": (30, "RETORNO: OTRO COLOR DE FASE"), "neutro": (8, "NEUTRO: BLANCO"), "tierra": (3, "TIERRA: VERDE")}
+
+
+def _conexion(z: Lienzo, p: Proyecto, titulo: str, aparato: str, bornes: dict[str, tuple[tuple[float, float], str]]) -> None:
+    """Una caja abierta con su aparato: de qué cable a qué borne, y la tierra unida a la caja y al aparato."""
+    canal = con_supuestos(p.requisitos.condiciones)[0].canalizacion.valor or REVISAR
+
+    def txt(s: str, q, al: TA = TA.MIDDLE_LEFT, alto: float = L) -> None:
+        z.texto(s, q, alto, CAPA, al, color=1 if REVISAR in s else 256)
+
+    def linea(*q, **k) -> None:
+        z.linea(*q, capa=CAPA, **k)
+
+    def cable(cual: str, *q) -> None:
+        linea(*q, grosor=50, color=CABLES[cual][0])
+    txt(titulo, (0, -0.12), alto=L * 1.4)
+    linea((3, -1.2), (6, -1.2), (6, -4.4), (3, -4.4), cerrar=True, grosor=50)  # la caja
+    for x in (4.2, 4.8):
+        linea((x, -0.6), (x, -1.3))
+    linea((4.1, -1.05), (4.9, -1.05), (4.9, -1.3), (4.1, -1.3), cerrar=True)
+    linea((4.1, -2.2), (4.9, -2.2), (4.9, -3.7), (4.1, -3.7), cerrar=True)  # el aparato
+    txt(aparato, (4.5, -2.95), TA.MIDDLE_CENTER, 0.08)
+    # La tierra: empalme, tornillo de la caja y borne del aparato
+    empalme, caja, borne = (3.5, -1.8), (3.35, -4.1), (4.5, -3.7)
+    cable("tierra", (4.3, -0.6), (4.3, -1.5), empalme)
+    cable("tierra", empalme, (3.35, -2.1), caja)
+    cable("tierra", empalme, (3.7, -2.1), (3.7, -4), (4.5, -4), borne)
+    for q in (empalme, caja, borne):
+        z.circulo(q, 0.06, CAPA)
+    for i, (cual, (q, dice)) in enumerate(bornes.items()):
+        x = 4.5 + 0.17 * i
+        lado = 1 if q[0] > 4.5 else -1
+        cable(cual, (x, -0.6), (x, -1.7 - 0.12 * i), (q[0] + 0.3 * lado, -2 - 0.12 * i), (q[0] + 0.3 * lado, q[1]), q)
+        z.circulo(q, 0.06, CAPA)
+        if lado > 0:
+            linea((q[0] + 0.36, q[1]), (6.3, q[1]))
+            txt(dice, (6.4, q[1]))
+        else:
+            linea((q[0] - 0.36, q[1]), (2.7, q[1]))
+            txt(dice, (2.6, q[1]), TA.MIDDLE_RIGHT)
+    for q, y, dice, lado in ((empalme, -1.8, "CONECTOR DE EMPALME", -1), (caja, -4.1, "TIERRA A LA CAJA, SI ES METÁLICA", -1), (borne, -4.7, "TIERRA AL APARATO", 1)):
+        if lado < 0:
+            linea((q[0] - 0.06, q[1]), (2.7, y))
+            txt(dice, (2.6, y), TA.MIDDLE_RIGHT)
+        else:
+            linea((q[0] + 0.05, q[1] - 0.05), (4.9, y), (6.3, y))
+            txt(dice, (6.4, y))
+    txt(f"TUBO {canal} CON SU CONECTOR", (5, -0.8))
+    for i, cual in enumerate(["fase", *[c for c in bornes if c != "fase"], "tierra"]):
+        linea((9.6, -0.8 - 0.25 * i), (10.2, -0.8 - 0.25 * i), grosor=50, color=CABLES[cual][0])
+        txt(CABLES[cual][1], (10.3, -0.8 - 0.25 * i), alto=0.08)
+    txt("DEJAR AL MENOS 15 cm DE CABLE LIBRE EN CADA CAJA", (0, -5), alto=0.08)
+
+
+def conexion_apagador(z: Lienzo, p: Proyecto) -> None:
+    _conexion(z, p, "DETALLE DE CONEXIÓN DE APAGADORES, SIN ESCALA", "APAGADOR", {"fase": ((4.9, -2.5), "LLEGA LA FASE"), "retorno": ((4.9, -3.3), "SALE EL RETORNO A LA LUZ")})
+
+
+def conexion_toma(z: Lienzo, p: Proyecto) -> None:
+    _conexion(z, p, "DETALLE DE CONEXIÓN DE TOMACORRIENTES, SIN ESCALA", "TOMA", {"fase": ((4.9, -2.7), "FASE AL BORNE DORADO"), "neutro": ((4.1, -2.7), "NEUTRO AL BORNE PLATEADO")})

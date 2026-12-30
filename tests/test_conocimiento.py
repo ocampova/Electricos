@@ -10,6 +10,7 @@ from test_diseno import campos_de_plano, casa  # noqa: F401
 from test_recintos import planta_dxf, procesar  # noqa: F401
 from test_servidor import CLAVE, anonimo, cfg, crear, filas, web  # noqa: F401
 
+from ezdxf.enums import TextEntityAlignment
 from electricos.diseno.criterios import Criterios, diferencia, sugerir
 from electricos.diseno.historico import con_retoques, cuentas, de_plano
 from electricos.diseno.plano import escribir_electrico
@@ -329,3 +330,20 @@ def test_entregar_cierra_y_reabrir_abre(web, cfg, equipo, planta_dxf, tmp_path):
     assert web.post(f"{r}/diseno/propuesta", json={"base": d["numero"]}).status_code == 201
     acciones = {f["accion"] for f in filas(cfg, "SELECT accion FROM auditoria")}
     assert {"proyecto_entregado", "proyecto_reabierto", "conocimiento_usar"} <= acciones
+
+
+def test_la_caja_de_una_llegada_no_es_el_tablero():
+    """«TA/ 5» va en un recuadro: aunque quede más cerca del nombre, el tablero es la otra caja."""
+    from electricos.extract.mapeo import cargar
+    from electricos.extract.sueltos import juntar_simbolos
+    doc = ezdxf.new()
+    doc.layers.add("ELECTRICO")
+    msp, capa = doc.modelspace(), {"layer": "ELECTRICO"}
+    for texto, x, y, w, h in (("TA/ 5", 0.0, 0.0, 0.7, 0.2), (None, 0.0, 0.8, 0.5, 0.3)):
+        msp.add_lwpolyline([(x - w / 2, y - h / 2), (x + w / 2, y - h / 2), (x + w / 2, y + h / 2), (x - w / 2, y + h / 2)], close=True, dxfattribs=capa)
+        if texto:
+            msp.add_text(texto, height=0.13, dxfattribs=capa).set_placement((x, y), align=TextEntityAlignment.MIDDLE_CENTER)
+    msp.add_text("TA", height=0.2, dxfattribs=capa).set_placement((0, 0.35), align=TextEntityAlignment.MIDDLE_CENTER)
+    juntar_simbolos(doc, 1.0, cargar())
+    [t] = [e for e in msp.query("INSERT") if e.dxf.name == "TABLERO SUELTO"]
+    assert (t.dxf.insert.x, t.dxf.insert.y) == pytest.approx((0, 0.8))
