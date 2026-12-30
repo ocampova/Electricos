@@ -113,6 +113,8 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 102 | Una memoria de una revisión sin tubo guardado lo muestra en `REVISAR`, sin pedir otra aprobación | Un dato que antes no se calculaba no contradice lo aprobado |
 | 103 | El tamaño del tablero, el supresor y los cables de telecomunicaciones son criterios de diseño con regla propia | No salen de la norma; el equipo los puede cambiar sin tocar el programa |
 | 104 | Las láminas se numeran seguidas aunque cada planta venga en su archivo | El juego impreso es uno solo |
+| 105 | La potencia de las luminarias sale en la simbología, pero no cambia la carga de los circuitos | La carga de luces se calcula por área, que es lo que pide la norma |
+| 106 | La zanja va siempre, con el aviso de que aplica si la acometida va enterrada. Su tubo es PVC | El programa no sabe por dónde llega la acometida |
 
 ## Verificado en documentación o código oficial
 

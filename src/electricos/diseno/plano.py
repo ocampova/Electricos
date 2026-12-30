@@ -167,7 +167,7 @@ def _tabla(z: Lienzo, x: float, y: float, titulo: str, filas: list[list[str]], a
             if k == len(anchos):
                 continue
             s, cy = f[k], y - (i + 0.5) * alto
-            if bloques and k == 0:
+            if bloques and k == 0 and s in bloques:
                 z.simbolo(bloques[s], (cx + anchos[0] / 2, cy - (0.12 if catalogo().tipos[s].muro else 0)), 0, catalogo().tipos[s].capa)
                 continue
             # Un texto largo se estrecha para no salir de su columna.
@@ -187,7 +187,7 @@ def _alto(p: Proyecto) -> float:
     condiciones = con_supuestos(p.requisitos.condiciones)[0]
     tableros = sum(1.3 + FILA * (1 + sum(c.tablero_id == t.id for c in p.circuitos) + len(espacios(p, t)) + len(cuadros.sin_circuito(p, condiciones, t))
                                  + len(cuadros.del_tablero(p, condiciones, t))) for t in p.tableros)
-    return ALTO_MARCA + 0.3 + 14 * FILA + tableros + 0.8 + len(cuadros.simbologia(p)) * FILA * 1.6 + 0.2
+    return ALTO_MARCA + 0.3 + 14 * FILA + tableros + 0.8 + (1 + len(cuadros.simbologia(p))) * FILA * 1.6 + 0.2
 
 
 def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
@@ -203,7 +203,7 @@ def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
         titulo += f", {plantas[t.nivel_id]}{f', VIENE DE {t.alimentado_por}' if t.alimentado_por else ''}" if len(p.tableros) > 1 else ""
         y = _tabla(z, 0, y - 0.5, titulo, [cuadros.CIRCUITOS, *cuadros.de_circuitos(p, condiciones, t), *cuadros.sin_circuito(p, condiciones, t)], ANCHOS)
         y = _tabla(z, 0, y - 0.2, "", [list(f) for f in cuadros.del_tablero(p, condiciones, t)], [4.3, 8.4])
-    _tabla(z, 0, y - 0.5, "SIMBOLOGÍA Y ALTURA DE MONTAJE", [list(f) for f in cuadros.simbologia(p)], [0.8, 4, 1.8], bloques=bloques)
+    _tabla(z, 0, y - 0.5, "SIMBOLOGÍA", [cuadros.SIMBOLOGIA, *cuadros.simbologia(p)], [0.8, 6.4, 1.2, 1.7, 1.7, 1.7], bloques=bloques)
 
 
 def _notas(z: Lienzo, x: float, y: float, notas: list[str], ancho: float) -> float:
@@ -257,10 +257,10 @@ def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str, u: Ubicacion |
     dx = x + (ANCHO + 1.5) / f
     dibujar_unifilar(Lienzo(doc, capas, estilo, lambda q: (dx + q[0] / f, y1 + q[1] / f), f), p)
     arriba, propias = y1 - (ALTO_MARCA - 0.1) / f, [("CUADROS Y UNIFILAR", Zona(x, y1 - alto / f, x + ancho / f, y1 + 0.2 / f, f), False)]
-    # Los detalles van en dos columnas: la acometida y la tierra a la izquierda, telecomunicaciones a la derecha.
-    fondo = max(2 * detalles.ALTO, telecom.alto(p))
+    # Los detalles van en dos columnas: la acometida y la tierra a la izquierda, telecomunicaciones y la zanja a la derecha.
+    fondo = max(2 * detalles.ALTO, telecom.alto(p) + detalles.ALTO)
     ex = espacio_libre(ocupado, x + (ancho + 2) / f, y1 - fondo / f, y1, ANCHO_DETALLES / f, 1 / f)
-    for dibujo, qx, qy in ((detalles.acometida, 0, 0), (detalles.puesta_a_tierra, 0, detalles.ALTO + 0.4), (telecom.dibujar, 14.2, 0)):
+    for dibujo, qx, qy in ((detalles.acometida, 0, 0), (detalles.puesta_a_tierra, 0, detalles.ALTO + 0.4), (telecom.dibujar, 14.2, 0), (detalles.zanja, 14.2, telecom.alto(p) + 0.4)):
         dibujo(Lienzo(doc, capas, estilo, lambda q, qx=qx, qy=qy: (ex + (q[0] + qx) / f, y1 + (q[1] - qy) / f), f), p)
     propias.append(("DETALLES Y TELECOMUNICACIONES", Zona(ex - 0.2 / f, y1 - (fondo + 0.4) / f, ex + ANCHO_DETALLES / f, y1 + 0.2 / f, f), True))
     if not u.vacia:

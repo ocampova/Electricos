@@ -60,3 +60,5 @@ Nada de esto detiene el trabajo: hay un valor habitual en uso.
 27. ¿Está bien el supresor con interruptor de 2 polos y 30 A, y cable calibre 8?
 28. ¿Qué cables y tubos ponen en cada salida de telecomunicaciones? Hoy son dos UTP categoría 6, y un coaxial si hay televisor, en tubo de 3/4".
 29. ¿Ponen un interruptor o medio de desconexión exterior junto al medidor? La guía de Coopeguanacaste lo muestra. Hoy el principal va solo en el tablero y el detalle dice `REVISAR`.
+30. ¿Qué luminarias usan normalmente? Hoy la simbología pone LED de 12 W en el cielo y de 15 W en pared, y aparatos de 15 A.
+31. ¿Qué medidas de zanja usan? Hoy son 0,50 m sobre el tubo, 0,30 m hasta el de telecomunicaciones y relleno compactado al 90 %.

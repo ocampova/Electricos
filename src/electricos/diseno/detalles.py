@@ -1,4 +1,4 @@
-"""Detalles de la acometida y de la puesta a tierra. Los calibres salen del cálculo; las alturas y las varillas, de las reglas."""
+"""Detalles de la acometida, de la zanja y de la puesta a tierra. Los calibres salen del cálculo; las alturas y las varillas, de las reglas."""
 import math
 
 from ezdxf.enums import TextEntityAlignment as TA
@@ -54,16 +54,16 @@ def puesta_a_tierra(z: Lienzo, p: Proyecto) -> None:
     txt(f"{n} VARILLAS UNIDAS CON CABLE DESNUDO {cable}", (x, abajo - 0.5), al=TA.MIDDLE_CENTER)
 
 
-def bajante(p: Proyecto) -> str:
-    """El tubo expuesto lleva los mismos conductores, pero es metálico."""
-    metal, r = cargar().valor("acometida-aerea", "tubo_expuesto"), p.resultados.tableros[p.tableros[0].id]
+def tubo_de(p: Proyecto, canal: str) -> str:
+    """Los conductores de la acometida en otro tipo de tubo: metálico donde queda expuesto, PVC donde va enterrado."""
+    r = p.resultados.tableros[p.tableros[0].id]
     fase, neutro = (x.valor if x else None for x in (r.calibre_fase, r.calibre_neutro))
     if not fase or not neutro:
         return REVISAR
-    condiciones = con_supuestos(p.requisitos.condiciones)[0].model_copy(update={"canalizacion": Dato[str](valor=metal, estado="propuesto", origen="acometida-aerea")})
+    condiciones = con_supuestos(p.requisitos.condiciones)[0].model_copy(update={"canalizacion": Dato[str](valor=canal, estado="propuesto", origen="detalle")})
     m = Motor(p.requisitos.servicio, condiciones)
     tubo, _ = m.tubo(m.acometida, [fase, fase, *([neutro] if neutro != "no lleva" else [])])
-    return f"{tubo} {metal}" if tubo else REVISAR
+    return f"{tubo} {canal}" if tubo else REVISAR
 
 
 def acometida(z: Lienzo, p: Proyecto) -> None:
@@ -108,7 +108,7 @@ def acometida(z: Lienzo, p: Proyecto) -> None:
     linea((x, y(medidor) - 0.35), (x, y(medidor) - 0.6))
     linea((x, y(medidor) - 1), (x, piso - 0.4), (12, piso - 0.4), grosor=50)
     txt("CONDULETA DE LA ACOMETIDA ELÉCTRICA", (x + 0.8, y(alta) + 0.35))
-    txt(f"TUBO EXPUESTO {bajante(p)}, O MAYOR SI LO PIDE LA COMPAÑÍA", (x + 0.8, y(alta) + 0.15), alto=0.08)
+    txt(f"TUBO EXPUESTO {tubo_de(p, regla['tubo_expuesto'])}, O MAYOR SI LO PIDE LA COMPAÑÍA", (x + 0.8, y(alta) + 0.15), alto=0.08)
     txt(f"AL TABLERO {t.id}: {alimentacion(r, condiciones, True)}", (x + 0.15, piso - 0.24), alto=0.08)
     txt(f"DEJAR {regla['sobrante_cm']} cm DE CABLE FUERA", (x + 0.8, y(alta) - 0.18), alto=0.08)
     # La guía lo muestra junto al medidor. El programa pone el principal en el tablero: decide el profesional.
@@ -131,3 +131,53 @@ def acometida(z: Lienzo, p: Proyecto) -> None:
     cota(9.8, 0, alta, f"{numero(alta, 2)} m MÍNIMO")
     fuera = puesta is not None and not menor <= puesta <= mayor
     txt(f"DE {numero(menor, 2)} A {numero(mayor, 2)} m{f'. {REVISAR}' if fuera else ''}", (7.92, y(medidor / 2) - 0.18), alto=0.08)
+
+
+def zanja(z: Lienzo, p: Proyecto) -> None:
+    """Corte de la zanja, hacia abajo desde (0, 0), a escala 1:10 en la lámina a 1:50."""
+    minimo, c, tele = (cargar().por_id[i].parametros for i in ("enterrado-minimo", "criterio-zanja", "criterio-telecom"))
+    cubre, k = max(c["cubierta_m"], minimo["casa_m"]), 5  # lo que mide un metro en el dibujo
+    radio = 0.02
+    x0, suelo = 2.6, -0.9
+    hondo, ancho = cubre + 2 * radio + c["fondo_m"], 2 * c["borde_m"] + 4 * radio + c["separacion_m"]
+    luz, voz = c["borde_m"] + radio, ancho - c["borde_m"] - radio
+
+    def q(x: float, y: float) -> tuple[float, float]:
+        """De metros en la zanja, con `y` hacia abajo, al dibujo."""
+        return x0 + x * k, suelo - y * k
+
+    def txt(s: str, lugar, al: TA = TA.MIDDLE_LEFT, alto: float = L) -> None:
+        z.texto(s, lugar, alto, CAPA, al, color=1 if REVISAR in s else 256)
+
+    def linea(*puntos, **o) -> None:
+        z.linea(*puntos, capa=CAPA, **o)
+
+    def cota(a, b, s: str, lugar, al: TA) -> None:
+        linea(a, b)
+        for u in (a, b):
+            linea((u[0] - 0.06, u[1] - 0.06), (u[0] + 0.06, u[1] + 0.06))
+        txt(s, lugar, al)
+    txt("DETALLE DE ZANJA, SI LA ACOMETIDA VA ENTERRADA, ESCALA 1:10", (0, -0.12), alto=L * 1.4)
+    linea((x0 - 1.6, suelo), q(0, 0), q(0, hondo), q(ancho, hondo), q(ancho, 0), (q(ancho, 0)[0] + 1.6, suelo), grosor=50)
+    txt("NIVEL DEL TERRENO", (0, suelo + 0.14), alto=0.08)
+    cinta = cubre - minimo["cinta_m"]
+    linea(q(0.03, cinta), q(ancho - 0.03, cinta), tipo="DASHED", grosor=50)
+    for x in (luz, voz):
+        z.circulo(q(x, cubre + radio), radio * k, CAPA)
+    # Medidas
+    izquierda, derecha, abajo = x0 - 0.5, q(ancho, 0)[0] + 0.5, q(0, hondo)[1] - 0.35
+    cota((izquierda, suelo), (izquierda, q(0, cubre)[1]), f"{numero(cubre, 2)} m", (izquierda - 0.12, q(0, cubre / 2)[1]), TA.MIDDLE_RIGHT)
+    cota((derecha, suelo), (derecha, q(0, hondo)[1]), f"{numero(hondo, 2)} m", (derecha + 0.12, q(0, hondo * 0.2)[1]), TA.MIDDLE_LEFT)
+    cota((q(luz + radio, 0)[0], abajo), (q(voz - radio, 0)[0], abajo), f"{numero(c['separacion_m'], 2)} m", ((q(luz, 0)[0] + q(voz, 0)[0]) / 2, abajo - 0.16), TA.MIDDLE_CENTER)
+    cota((q(0, 0)[0], abajo - 0.45), (q(ancho, 0)[0], abajo - 0.45), f"{numero(ancho, 2)} m", (q(ancho / 2, 0)[0], abajo - 0.61), TA.MIDDLE_CENTER)
+    # Rótulos
+    r = derecha + 1.3
+    for x, y, renglones in ((ancho - 0.03, cinta, ("CINTA DE AVISO DE PELIGRO ELÉCTRICO",)),
+                            (ancho * 0.8, cinta + minimo["cinta_m"] * 0.45, (f"RELLENO COMPACTADO AL {c['compactacion_pct']} %",)),
+                            (voz + radio, cubre + radio, (f"TELECOMUNICACIONES: TUBO {tele['tubo_entrada']} PVC",))):
+        linea(q(x, y), (r - 0.1, q(0, y)[1]))
+        for i, s in enumerate(renglones):
+            txt(s, (r, q(0, y)[1] - 0.18 * i))
+    linea(q(luz, cubre + 2 * radio), (q(luz, 0)[0], abajo - 0.9), (r - 0.1, abajo - 0.9))
+    txt(f"ACOMETIDA ELÉCTRICA: TUBO {tubo_de(p, 'PVC')}", (r, abajo - 0.9))
+    txt(f"SOBRE EL TUBO: MÍNIMO {numero(minimo['casa_m'], 2)} m EN LA CASA Y {numero(minimo['calle_m'], 2)} m BAJO CALLE", (0, abajo - 1.25), alto=0.08)

@@ -330,6 +330,25 @@
   descripcion: Alturas del medidor, medida a su centro, y de la conduleta donde llegan los cables, y tubo metálico donde queda expuesto. Otra compañía puede pedir algo distinto.
   parametros: {medidor_m: [1.75, 2.0], conduleta_min_m: 3.0, tubo_expuesto: EMT, sobrante_cm: 30}
 
+- id: criterio-aparatos
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Potencia de cada luminaria LED y amperios de tomacorrientes y apagadores. El de 240 V es el menor de la lista que soporta su circuito.
+  parametros: {luces_w: {luz: 12, luz-pared: 15}, amperios: {toma: 15, toma-alta: 15, toma-exterior: 15, toma-tv: 15, apagador: 15, apagador-3v: 15}, toma_240_a: [20, 30, 50, 60]}
+
+- id: enterrado-minimo
+  articulo: "300.5"
+  descripcion: Tierra que debe quedar sobre un tubo PVC enterrado en el terreno de una casa y bajo una calle, y altura de la cinta de aviso sobre el tubo de la acometida.
+  parametros: {casa_m: 0.45, calle_m: 0.6, cinta_m: 0.3}
+
+- id: criterio-zanja
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Zanja de la acometida con el tubo de telecomunicaciones a un lado, separado del eléctrico.
+  parametros: {cubierta_m: 0.5, separacion_m: 0.3, borde_m: 0.15, fondo_m: 0.05, compactacion_pct: 90}
+
 - id: criterio-luces
   norma: Criterio de diseño
   edicion: "1"

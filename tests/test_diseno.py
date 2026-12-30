@@ -585,9 +585,9 @@ def test_bajante_metalico(casa):
     _, p = casa
     r, tabla = p.resultados.tableros[p.tableros[0].id], cargar().por_id["llenado-tubo"].parametros
     area = 3 * tabla["conductores"]["THHN"][r.calibre_fase.valor]
-    assert detalles.bajante(p) == next(k for k, total in tabla["tubos"]["EMT"].items() if area <= total * tabla["maximo"]["3"]) + " EMT"
+    assert detalles.tubo_de(p, "EMT") == next(k for k, total in tabla["tubos"]["EMT"].items() if area <= total * tabla["maximo"]["3"]) + " EMT"
     sin = p.resultados.model_copy(update={"tableros": {k: t.model_copy(update={"calibre_fase": None}) for k, t in p.resultados.tableros.items()}})
-    assert detalles.bajante(p.model_copy(update={"resultados": sin})) == REVISAR
+    assert detalles.tubo_de(p.model_copy(update={"resultados": sin}), "EMT") == REVISAR
 
 
 def test_unifilar_de_telecomunicaciones(casa, dibujado):
@@ -609,3 +609,47 @@ def test_altura_del_medidor(casa, tmp_path, altura, revisar):
     escribir_electrico(ruta, p, "arq", salida := tmp_path / "e.dxf")
     [t] = [t.dxf.text for t in ezdxf.readfile(salida).modelspace().query("TEXT[layer=='E-DETALLES']") if t.dxf.text.startswith("DE 1,75 A 2,00 m")]
     assert (REVISAR in t) == revisar
+
+
+def test_simbologia(casa):
+    """Cada fila dice tensión, potencia, amperios y altura, y salen de la regla o del circuito."""
+    _, p = casa
+    a, filas = cargar().por_id["criterio-aparatos"].parametros, cuadros.simbologia(p)
+    por = {f[0]: f for f in filas}
+    assert {*por} == {d.tipo for d in p.dispositivos} | {"tablero"} and all(len(f) == len(cuadros.SIMBOLOGIA) for f in filas)
+    assert por["luz"][2:5] == ["120", f"{a['luces_w']['luz']} W", "0,10 A"] and por["toma"][4] == "15 A" and por["apagador"][4] == "15 A"
+    for tipo in ("toma-240", "salida-equipo"):
+        suyos = {d.circuito_id for d in p.dispositivos if d.tipo == tipo}
+        assert len([f for f in filas if f[0] == tipo]) == len(suyos)
+        for id_ in suyos:
+            c, r = next(c for c in p.circuitos if c.id == id_), p.resultados.circuitos[id_]
+            [f] = [f for f in filas if f[1].endswith(f", {id_}")]
+            assert f[2] == str(c.volts) and f[3] == f"{cuadros.numero(c.carga_w.valor)} W"
+            assert int(f[4].split()[0]) >= r.interruptor_a.valor
+    sin = p.model_copy(update={"circuitos": [c.model_copy(update={"carga_w": c.carga_w.model_copy(update={"valor": None})}) for c in p.circuitos]})
+    assert all(f[3] == REVISAR for f in cuadros.simbologia(sin) if f[0] in ("toma-240", "salida-equipo")), "sin placa no se inventa"
+
+
+def test_zanja(casa, dibujado):
+    _, p = casa
+    m, c = (cargar().por_id[i].parametros for i in ("enterrado-minimo", "criterio-zanja"))
+    assert c["cubierta_m"] >= m["casa_m"] and c["cubierta_m"] > m["cinta_m"]
+    plano, f = dibujado[1], p.niveles[0].metros_por_unidad.valor
+    textos = {t.dxf.text: t for t in plano.modelspace().query("TEXT[layer=='E-DETALLES']")}
+    assert f"ACOMETIDA ELÉCTRICA: TUBO {detalles.tubo_de(p, 'PVC')}" in textos
+    # Lo que mide el dibujo es lo que dice la cota, a 1:10.
+    [cinta] = [x for x in plano.modelspace().query("LWPOLYLINE[layer=='E-DETALLES']") if x.dxf.linetype == "DASHED" and x.dxf.lineweight == 50]
+    tubos = sorted((x for x in plano.modelspace().query("CIRCLE[layer=='E-DETALLES']")), key=lambda x: abs(x.dxf.center.y - cinta.get_points()[0][1]) + abs(x.dxf.center.x - cinta.get_points()[0][0]))[:2]
+    assert (cinta.get_points()[0][1] - tubos[0].dxf.center.y - tubos[0].dxf.radius) * f / 5 == pytest.approx(m["cinta_m"], abs=1e-6)
+    assert (abs(tubos[1].dxf.center.x - tubos[0].dxf.center.x) - 2 * tubos[0].dxf.radius) * f / 5 == pytest.approx(c["separacion_m"], abs=1e-6)
+
+
+def test_cuadros_y_detalles_caben(dibujado):
+    """Nada de lo dibujado queda fuera de las ventanas de su lámina."""
+    plano = dibujado[1]
+    for hoja, capa in (("E3 CUADROS Y UNIFILAR", "E-CUADROS"), ("E4 DETALLES Y TELECOMUNICACIONES", "E-DETALLES")):
+        [v] = [x for x in plano.layout(hoja).query("VIEWPORT") if x.dxf.id != 1]
+        alto, k = v.dxf.view_height, v.dxf.width / v.dxf.height
+        c = bbox.extents(plano.modelspace().query(f"*[layer=='{capa}']"), fast=True)
+        assert c.extmin.y >= v.dxf.view_center_point.y - alto / 2 and c.extmax.y <= v.dxf.view_center_point.y + alto / 2
+        assert c.extmin.x >= v.dxf.view_center_point.x - alto * k / 2 and c.extmax.x <= v.dxf.view_center_point.x + alto * k / 2

@@ -4,6 +4,7 @@ import statistics
 from dataclasses import dataclass
 
 from electricos.calc.motor import SIN_NEUTRO
+from electricos.calc.motor import SIN_CARGA
 from electricos.calc.reglas import NORMA, cargar
 from electricos.diseno.asentar import espacios
 from electricos.diseno.catalogo import catalogo
@@ -161,11 +162,47 @@ def alturas(p) -> dict[str, float | None]:
     return {k: t.altura_m if k not in vistas or t.altura_m in (m := statistics.multimode(vistas[k])) else m[0] for k, t in catalogo().tipos.items()}
 
 
-def simbologia(p) -> list[tuple[str, str, str]]:
-    """Tipo, nombre y altura de montaje de lo que se usó. Las alturas distintas a la habitual se rotulan en el plano."""
-    usados, altura = {d.tipo for d in p.dispositivos} | {"tablero"}, alturas(p)
-    return [(k, t.nombre.upper(), "EN EL CIELO" if not t.muro else "SEGÚN EQUIPO" if altura[k] is None else f"{numero(altura[k], 2)} m")
-            for k, t in catalogo().tipos.items() if k in usados]
+SIMBOLOGIA = ["", "DESCRIPCIÓN", "VOLTIOS", "POTENCIA", "AMPERIOS", "ALTURA"]
+
+
+def simbologia(p) -> list[list[str]]:
+    """Tipo, descripción, tensión, potencia, amperios y altura de lo que se usó. Una salida con su propio circuito va en su fila.
+    Las alturas distintas a la habitual se rotulan en el plano."""
+    a, altura, circuitos = cargar().por_id["criterio-aparatos"].parametros, alturas(p), {c.id: c for c in p.circuitos}
+    filas = []
+
+    def fila(tipo: str, nombre: str = "", volts="-", potencia: str = "-", amperios: str = "-") -> None:
+        t = catalogo().tipos[tipo]
+        filas.append([tipo, t.nombre.upper() + nombre, str(volts), potencia, amperios,
+                      "EN EL CIELO" if not t.muro else "SEGÚN EQUIPO" if altura[tipo] is None else f"{numero(altura[tipo], 2)} m"])
+    for tipo, t in catalogo().tipos.items():
+        suyos = [d for d in p.dispositivos if d.tipo == tipo]
+        if tipo == "tablero":
+            for x in p.tableros:
+                barras = panel(p, x).barras_a
+                fila(tipo, "", "120/240", amperios=f"{barras} A" if barras else REVISAR)
+                filas[-1][1] = f"TABLERO {x.id}{', PRINCIPAL' if x.alimentado_por is None else ''}"
+        elif not suyos:
+            continue
+        elif w := a["luces_w"].get(tipo):
+            fila(tipo, " LED", t.volts, f"{w} W", f"{numero(w / t.volts, 2)} A")
+        elif x := a["amperios"].get(tipo):
+            fila(tipo, "", t.volts, amperios=f"{x} A")
+        elif t.clase in ("toma", "equipo"):
+            for id_ in dict.fromkeys(d.circuito_id for d in suyos):
+                if (c := circuitos.get(id_)) is None:
+                    fila(tipo, "", t.volts or REVISAR, REVISAR, REVISAR)
+                    continue
+                i = _v(p.resultados.circuitos[c.id].interruptor_a)
+                if t.clase == "toma":
+                    i = next((x for x in a["toma_240_a"] if i and x >= i), None)
+                w = c.carga_w.valor
+                fila(tipo, f": {c.descripcion.upper()}, {c.id}", c.volts, "INCLUIDA" if c.uso in SIN_CARGA else f"{numero(w)} W" if w else REVISAR, f"{numero(i)} A" if i else REVISAR)
+        elif t.clase == "detector":
+            fila(tipo, "", t.volts, "SEGÚN MARCA", "SEGÚN MARCA")
+        else:
+            fila(tipo)
+    return filas
 
 
 def notas(p, condiciones, supuestos: list[str]) -> list[str]:
@@ -178,6 +215,8 @@ def notas(p, condiciones, supuestos: list[str]) -> list[str]:
              "GFCI: PROTECCIÓN DE FALLA A TIERRA. AFCI: PROTECCIÓN DE FALLA POR ARCO.",
              "LAS RAYAS SOBRE CADA TRAMO SON SUS CONDUCTORES; LA LARGA ES LA TIERRA. NO INCLUYEN LOS RETORNOS DE LOS APAGADORES.",
              "LA FLECHA DE CADA CIRCUITO APUNTA A SU TABLERO. LA LÍNEA DISCONTINUA UNE EL APAGADOR CON SU LUZ."]
+    lista.append("SIMBOLOGÍA: LOS AMPERIOS DE UN TOMACORRIENTE O APAGADOR SON SU CAPACIDAD; LOS DE UN EQUIPO FIJO, SU PROTECCIÓN. "
+                 "LA CARGA DE LOS CIRCUITOS DE LUCES SALE DEL ÁREA, NO DE SUMAR LUMINARIAS.")
     if supuestos:
         lista.append(f"SUPUESTO POR FALTA DE DATOS: {', '.join(nombres[k] for k in supuestos)}.")
     return lista
