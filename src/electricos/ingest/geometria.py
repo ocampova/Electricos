@@ -2,6 +2,7 @@
 import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable
+from statistics import median
 
 import numpy as np
 import shapely
@@ -13,6 +14,8 @@ METROS_POR_UNIDAD = {"mm": 0.001, "cm": 0.01, "m": 1.0, "in": 0.0254, "ft": 0.30
 SEPARACION_PLANTAS_M = 2.0
 PROPORCION_PLANTA = 0.05
 ANCHO_PUERTA_M = (0.55, 1.25)  # radio del abatimiento; los rangos por unidad no se traslapan
+PUERTA_COMUN_M = (0.7, 1.05)
+AMPLIACIONES = (2, 2.5, 4, 5)  # la lámina a 1:50 dibujada como si fuera a 1:100, y parecidas
 
 Caja = tuple[float, float, float, float]
 
@@ -70,6 +73,14 @@ def puertas_ampliadas(doc: Drawing) -> tuple[str, float, int, float] | None:
         if unidad and k not in (0.0, 1.0) and n >= 4 and proporcion >= 0.7 and (mejor is None or n > mejor[2]):
             mejor = unidad, k, n, proporcion
     return mejor
+
+
+def veces_ampliada(radios: list[float], declarada: str, estimada: str) -> float | None:
+    """Cuántas veces su tamaño está dibujada la casa, si eso explica mejor las puertas que un error en la unidad del archivo."""
+    r = median([r for r in radios if r > max(radios) / 5])
+    if PUERTA_COMUN_M[0] <= r * METROS_POR_UNIDAD[estimada] <= PUERTA_COMUN_M[1]:
+        return None
+    return next((k for k in AMPLIACIONES if PUERTA_COMUN_M[0] <= r * METROS_POR_UNIDAD[declarada] / k <= PUERTA_COMUN_M[1]), None)
 
 
 def unidad_por_puertas(radios: list[float]) -> tuple[str | None, int, float]:

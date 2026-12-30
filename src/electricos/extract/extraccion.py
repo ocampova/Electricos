@@ -1,6 +1,5 @@
 """Convierte la lectura de un plano en niveles, recintos, aberturas y muebles del contrato."""
 import math
-from collections import Counter
 from pathlib import Path
 
 import shapely
@@ -10,7 +9,8 @@ from pydantic import Field
 from shapely import Polygon
 
 from electricos.extract.mapeo import cargar
-from electricos.extract.planta import PlantaMuyGrande, Vista, leer_planta, recintos_de
+from electricos.extract.muebles import buscar
+from electricos.extract.planta import PlantaMuyGrande, Vista, leer_planta, recintos_de, trazos_de
 from electricos.ingest import geometria as geo
 from electricos.ingest.diagnostico import MAX_ENTIDADES_GEOMETRIA, unidades
 from electricos.ingest.lectura import abrir
@@ -38,6 +38,7 @@ def _punto(p) -> Punto:
     return round(float(p[0]), 3), round(float(p[1]), 3)
 
 
+CONFIRMAN = {"cama", "inodoro", "fregadero", "sofa", "comedor", "cocina", "gradas"}  # los que casi no se confunden, para saber la escala
 TITULO_A_M = 4  # un título puede quedar separado de su planta
 
 
@@ -66,10 +67,29 @@ def _titular(doc: Drawing, niveles: list[Nivel], metros: float) -> list[Nivel]:
     return m.de_abajo_arriba(salida)
 
 
+def _escala_por_muebles(doc: Drawing, candidatas: list[float]) -> float | None:
+    """La escala en que más muebles distintos miden lo que miden de verdad. None si no hay una clara."""
+    trazos, puntos = trazos_de(doc), {}
+    for f in dict.fromkeys(candidatas):
+        puntos[f] = len({s.tipo for s in buscar([([(x * f, y * f) for x, y in v], c) for v, c in trazos])} & CONFIRMAN)
+    if not puntos:
+        return None
+    mejor = max(puntos, key=puntos.get)
+    return mejor if puntos[mejor] >= 2 and sum(n == puntos[mejor] for n in puntos.values()) == 1 else None
+
+
 def _escala(doc: Drawing, indicada: float | None) -> Dato[Positivo]:
     if indicada:
         return Dato[Positivo](valor=indicada, estado="confirmado", origen="una medida indicada por una persona")
     u = unidades(doc)
+    if u.declarada and (u.estado == "contradice" or not u.estimada):  # una cama y un inodoro miden casi lo mismo en todas las casas
+        base = geo.METROS_POR_UNIDAD[u.declarada]
+        otras = [geo.METROS_POR_UNIDAD[u.estimada]] if u.estimada else []
+        if f := _escala_por_muebles(doc, [base, *(base / k for k in geo.AMPLIACIONES), *otras]):
+            return Dato[Positivo](valor=round(f, 9), estado="revisar", origen="el tamaño de los muebles dibujados")
+    if u.estado == "contradice" and (k := geo.veces_ampliada(geo.radios_de_puerta(doc), u.declarada, u.estimada)):
+        return Dato[Positivo](valor=round(geo.METROS_POR_UNIDAD[u.declarada] / k, 9), confianza=u.proporcion, estado="revisar",
+                              origen=f"el ancho de {u.puertas_usadas} puertas: la casa está dibujada a {k:g} veces su tamaño")
     if u.estimada:
         return Dato[Positivo](valor=geo.METROS_POR_UNIDAD[u.estimada], confianza=u.proporcion,
                               estado="revisar" if u.estado == "contradice" else "detectado",
@@ -107,11 +127,13 @@ def _contrato(v: Vista, nivel: str) -> Extraccion:
     for m in v.muebles:
         punto = shapely.Point(m.x, m.y)
         en = next((i for i, f in formas if f.buffer(0.05).contains(punto)), None)
+        if en is None and m.zona is not None:  # el mostrador o el clóset puede no ser parte del contorno del cuarto
+            en = max(((f.buffer(0.1).intersection(m.zona).area, i) for i, f in formas if f.buffer(0.1).intersects(m.zona)), default=(0, None))[1]
         if en:  # los de una tabla de símbolos quedan fuera de la casa
             e.muebles.append(Mueble(
                 id=f"{nivel}-m{len(e.muebles) + 1}", nivel_id=nivel, recinto_id=en, tipo=m.tipo, posicion=_punto((m.x, m.y)),
                 rotacion_grados=m.giro,
-                procedencia=Procedencia(origen="detectado", confianza=0.9, metodo="nombre del bloque", handles=[m.handle])))
+                procedencia=Procedencia(origen="detectado", confianza=0.9 if m.zona is None else 0.7, metodo=m.metodo, handles=[m.handle])))
     e.avisos += [Aviso(nivel_id=nivel, codigo="nombre_sin_recinto", tipo=r.tipo, punto=_punto((r.x, r.y)))
                  for r in v.sin_contorno]
     if v.recintos and not v.muros_por_capa:
@@ -119,11 +141,26 @@ def _contrato(v: Vista, nivel: str) -> Extraccion:
     return e
 
 
-# Qué cuarto es por lo que tiene adentro. Los que faltan salen en varios.
+# Qué cuarto es por lo que tiene adentro.
 POR_MUEBLE = {"inodoro": "bano", "ducha": "bano", "cama": "dormitorio", "lavadora": "cuarto-pilas", "secadora": "cuarto-pilas", "pila": "cuarto-pilas",
-              "cocina": "cocina", "refrigeradora": "cocina", "vehiculo": "cochera", "comedor": "comedor", "sofa": "sala"}
+              "cocina": "cocina", "refrigeradora": "cocina", "vehiculo": "cochera", "comedor": "comedor", "sofa": "sala",
+              "fregadero": "cocina", "closet": "closet", "gradas": "gradas"}
+# Un dormitorio también tiene clóset o un sillón, y una cocina, una pila: lo que manda, y lo que puede acompañarlo.
+ACOMPANAN = {"bano": {"closet", "cocina", "cuarto-pilas"}, "dormitorio": {"closet", "sala"}, "cocina": {"cuarto-pilas"}, "cuarto-pilas": {"closet"},
+             "sala": {"gradas", "closet"}, "comedor": {"gradas", "closet"}, "sala-comedor": {"gradas", "closet", "cuarto-pilas"}}
 CAMA_M = (0.9, 1.85, 2.15)  # el ancho menor, y el largo mínimo y máximo
 COCINA_MAX_M2 = 25  # más grande es un solo ambiente con la sala y el comedor
+CHICO_M2 = {"closet": 12, "gradas": 15, "cuarto-pilas": 20, "bano": 20}  # más grande es otra cosa que además tiene eso
+
+
+def _por_lo_que_tiene(votos: set[str], area: float) -> str | None:
+    """El único tipo de cuarto que explica todo lo que hay adentro."""
+    if len(sociales := votos & {"sala", "comedor", "cocina"}) > 1:  # un solo ambiente
+        votos = votos - sociales | {"sala-comedor"}
+    elif "cocina" in votos and area > COCINA_MAX_M2:
+        votos = votos - {"cocina"} | {"sala-comedor"}
+    posibles = [t for t in votos if votos - {t} <= ACOMPANAN.get(t, set())]
+    return posibles[0] if len(posibles) == 1 and area <= CHICO_M2.get(posibles[0], math.inf) else None
 
 
 def _casas(v: Vista) -> list[list]:
@@ -134,7 +171,9 @@ def _casas(v: Vista) -> list[list]:
     salida = []
     for z in zonas:
         suyos = [r for r in v.recintos if z.contains(r.poligono.representative_point())]
-        if len(suyos) >= 3 and sum(a.tipo != "vano" and z.intersects(shapely.LineString([a.a, a.b])) for a in v.aberturas) >= 2:
+        aberturas = sum(a.tipo != "vano" and z.intersects(shapely.LineString([a.a, a.b])) for a in v.aberturas)
+        amueblados = sum(any(r.poligono.buffer(0.1).contains(shapely.Point(m.x, m.y)) for m in v.muebles) for r in suyos)
+        if amueblados >= 2 or aberturas >= 2 and (len(suyos) >= 3 or amueblados):
             salida.append(suyos)
     return salida
 
@@ -170,11 +209,11 @@ def _deducir(e: Extraccion, v: Vista, pistas: list[tuple[str, tuple[float, float
         if r.tipo.valor or r.tipo.origen != "sin nombre":
             continue
         forma = Polygon(r.poligono)
-        votos = Counter(POR_MUEBLE[m.tipo] for m in e.muebles if m.recinto_id == r.id and m.tipo in POR_MUEBLE)
-        votos.update(t for t, q in pistas if forma.buffer(0.1).contains(shapely.Point(q)))
-        if not votos and _tiene_cama(forma, v.rayas):
-            votos["dormitorio"] += 1
-        if len(votos) != 1 or (tipo := next(iter(votos))) == "cocina" and forma.area > COCINA_MAX_M2:
+        votos = {POR_MUEBLE[m.tipo] for m in e.muebles if m.recinto_id == r.id and m.tipo in POR_MUEBLE}
+        votos |= {t for t, q in pistas if forma.buffer(0.1).contains(shapely.Point(q))}
+        if votos <= {"closet"} and _tiene_cama(forma, v.rayas):
+            votos.add("dormitorio")
+        if not (tipo := _por_lo_que_tiene(votos, forma.area)):
             continue
         e.recintos[i] = r.model_copy(update={"tipo": Dato[str](valor=tipo, estado="revisar", origen="lo que tiene adentro"),
                                              "exterior": Dato[bool](valor=False, estado="revisar", origen=r.procedencia.metodo)})
@@ -202,7 +241,7 @@ def _leer_casas(doc: Drawing, escala: float, caja: tuple, id_: str, pistas: list
 def reconocer(doc: Drawing, archivo_id: str, metros_por_unidad: float | None = None, pistas: list[tuple[str, float, float]] | None = None) -> Extraccion:
     """Un nivel por cada dibujo separado del modelo que tenga recintos.
 
-    Con `pistas` (un plano ya hecho, que nadie va a revisar) separa la casa de los detalles y deduce los cuartos sin nombre.
+    Con `pistas` (un plano ya hecho, que nadie va a revisar) separa la casa de los detalles y usa lo escrito junto a los símbolos para nombrar los cuartos.
     """
     total = Extraccion(niveles=[], recintos=[], aberturas=[], muebles=[])
     escala = _escala(doc, metros_por_unidad)
@@ -233,7 +272,9 @@ def reconocer(doc: Drawing, archivo_id: str, metros_por_unidad: float | None = N
             continue
         if escala.valor:
             try:
-                parte = _contrato(leer_planta(doc, escala.valor, caja), id_)
+                v = leer_planta(doc, escala.valor, caja)
+                parte = _contrato(v, id_)
+                _deducir(parte, v, [])
             except PlantaMuyGrande:
                 parte.avisos.append(Aviso(nivel_id=id_, codigo="muy_grande"))
         if parte.recintos:

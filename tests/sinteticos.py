@@ -3,7 +3,7 @@ import gzip
 from pathlib import Path
 
 import ezdxf
-from ezdxf.math import Matrix44
+from ezdxf.math import ConstructionArc, Matrix44, Vec2
 
 
 def explotar(doc):
@@ -104,3 +104,49 @@ def lamina_en_bloque(casa_dxf, proyecto):
 def dwg() -> bytes:
     """La planta sintética de dos recámaras en DWG 2018. La escribió acad-ts, no AutoCAD."""
     return gzip.decompress((Path(__file__).parent / "plantas" / "casa_2_recamaras.dwg.gz").read_bytes())
+
+
+def casa_con_muebles(k=1.0, unidad=6):
+    """Una planta sin un solo nombre, con muebles en líneas sueltas y las puertas a medio abrir. `k`: cuántas veces su tamaño está dibujada."""
+    doc = ezdxf.new("R2018")
+    doc.units = unidad
+    msp = doc.modelspace()
+
+    def linea(*p):
+        for a, b in zip(p, p[1:], strict=False):
+            msp.add_line((a[0] * k, a[1] * k), (b[0] * k, b[1] * k))
+
+    def caja(x, y, w, h):
+        linea((x, y), (x + w, y), (x + w, y + h), (x, y + h), (x, y))
+
+    def ovalo(x, y, a, b):
+        msp.add_ellipse((x * k, y * k), (0, b * k), a / b)
+
+    def puerta(x, y, r, abre):  # bisagra abajo; un arco de 60 grados, como el de algunas bibliotecas
+        caja(min(x, x + abre * r), y - 0.02, r, 0.04)
+        punta, cierre = Vec2(x + abre * r, y), Vec2(x, y + r)
+        a, b = (punta, cierre) if abre > 0 else (cierre, punta)
+        arco = ConstructionArc.from_2p_radius(a * k, b * k, a.distance(b) * k)
+        msp.add_arc(arco.center, arco.radius, arco.start_angle, arco.end_angle)
+    # Dos dormitorios con un baño en medio: 11 x 4, muros de 0.15.
+    caja(0, 0, 11, 4)
+    for x, w in ((0.15, 4.0), (4.3, 2.4), (6.85, 4.0)):
+        caja(x, 0.15, w, 3.7)
+    for x in (4.15, 6.7):  # los huecos de las puertas
+        for e in list(msp.query("LINE")):
+            a, b = e.dxf.start / k, e.dxf.end / k
+            if abs(a.x - b.x) < 0.01 and min(abs(a.x - x), abs(a.x - x - 0.15)) < 0.01 and abs(a.y - b.y) > 3:
+                msp.delete_entity(e)
+                linea((a.x, 0.15), (a.x, 2.5))
+                linea((a.x, 3.4), (a.x, 3.85))
+        linea((x, 2.5), (x + 0.15, 2.5))
+        linea((x, 3.4), (x + 0.15, 3.4))
+    puerta(4.225, 2.5, 0.9, -1)
+    puerta(6.775, 2.5, 0.9, 1)
+    for x, s in ((0.2, 1), (10.8, -1)):  # las camas, con la cabecera en la pared de afuera
+        caja(min(x, x + s * 1.95), 0.9, 1.95, 1.5)
+        for y in (0.97, 1.7):
+            caja(min(x + s * 0.05, x + s * 0.4), y, 0.35, 0.63)
+    caja(5.2, 0.2, 0.45, 0.2)
+    ovalo(5.425, 0.66, 0.19, 0.25)
+    return doc

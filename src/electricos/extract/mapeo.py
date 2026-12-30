@@ -2,8 +2,8 @@
 import os
 import re
 import unicodedata
-from dataclasses import dataclass
-from functools import cache
+from dataclasses import dataclass, field
+from functools import cache, lru_cache
 from importlib.resources import files
 from pathlib import Path
 
@@ -12,6 +12,7 @@ import yaml
 Reglas = dict[str, list[re.Pattern]]
 
 
+@lru_cache(20_000)  # un plano repite pocas capas y bloques en cientos de miles de líneas
 def normalizar(texto: str) -> str:
     """Sin tildes, en minúsculas y con los separadores de las capas como espacios."""
     plano = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
@@ -27,6 +28,7 @@ class Mapeo:
     simbolos: Reglas
     capas_electricas: list[re.Pattern]
     plantas: Reglas
+    vistas: dict = field(default_factory=dict, compare=False, repr=False)  # lo ya contestado de cada capa: se repiten mucho
 
     @staticmethod
     def _primera(reglas: Reglas, texto: str) -> str | None:
@@ -35,7 +37,9 @@ class Mapeo:
 
     def capa(self, nombre: str) -> str | None:
         """'ignorar', 'muros', 'ventanas' o None si el nombre no dice nada."""
-        return self._primera({"ignorar": self.capas["ignorar"], **self.capas}, nombre)
+        if ("capa", nombre) not in self.vistas:
+            self.vistas["capa", nombre] = self._primera({"ignorar": self.capas["ignorar"], **self.capas}, nombre)
+        return self.vistas["capa", nombre]
 
     def bloque(self, nombre: str) -> str | None:
         return self._primera(self.bloques, nombre)
@@ -45,7 +49,9 @@ class Mapeo:
         return self._primera(self.simbolos, texto)
 
     def capa_electrica(self, nombre: str) -> bool:
-        return self.capa(nombre) not in ("muros", "ventanas") and any(p.search(normalizar(nombre)) for p in self.capas_electricas)
+        if ("electrica", nombre) not in self.vistas:
+            self.vistas["electrica", nombre] = self.capa(nombre) not in ("muros", "ventanas") and any(p.search(normalizar(nombre)) for p in self.capas_electricas)
+        return self.vistas["electrica", nombre]
 
     def recinto(self, texto: str) -> str | None:
         """Solo textos cortos: una nota que menciona la cocina no es el nombre de un recinto."""

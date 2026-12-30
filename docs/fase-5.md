@@ -19,7 +19,7 @@ El plano trae tres láminas A1 listas para imprimir (con dos plantas, son más):
 Todas llevan a la derecha el cajetín con proyecto, propietario, cédula, catastro, folio real, dirección, profesional, contenido, escala,
 fecha y número de lámina. Se llena en «Cajetín y ubicación».
 
-Son vistas del mismo modelo. Cada tramo lleva una raya por conductor.
+Son vistas del mismo modelo. Cada tramo de tubería lleva una raya por conductor: fases, neutro y, con su símbolo en la punta, la tierra.
 Todo va en capas `E-*` nuevas y con la marca de borrador.
 
 ## Dónde está

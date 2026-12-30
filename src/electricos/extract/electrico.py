@@ -23,7 +23,7 @@ from electricos.extract.sueltos import INTEMPERIE, abrir_laminas, juntar_simbolo
 from electricos.ingest.lectura import abrir
 from electricos.modelo import Modelo
 
-VERSION = 2  # sube cuando el lector reconoce más: los planos ya subidos se vuelven a leer
+VERSION = 3  # sube cuando el lector reconoce más: los planos ya subidos se vuelven a leer
 TAMANO_M = (0.04, 1.6)  # lo que puede medir un símbolo; lo mayor es un plano metido en un bloque
 PROFUNDIDAD = 3
 MAX_SIMBOLOS = 6000
@@ -53,7 +53,7 @@ class Forma(Modelo):
 
     clave: str = Field(description="El nombre del bloque o, si no dice nada, una huella de su dibujo.")
     tipo: str | None = Field(description="Tipo del catálogo, 'ninguno' si no se propone, o null si no se sabe.")
-    segun: str | None = Field(description="'nombre' o 'simbología'.")
+    segun: str | None = Field(description="'nombre', 'simbología' o 'dibujo'.")
     descripcion: str | None
     altura_m: float | None
     electrica: bool = Field(description="Está en una capa eléctrica.")
@@ -135,6 +135,31 @@ def _dibujo(doc: Drawing, nombre: str) -> tuple[str, str]:
             break
         ruta.append("M" + "L".join(f"{(a - x0) * f + dx:.0f} {(y1 - b) * f + dy:.0f}" for a, b in x))
     return "".join(ruta), " ".join(letras)[:20]
+
+
+def son_conductores(trazo: str) -> bool:
+    """Las rayas de los conductores de una tubería: varias iguales y paralelas, y una que termina en el símbolo de tierra."""
+    rayas = [[tuple(map(float, p.split())) for p in x.split("L")] for x in trazo.split("M")[1:]]
+    if not 4 <= len(rayas) <= 12 or any(len(r) != 2 for r in rayas):
+        return False
+    vistas = sorted(((math.dist(a, b), a, b) for a, b in rayas), reverse=True)
+    largo, a, b = vistas[0]
+    if not largo:
+        return False
+    u = (b[0] - a[0]) / largo, (b[1] - a[1]) / largo
+    cruces, conductores = [], 0
+    for n, p, q in vistas:
+        seno = abs((q[0] - p[0]) * u[1] - (q[1] - p[1]) * u[0]) / (n or 1)
+        if n >= 0.65 * largo and seno < 0.12:
+            conductores += 1
+        elif n <= 0.6 * largo and (seno > 0.9 or n < 6):  # las más cortas se redondean mucho
+            medio = (p[0] + q[0]) / 2 - a[0], (p[1] + q[1]) / 2 - a[1]
+            cruces.append((n, medio[0] * u[0] + medio[1] * u[1]))
+        else:
+            return False
+    # Las de la tierra se achican al alejarse, a un solo extremo.
+    lugares = [x for _, x in cruces]
+    return conductores >= 2 and len(cruces) >= 2 and lugares in (sorted(lugares), sorted(lugares, reverse=True)) and max(lugares) - min(lugares) < 0.4 * largo
 
 
 def _centro(e: Insert, cache: bbox.Cache) -> tuple[float, float, float] | None:
@@ -232,6 +257,8 @@ def leer(doc: Drawing, archivo_id: str) -> LecturaElectrica:
             break
         electrica = any(v[5] for v in vs)
         dibujo = dibujos[vs[0][0]]
+        if tipo is None and son_conductores(dibujo[0]):
+            tipo, segun = "ninguno", "dibujo"
         # El mismo símbolo con dos alturas en la simbología no dice cuál es la de cada uno.
         formas.append(Forma(clave=clave, tipo=tipo, segun=segun, descripcion=descripcion and descripcion[:200], electrica=electrica,
                             altura_m=next(iter(alturas)) if len(alturas) == 1 else None, letras=dibujo[1], trazo=dibujo[0]))

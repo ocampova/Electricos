@@ -9,7 +9,9 @@ El programa aprende cómo resuelve una casa cada equipo. Aprende de dos fuentes:
 
 En **Base de conocimiento**, arrastrar los planos en DWG o DXF: uno por casa. El programa aprovecha lo que traiga cada uno.
 
-- **Cuartos sin nombre:** los deduce por lo que tienen adentro (un inodoro, una cama, la salida de la secadora). Si no hay seguridad, el cuarto queda sin nombre y se aprende lo demás.
+- **Tamaño del dibujo:** si la unidad del archivo no cuadra con las puertas, manda el tamaño de los muebles.
+- **Rayas de los conductores en las tuberías:** las reconoce por su dibujo; no son un aparato ni pregunta por ellas.
+- **Cuartos sin nombre:** los deduce por lo que tienen adentro: camas, inodoros, fregaderos, cocinas, sofás, comedores, pilas, clósets y gradas, aunque estén dibujados con líneas sueltas. Una sala con cocina abierta llega hasta la línea que marca el borde de la planta. Si no hay seguridad, el cuarto queda sin nombre y se aprende lo demás.
 - **Láminas metidas en un bloque, o ampliadas:** las abre y saca la escala del ancho de las puertas.
 - **Símbolos en líneas sueltas:** los vuelve a juntar y los busca en la simbología del plano. Reconoce los que son un círculo con algo, los apagadores con una S y el tablero.
 - **Sin cuartos:** si la casa no se pudo leer (por ejemplo, es una referencia externa sin unir), aprende las alturas que dice la simbología.

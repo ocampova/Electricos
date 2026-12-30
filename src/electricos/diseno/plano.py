@@ -53,17 +53,22 @@ def _de_luces(d: Dispositivo) -> bool:
     return clase(d.tipo) in ("luz", "apagador")
 
 
-def _marcas(z: Lienzo, a: Punto, b: Punto, cuantos: int | None, capa: str) -> None:
-    """Una raya por conductor en medio del arco; la más larga es la tierra."""
+def _marcas(z: Lienzo, a: Punto, b: Punto, cuantos: int | None, capa: str, curva: float = 0.1) -> None:
+    """Una raya por conductor sobre el tramo de tubería: fases, neutro y, con su símbolo en la punta, la tierra."""
     largo = math.dist(a, b)
-    if not cuantos or largo < 0.6:
+    if not cuantos or largo < 0.07 * cuantos + 0.2:
         return
     u = (b[0] - a[0]) / largo, (b[1] - a[1]) / largo
-    x, y = (a[0] + b[0]) / 2 + u[1] * largo * 0.1, (a[1] + b[1]) / 2 - u[0] * largo * 0.1
+    n = (-u[1], u[0]) if u[0] < 0 or (u[0] == 0 and u[1] > 0) else (u[1], -u[0])  # hacia abajo en el papel
+    x, y = (a[0] + b[0]) / 2 + u[1] * largo * curva, (a[1] + b[1]) / 2 - u[0] * largo * curva
+
+    def q(s: float, r: float) -> Punto:
+        return x + u[0] * s + n[0] * r, y + u[1] * s + n[1] * r
     for i in range(cuantos):
-        s, r = (i - (cuantos - 1) / 2) * 0.05, 0.1 if i == cuantos - 1 else 0.06
-        c = x + u[0] * s, y + u[1] * s
-        z.linea((c[0] - u[1] * r, c[1] + u[0] * r), (c[0] + u[1] * r, c[1] - u[0] * r), capa=capa)
+        s, tierra = (i - (cuantos - 1) / 2) * 0.07, i == cuantos - 1
+        z.linea(q(s, -0.09), q(s, 0.13 if tierra else 0.09), capa=capa)
+        for k, ancho in enumerate((0.05, 0.033, 0.016) if tierra else ()):
+            z.linea(q(s - ancho, 0.13 + 0.018 * k), q(s + ancho, 0.13 + 0.018 * k), capa=capa)
 
 
 def _control(suyos: dict[str, Dispositivo]) -> list[tuple[Dispositivo, Dispositivo]]:
@@ -133,7 +138,7 @@ def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: d
                 z.arco(*puntas, capa)
                 _marcas(z, *puntas, r and r.valor, capa)
             elif t.posicion:  # el cable que viene del tablero, o de otra planta, es una flecha
-                _flecha(z, _cuerpo(b), t.posicion, c if edificio else f"{t.id}-{c}", capa)
+                _marcas(z, *_flecha(z, _cuerpo(b), t.posicion, c if edificio else f"{t.id}-{c}", capa), r and r.valor, capa, 0)
     medidor = next((d for d in suyos.values() if d.tipo == "medidor"), None)
     t = p.tableros[0]
     if medidor and edificio:
@@ -144,7 +149,8 @@ def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: d
         z.texto("ACOMETIDA", ((a[0] + b[0]) / 2, a[1] + 0.12), LETRA, "tablero", TA.MIDDLE_CENTER)
 
 
-def _flecha(z: Lienzo, a: Punto, hacia: Punto, texto: str, capa: str) -> None:
+def _flecha(z: Lienzo, a: Punto, hacia: Punto, texto: str, capa: str) -> tuple[Punto, Punto]:
+    """Dibuja la flecha y devuelve las puntas de su línea."""
     largo = math.dist(a, hacia) or 1
     u = (hacia[0] - a[0]) / largo, (hacia[1] - a[1]) / largo
     r = min(max(largo * 0.6, 0.35), 0.9)
@@ -154,6 +160,7 @@ def _flecha(z: Lienzo, a: Punto, hacia: Punto, texto: str, capa: str) -> None:
     z.relleno([fin, (base[0] - u[1] * 0.04, base[1] + u[0] * 0.04), (base[0] + u[1] * 0.04, base[1] - u[0] * 0.04)], capa)
     z.texto(texto, (fin[0] + u[0] * 0.08, fin[1] + u[1] * 0.08 + 0.02), 0.09, capa,
             TA.MIDDLE_LEFT if u[0] > 0.3 else TA.MIDDLE_RIGHT if u[0] < -0.3 else TA.MIDDLE_CENTER)
+    return ini, base
 
 
 # --- Cuadros ---

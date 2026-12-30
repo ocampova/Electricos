@@ -653,3 +653,25 @@ def test_cuadros_y_detalles_caben(dibujado):
         c = bbox.extents(plano.modelspace().query(f"*[layer=='{capa}']"), fast=True)
         assert c.extmin.y >= v.dxf.view_center_point.y - alto / 2 and c.extmax.y <= v.dxf.view_center_point.y + alto / 2
         assert c.extmin.x >= v.dxf.view_center_point.x - alto * k / 2 and c.extmax.x <= v.dxf.view_center_point.x + alto * k / 2
+
+
+def test_cada_tuberia_lleva_sus_conductores():
+    """Fase, neutro y tierra: tres rayas y las tres cortas del símbolo de tierra, y el lector las reconoce."""
+    from electricos.diseno.plano import _marcas
+    from electricos.extract.electrico import son_conductores
+
+    class Hoja:
+        def __init__(self):
+            self.rayas = []
+
+        def linea(self, a, b, capa):
+            self.rayas.append((a, b))
+    for fin in ((3, 0), (0, 3), (-2, 2)):
+        z = Hoja()
+        _marcas(z, (0, 0), fin, 3, "x")
+        assert len(z.rayas) == 6
+        trazo = "".join("M" + "L".join(f"{(x + 5) * 300:.0f} {(y + 5) * 300:.0f}" for x, y in r) for r in z.rayas)
+        assert son_conductores(trazo)
+    corta = Hoja()
+    _marcas(corta, (0, 0), (0.3, 0), 3, "x")
+    assert not corta.rayas, "en un tramo tan corto taparían los símbolos"

@@ -17,6 +17,7 @@ from ezdxf.document import Drawing
 from ezdxf.entities import DXFEntity, Insert
 from shapely import LineString, MultiPolygon, Point, Polygon
 
+from electricos.extract import muebles as formas_de_mueble
 from electricos.extract.mapeo import Mapeo, cargar
 from electricos.ingest.geometria import ANCHO_PUERTA_M, es_abatimiento
 
@@ -29,6 +30,7 @@ AREA = (0.5, 400.0)
 ANCHO_MINIMO = 0.5
 MAX_SEGMENTOS = 40_000
 PROFUNDIDAD = 6
+CURVAS = ("ARC", "CIRCLE", "ELLIPSE", "SPLINE")
 EJE = re.compile("center|dashdot|phantom|divide|eje", re.I)  # tipos de línea que no son muros
 
 
@@ -43,6 +45,7 @@ class Segmentos:
     puntos: list[tuple[float, float, float, float]] = field(default_factory=list)
     clase: list[str | None] = field(default_factory=list)  # la de su capa o su bloque
     handle: list[str] = field(default_factory=list)
+    trazo: list[int] = field(default_factory=list)  # de cuál trazo sale, o -1
 
 
 @dataclass
@@ -50,6 +53,7 @@ class Arco:
     centro: tuple[float, float]
     puntas: tuple[tuple[float, float], tuple[float, float]]
     handle: str
+    media: bool = False  # dibujada a medio abrir: la bisagra es aproximada
     hoja: tuple[bool, bool] = (False, False)  # si hay una línea de la bisagra a cada punta: es la hoja abierta
 
 
@@ -68,6 +72,8 @@ class MuebleVisto:
     y: float
     giro: float
     handle: str
+    metodo: str = "nombre del bloque"
+    zona: Polygon | None = None  # lo que ocupa, si se reconoció por su forma
 
 
 @dataclass
@@ -150,6 +156,46 @@ def _vertices(e: DXFEntity) -> list[tuple[float, float]]:
     return []
 
 
+def _curva(e: DXFEntity) -> list[tuple[float, float]]:
+    """Una curva con pocos puntos, para comparar formas."""
+    if e.dxftype() == "SPLINE":
+        v = e.construction_tool().approximate(24)
+    elif e.dxftype() == "ELLIPSE":
+        v = e.vertices(np.linspace(e.dxf.start_param, e.dxf.end_param + (math.tau if e.dxf.end_param <= e.dxf.start_param else 0), 33))
+    else:
+        a, b = (0, 360) if e.dxftype() == "CIRCLE" else (e.dxf.start_angle, e.dxf.end_angle)
+        v = e.vertices(np.linspace(a, b + (360 if b <= a else 0), 33))
+    return [(p.x, p.y) for p in v]
+
+
+def _puede_ser_mueble(e: DXFEntity, capa: str, clase: str | None, m: Mapeo) -> bool:
+    return clase is None and e.dxftype() in ("LINE", "LWPOLYLINE", "POLYLINE", *CURVAS) and not m.capa_electrica(capa)
+
+
+def trazos_de(doc: Drawing) -> list[tuple[list[tuple[float, float]], bool]]:
+    """Todo lo dibujado que podría ser parte de un mueble, en las unidades del archivo: (puntos, es un círculo)."""
+    m, salida = cargar(), []
+    for e, capa, clase, _, _ in _recorrer(doc.modelspace(), None, None, None, 0):
+        try:
+            if _puede_ser_mueble(e, capa, clase, m) and len(v := _curva(e) if e.dxftype() in CURVAS else _vertices(e)) >= 2:
+                salida.append((v, e.dxftype() == "CIRCLE"))
+        except (AttributeError, ValueError, ArithmeticError):
+            continue
+    return salida
+
+
+def _a_medio_abrir(e: DXFEntity, f: float) -> Arco | None:
+    """Una puerta dibujada con un arco que no llega a 90 grados: la bisagra es la esquina recta entre sus dos puntas."""
+    if not 40 <= (e.dxf.end_angle - e.dxf.start_angle) % 360 <= 75:
+        return None
+    a, b, c = ((p.x, p.y) for p in (e.start_point, e.end_point, e.ocs().to_wcs(e.dxf.center)))
+    if not ANCHO_PUERTA_M[0] <= math.dist(a, b) / math.sqrt(2) * f <= ANCHO_PUERTA_M[1]:
+        return None
+    medio, mitad = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ((b[0] - a[0]) / 2, (b[1] - a[1]) / 2)
+    bisagra = min(((medio[0] - s * mitad[1], medio[1] + s * mitad[0]) for s in (-1, 1)), key=lambda q: math.dist(q, c))
+    return Arco(bisagra, (a, b), "", True)
+
+
 def _leer(doc: Drawing, f: float, caja: tuple[float, float, float, float], m: Mapeo):
     """Todo lo útil dentro de `caja` (unidades del archivo), en metros desde su esquina inferior izquierda."""
     x0, y0, x1, y1 = caja
@@ -161,12 +207,22 @@ def _leer(doc: Drawing, f: float, caja: tuple[float, float, float, float], m: Ma
         return (x - x0) * f, (y - y0) * f
 
     seg, arcos, rotulos, muebles = Segmentos(), [], [], []
+    medias: list[Arco] = []
     contornos: list[tuple[Polygon, str]] = []
     hojas: list[tuple[float, float, float, float]] = []
+    de_trazo: list[str] = []
+    trazos: list[tuple[list[tuple[float, float]], bool]] = []  # todo lo dibujado que podría ser parte de un mueble
     cache = bbox.Cache()
     for e, capa, clase, handle, en_bloque in _recorrer(doc.modelspace(), None, None, None, 0):
         tipo = e.dxftype()
         try:
+            n_trazo = -1
+            if _puede_ser_mueble(e, capa, clase, m):
+                v = _curva(e) if tipo in CURVAS else _vertices(e)
+                if len(v) >= 2 and dentro(*v[0]):
+                    n_trazo = len(trazos)
+                    de_trazo.append(handle)
+                    trazos.append(([met(*p) for p in v], tipo == "CIRCLE"))
             if tipo in ("TEXT", "MTEXT", "ATTRIB"):
                 texto = e.plain_text()
                 if (r := m.recinto(texto)) and clase is None:
@@ -186,6 +242,9 @@ def _leer(doc: Drawing, f: float, caja: tuple[float, float, float, float], m: Ma
                 c, a, b = e.ocs().to_wcs(e.dxf.center), e.start_point, e.end_point  # las puertas espejadas usan OCS
                 if dentro(c.x, c.y):
                     arcos.append(Arco(met(c.x, c.y), (met(a.x, a.y), met(b.x, b.y)), handle))
+            elif tipo == "ARC" and clase in (None, "puerta") and not m.capa_electrica(capa) and (arco := _a_medio_abrir(e, f)):
+                if dentro(*arco.centro):
+                    medias.append(Arco(met(*arco.centro), (met(*arco.puntas[0]), met(*arco.puntas[1])), handle, True))
             elif v := _vertices(e):
                 if not dentro(*v[0]):
                     continue
@@ -207,13 +266,31 @@ def _leer(doc: Drawing, f: float, caja: tuple[float, float, float, float], m: Ma
                         seg.puntos.append((*a, *b))
                         seg.clase.append(k)
                         seg.handle.append(handle)
+                        seg.trazo.append(n_trazo)
         except (AttributeError, ValueError, ArithmeticError):  # una entidad dañada no detiene la lectura
             continue
-    if arcos and hojas:
+    if (arcos or medias) and hojas:
         h = np.array(hojas)
-        for arco in arcos:
-            d = [np.hypot(h[:, k] - q[0], h[:, k + 1] - q[1]) < 0.07 for q in (arco.centro, *arco.puntas) for k in (0, 2)]
+        for arco in arcos + medias:
+            d = [np.hypot(h[:, k] - q[0], h[:, k + 1] - q[1]) < (0.12 if arco.media else 0.07) for q in (arco.centro, *arco.puntas) for k in (0, 2)]
             arco.hoja = tuple(bool(((d[0] & d[2 * n + 1]) | (d[1] & d[2 * n])).any()) for n in (1, 2))
+    arcos += [a for a in medias if any(a.hoja)]  # sin la hoja, puede ser cualquier curva
+    # Una hoja abierta junto a un muro parece un renglón más: no es parte de la casa.
+    abiertas = [LineString([a.centro, p]).buffer(0.12) for a in medias for p, h_ in zip(a.puntas, a.hoja, strict=True) if h_]
+    for k, q in enumerate(seg.puntos):
+        if seg.clase[k] is None and ANCHO_PUERTA_M[0] * 0.8 <= math.dist(q[:2], q[2:]) <= ANCHO_PUERTA_M[1] and any(z.contains(LineString([q[:2], q[2:]])) for z in abiertas):
+            seg.clase[k] = "ignorar"
+    ocupado = [shapely.box(x - 0.3, y - 0.3, x + 0.3, y + 0.3) for x, y in ((q.x, q.y) for q in muebles)]
+    dibujados = set()
+    for s in formas_de_mueble.buscar(trazos):
+        c = s.zona.centroid
+        if any(q.tipo == s.tipo and s.zona.intersects(o) for q, o in zip(muebles, ocupado, strict=False)):
+            continue  # el mismo mueble, ya reconocido por el nombre de su bloque
+        muebles.append(MuebleVisto(s.tipo, c.x, c.y, 0.0, de_trazo[s.piezas[0]] if s.piezas else "0", "forma dibujada", s.zona))
+        dibujados.update(s.piezas)
+    for k, t in enumerate(seg.trazo):
+        if t in dibujados and seg.clase[k] is None:
+            seg.clase[k] = "ignorar"  # las almohadas de una cama no son un muro
     return seg, arcos, rotulos, muebles, contornos
 
 
@@ -289,7 +366,7 @@ def _partes(g) -> list[Polygon]:
     return [p for p in shapely.get_parts(g) if isinstance(p, Polygon) and not p.is_empty]
 
 
-def _muros(seg: Segmentos) -> tuple[MultiPolygon | Polygon, bool]:
+def _muros(seg: Segmentos, amueblado: list[Point] | None = None) -> tuple[MultiPolygon | Polygon, bool]:
     p = np.array(seg.puntos).reshape(-1, 4)
     clase = np.array(seg.clase, dtype=object)
     de_muro = p[(clase == "muros") | (clase == "ventanas")]
@@ -309,15 +386,21 @@ def _muros(seg: Segmentos) -> tuple[MultiPolygon | Polygon, bool]:
     lados = shapely.get_coordinates(franjas).reshape(-1, 5, 2)
     u = lados[:, 1] - lados[:, 0]
     giro = np.degrees(np.arctan2(u[:, 1], u[:, 0])) % 180
-    mejor, casa = 0.0, None
+    puntaje = {}
     for k in range(len(partes)):
         suyos = (conjunto == k) & (largo >= 0.6)
         if suyos.any():
             principal = giro[suyos][np.argmax(largo[suyos])]
             cruzado = np.abs((giro[suyos] - principal + 90) % 180 - 90) > 45
-            menor = min(largo[suyos][cruzado].sum(), largo[suyos][~cruzado].sum())
-            if menor > mejor:
-                mejor, casa = menor, suyos
+            if menor := min(largo[suyos][cruzado].sum(), largo[suyos][~cruzado].sum()):
+                puntaje[k] = menor
+    # Donde hay camas y baños está la casa: el marco de la lámina o un detalle pueden tener más líneas. Un sillón suelto tiene pocas.
+    con_muebles = {k: v for k, v in puntaje.items() if any(partes[k].distance(q) < 1.5 for q in amueblado or [])}
+    if con_muebles:
+        elegidos = [k for k, v in con_muebles.items() if v >= 0.4 * max(con_muebles.values())]
+    else:
+        elegidos = [max(puntaje, key=puntaje.get)] if puntaje else []
+    casa = np.isin(conjunto, elegidos) & (largo >= 0.6) if elegidos else None
     if casa is None:
         return MultiPolygon(), False
     peso = Counter()
@@ -359,8 +442,23 @@ def _puertas(arcos: list[Arco], muros) -> list[AberturaVista]:
         n, cierre = max(zip(puntos, arco.puntas, strict=True))
         if n > 0.5:
             puertas.append(AberturaVista("puerta", arco.centro, tuple(cierre), arco.centro, 0.9 if n > 1.5 else 0.7,
-                                         "arco de abatimiento", [arco.handle]))
+                                         "arco a medio abrir" if arco.media else "arco de abatimiento", [arco.handle]))
     return puertas
+
+
+def _ajustar(puertas: list[AberturaVista], muros) -> None:
+    """Una puerta a medio abrir se lleva al hueco del muro que le queda encima."""
+    if not any(p.metodo == "arco a medio abrir" for p in puertas):
+        return
+    huecos = _vanos(muros, [])
+    for p in puertas:
+        linea = LineString([p.a, p.b])
+        cerca = [(d, k) for k, v in enumerate(huecos) if (d := linea.hausdorff_distance(LineString([v.a, v.b]))) < 0.35]
+        if p.metodo == "arco a medio abrir" and cerca:
+            v = huecos[min(cerca)[1]]
+            p.a, p.b = (v.a, v.b) if math.dist(p.a, v.a) < math.dist(p.a, v.b) else (v.b, v.a)
+            p.a, p.b = (tuple(map(float, q)) for q in (p.a, p.b))
+            p.bisagra = p.a
 
 
 def _puntas_de_muro(muros) -> Iterator[tuple[np.ndarray, np.ndarray, float]]:
@@ -530,13 +628,58 @@ def _que_separan(vanos: list[AberturaVista], caras: list[Polygon], nombres, por_
     return utiles
 
 
+ABIERTO_M2 = (6.0, 120.0)
+DE_SALA = ("fregadero", "cocina", "sofa", "comedor")
+
+
+def _abiertos(seg: Segmentos, muros, caras: list[Polygon], muebles: list[MuebleVisto]) -> list[Polygon]:
+    """Los ambientes sin muros alrededor: donde hay una cocina o una sala, hasta la línea que marca el borde de la planta."""
+    sueltos = [q for q in muebles if q.zona is not None and q.tipo in DE_SALA and not any(c.buffer(0.3).contains(Point(q.x, q.y)) for c in caras)]
+    if not sueltos or not caras:
+        return []
+    p = np.array([q for q, k in zip(seg.puntos, seg.clase, strict=True) if k != "ignorar" and math.dist(q[:2], q[2:]) >= 2]).reshape(-1, 4)
+    u = p[:, 2:] - p[:, :2]
+    u = 0.1 * u / np.hypot(*u.T)[:, None]  # un poco más largas, para que las esquinas cierren
+    bordes = shapely.linestrings(np.stack([p[:, :2] - u, p[:, 2:] + u], 1))
+    lleno = shapely.union_all([muros, *caras]).buffer(0.02, join_style="mitre")
+    zonas = [z for z in _partes(shapely.polygonize([shapely.union_all([*bordes, lleno.boundary])]))
+             if z.area > 0.05 and not lleno.contains(z.representative_point())]
+    gradas = [q.zona for q in muebles if q.tipo == "gradas" and q.zona is not None]
+
+    def junto(a: Polygon, b: Polygon) -> float:
+        return a.buffer(0.02).intersection(b.boundary).length
+    salida: list[Polygon] = []
+    for q in sueltos:
+        punto = Point(q.x, q.y)
+        if any(s.buffer(0.3).contains(punto) for s in salida):
+            continue
+        suya = min(zonas, key=lambda z: z.distance(punto), default=None)
+        if suya is None or suya.distance(punto) > 0.5:
+            continue
+        if suya.area < ABIERTO_M2[0]:  # el mostrador donde está el fregadero
+            grandes = [(junto(suya, z), k) for k, z in enumerate(zonas) if z.area >= ABIERTO_M2[0]]
+            if not grandes or max(grandes)[0] < 0.5:
+                continue
+            suya = zonas[max(grandes)[1]]
+        if suya.area > ABIERTO_M2[1]:
+            continue
+        faltan, partes = [z for z in zonas if z.area < ABIERTO_M2[0] and not any(g.intersection(z).area > 0.3 * z.area for g in gradas)], [suya]
+        while otras := [z for z in faltan if junto(z, shapely.union_all(partes)) > 0.3 * z.length]:
+            partes += otras
+            faltan = [z for z in faltan if z not in otras]
+        forma = max(_partes(_cerrar(shapely.union_all(partes), 0.02)), key=lambda g: g.area)
+        salida.append(Polygon(forma.exterior).difference(lleno))
+    return [max(_partes(z), key=lambda g: g.area).simplify(0.02) for z in salida if not z.is_empty]
+
+
 def leer_planta(doc: Drawing, metros_por_unidad: float, caja: tuple[float, float, float, float],
                 m: Mapeo | None = None) -> Vista:
     """`caja` delimita el dibujo en unidades del archivo; los resultados van en metros desde su esquina inferior."""
     m = m or cargar()
     seg, arcos, rotulos, muebles, contornos = _leer(doc, metros_por_unidad, caja, m)
-    muros, por_capa = _muros(seg) if seg.puntos else (MultiPolygon(), False)
+    muros, por_capa = _muros(seg, [Point(q.x, q.y) for q in muebles if q.zona is not None]) if seg.puntos else (MultiPolygon(), False)
     puertas = _puertas(arcos, muros)
+    _ajustar(puertas, muros)
     ventanas = _ventanas(seg, muros, puertas) if seg.puntos else []
     vanos = _vanos(muros, puertas + ventanas)
 
@@ -556,6 +699,11 @@ def leer_planta(doc: Drawing, metros_por_unidad: float, caja: tuple[float, float
         recintos.append(RecintoVisto(forma, tipos, len(tipos) == 1 and tipos[0] in m.exteriores,
                                      base if len(tipos) == 1 else 0.5, "muros por capa" if por_capa else "muros por geometría",
                                      sorted({r.handle for r in propios})))
+    for forma in _abiertos(seg, muros, caras, muebles):
+        propios = nombres(forma)
+        tipos = list(dict.fromkeys(r.tipo for r in propios))
+        recintos.append(RecintoVisto(Polygon(forma.exterior), tipos, False, 0.5, "borde de la planta", sorted({r.handle for r in propios})))
+        caras.append(forma)
     ocupado = shapely.union_all([muros, *caras])
     sueltos = [r for r in rotulos if not any(c.contains(Point(r.x, r.y)) for c in caras)]
     sin_contorno = []
