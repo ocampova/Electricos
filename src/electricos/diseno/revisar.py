@@ -3,8 +3,10 @@ import math
 
 from shapely import Polygon
 
+from electricos import unidades
 from electricos.calc.reglas import cargar
 from electricos.diseno.catalogo import CON_CIRCUITO, catalogo, clase
+from electricos.diseno.edificio import de_dispositivo, es_apartamento, es_edificio, unidad_de
 from electricos.diseno.paredes import Pared, hueco_maximo, recinto_de
 
 NOMBRES = {"sala-comedor": "la sala comedor", "sala-tv": "la sala de TV", "cuarto-pilas": "el cuarto de pilas", "closet": "el clóset",
@@ -16,19 +18,23 @@ NOMBRES = {"sala-comedor": "la sala comedor", "sala-tv": "la sala de TV", "cuart
 
 def revisar(p) -> list[dict]:
     reglas, lista = cargar(), []
-    tipos = catalogo().tipos
+    tipos, cuartos = catalogo().tipos, unidad_de(p)
 
     def nota(codigo: str, texto: str, *objetos: str, nivel: str | None = None, bloquea: bool = False, regla: str | None = None, cumple: bool | None = False):
+        if edificio and cumple is None and (igual := next((h for h in lista if h["texto"] == texto), None)):
+            igual["objetos"] += objetos  # lo mismo en cada apartamento se dice una vez
+            return
         lista.append(dict(codigo=codigo, texto=texto, objetos=list(objetos), nivel_id=nivel, bloquea=bloquea, regla=regla, cumple=cumple))
 
     # Lo que haría incoherente el plano
-    circuitos = {c.id: c for c in p.circuitos}
+    circuitos, edificio = {c.id: c for c in p.circuitos}, es_edificio(p)
     if not p.tableros:
         nota("sin-area", "Ningún cuarto cerrado da el área para calcular los circuitos", bloquea=True)
-    elif p.tableros[0].posicion is None:
-        nota("sin-tablero", "Falta ubicar el tablero", bloquea=True)
+    for t in p.tableros:
+        if t.alimentado_por in (None, unidades.PANEL) and t.id != unidades.PANEL and t.posicion is None:
+            nota("sin-tablero", f"Falta ubicar el tablero{f' {t.id}' if edificio else ''}", *([t.id] if edificio else []), bloquea=True)
     for t in p.tableros[1:]:
-        if not any(c.tablero_id == t.id for c in p.circuitos):
+        if t.id != unidades.PANEL and not any(c.tablero_id == t.id for c in p.circuitos):
             nota("tablero-vacio", f"El tablero {t.id} no alimenta ningún circuito", t.id, nivel=t.nivel_id, bloquea=True)
     for d in p.dispositivos:
         t = tipos.get(d.tipo)
@@ -36,6 +42,10 @@ def revisar(p) -> list[dict]:
             nota("sin-circuito", f"{t.nombre} sin circuito", d.id, nivel=d.nivel_id, bloquea=True)
         elif t and t.volts and d.circuito_id and circuitos[d.circuito_id].volts != t.volts:
             nota("otra-tension", f"{t.nombre} en un circuito de {circuitos[d.circuito_id].volts} V", d.id, nivel=d.nivel_id, bloquea=True)
+        if edificio and d.circuito_id and (u := cuartos.get(d.recinto_id)) and u != (v := unidades.de_circuito(d.circuito_id)):
+            de = "las áreas comunes" if v == unidades.COMUN else f"el apartamento {v}"
+            nota("otro-apartamento", f"{t.nombre}: está en {'las áreas comunes' if u == unidades.COMUN else f'el apartamento {u}'} y su circuito es de {de}".replace("de el", "del"),
+                 d.id, nivel=d.nivel_id, bloquea=True, regla="circuitos-comunes")
         if clase(d.tipo) == "apagador" and not d.controla:
             nota("no-controla", "Un apagador no controla ninguna luz", d.id, nivel=d.nivel_id, bloquea=True)
     con_salida = {d.circuito_id for d in p.dispositivos if clase(d.tipo) in CON_CIRCUITO}
@@ -48,8 +58,8 @@ def revisar(p) -> list[dict]:
     controladas = {i for d in p.dispositivos if clase(d.tipo) == "apagador" for i in d.controla}
     for r in p.recintos:
         suyos, tipo = [d for d in p.dispositivos if d.recinto_id == r.id], r.tipo.valor
-        tomas, luces = ([d for d in suyos if clase(d.tipo) == k] for k in ("toma", "luz"))
-        donde = NOMBRES.get(tipo, "un recinto")
+        tomas, luces = ([d for d in suyos if clase(d.tipo) == k and d.tipo != "luz-emergencia"] for k in ("toma", "luz"))
+        donde = NOMBRES.get(tipo, "un recinto") + (f" ({'común' if r.unidad.valor == unidades.COMUN else r.unidad.valor})" if edificio else "")
         if tipo in paredes_["recintos"]:
             w = Pared(Polygon(r.poligono), [a for a in p.aberturas if a.nivel_id == r.nivel_id])
             s = [w.lugar(d.posicion) for d in tomas if (d.altura_m.valor or 0) <= 1.7]
@@ -79,28 +89,43 @@ def revisar(p) -> list[dict]:
             nota("encimera", "La encimera se supuso junto a la cocina y el fregadero. Compruebe esos tomacorrientes", r.id, nivel=r.nivel_id,
                  regla="tomas-encimera", cumple=None)
 
-    # Toda la casa
-    if p.requisitos.tipo_vivienda == "apartamento":
-        con_detector = {d.recinto_id for d in p.dispositivos if clase(d.tipo) == "detector"}
-        cuartos = {r.id for r in p.recintos if r.tipo.valor == "dormitorio"}
-        for r in cuartos - con_detector:
-            nota("sin-detector", "Falta un detector de humo en un dormitorio", r, nivel=next(x.nivel_id for x in p.recintos if x.id == r), regla="detectores-humo")
-        if not con_detector - cuartos:
-            nota("sin-detector", "Falta un detector de humo fuera de los dormitorios", regla="detectores-humo")
-    exteriores = [d for d in p.dispositivos if d.tipo == "toma-exterior"]
-    if len({round(d.rotacion_grados / 90) % 4 for d in exteriores}) < lugares["exteriores"]:
-        nota("exteriores", "Falta un tomacorriente exterior al frente y otro atrás", regla="tomas-lugares")
-    if not any(r.tipo.valor == "cuarto-pilas" for r in p.recintos):
-        nota("lavanderia", "No hay cuarto de pilas. Compruebe dónde va el tomacorriente de la lavadora", regla="tomas-lugares", cumple=None)
-    for codigo, texto in (("caja-telecom", "Falta la entrada de telecomunicaciones"), ("telecom", "Falta una salida de telecomunicaciones")):
-        if not any(d.tipo == codigo for d in p.dispositivos):
-            nota(codigo, texto, regla="telecomunicaciones")
-    for t in (t for t in p.tableros if t.posicion):
-        r = recinto_de(t.posicion, [r for r in p.recintos if r.nivel_id == t.nivel_id])
+    # Toda la casa, o cada apartamento
+    de = de_dispositivo(p) if edificio else {}
+    sin_pilas = []
+    for u in unidades.apartamentos(p.recintos) or [None]:
+        recintos, suyos = ([x for x in lista_ if u is None or de_quien(x) == u] for lista_, de_quien in ((p.recintos, lambda r: r.unidad.valor), (p.dispositivos, lambda d: de.get(d.id))))
+        en = f" en el apartamento {u}" if u else ""
+        if es_apartamento(p):
+            con_detector = {d.recinto_id for d in suyos if clase(d.tipo) == "detector"}
+            dormitorios = {r.id: r.nivel_id for r in recintos if r.tipo.valor == "dormitorio"}
+            for r in sorted(dormitorios.keys() - con_detector):
+                nota("sin-detector", f"Falta un detector de humo en un dormitorio{f' del apartamento {u}' if u else ''}", r, nivel=dormitorios[r], regla="detectores-humo")
+            if not con_detector - dormitorios.keys():
+                nota("sin-detector", f"Falta un detector de humo fuera de los dormitorios{en}", regla="detectores-humo")
+        if u is None:
+            exteriores = [d for d in suyos if d.tipo == "toma-exterior"]
+            if len({round(d.rotacion_grados / 90) % 4 for d in exteriores}) < lugares["exteriores"]:
+                nota("exteriores", "Falta un tomacorriente exterior al frente y otro atrás", regla="tomas-lugares")
+        if not any(r.tipo.valor == "cuarto-pilas" for r in recintos):
+            sin_pilas.append(u)
+        for codigo, texto in (("caja-telecom", "Falta la entrada de telecomunicaciones"), ("telecom", "Falta una salida de telecomunicaciones")):
+            if not any(d.tipo == codigo for d in suyos):
+                nota(codigo, texto + en, regla="telecomunicaciones")
+    if sin_pilas:
+        en = f" en {'el apartamento' if len(sin_pilas) == 1 else 'los apartamentos'} {', '.join(sin_pilas[:-1])}{' y ' * (len(sin_pilas) > 1)}{sin_pilas[-1]}" if edificio else ""
+        nota("lavanderia", f"No hay cuarto de pilas{en}. Compruebe dónde va el tomacorriente de la lavadora", regla="tomas-lugares", cumple=None)
+    if edificio:
+        con_emergencia = {d.recinto_id for d in p.dispositivos if d.tipo == "luz-emergencia"}
+        for r in p.recintos:
+            if r.unidad.valor == unidades.COMUN and r.tipo.valor in ("pasillo", "gradas") and r.id not in con_emergencia:
+                nota("sin-emergencia", f"Falta una lámpara de emergencia en {NOMBRES[r.tipo.valor]} común", r.id, nivel=r.nivel_id)
+    for t in (t for t in p.tableros if t.posicion or t.id == unidades.PANEL):
+        r = t.id != unidades.PANEL and recinto_de(t.posicion, [r for r in p.recintos if r.nivel_id == t.nivel_id])
         if r and r.tipo.valor in reglas.valor("ubicacion-tablero", "prohibidos"):
             nota("tablero-prohibido", f"El tablero {t.id if len(p.tableros) > 1 else ''}".strip() + f" no puede ir en {NOMBRES[r.tipo.valor]}", t.id, nivel=t.nivel_id, regla="ubicacion-tablero")
         if t.alimentado_por is None and not any(d.tipo == "medidor" for d in p.dispositivos):
-            nota("sin-medidor", "Ubique el medidor para calcular la caída de tensión de la acometida", nivel=t.nivel_id)
+            nota("sin-medidor", "Ubique el panel de medidores: ahí empieza el cable de cada apartamento" if edificio
+                 else "Ubique el medidor para calcular la caída de tensión de la acometida", nivel=t.nivel_id)
     if len(p.niveles) > 1:
         nota("plantas", "Entre plantas se supone que las esquinas de los planos coinciden. Compruebe las longitudes de los circuitos")
     return lista

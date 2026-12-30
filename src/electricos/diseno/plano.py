@@ -5,17 +5,18 @@ from pathlib import Path
 from ezdxf.document import Drawing
 from ezdxf.enums import TextEntityAlignment as TA
 
+from electricos import unidades
 from electricos.calc.base import con_supuestos
 from electricos.diseno import cuadros
 from electricos.diseno.asentar import TABLERO, espacios, rutas
 from electricos.diseno.catalogo import catalogo, clase
 from electricos.diseno import croquis, detalles, telecom
 from electricos.diseno.cajetin import Cajetin
+from electricos.diseno.edificio import es_edificio, recortar
 from electricos.diseno.laminas import OCULTAS, Zona, agregar_laminas
 from electricos.diseno.lienzo import (Lienzo, al_archivo, cajas, crear_bloques, crear_capas, crear_estilo, espacio_libre)
 from electricos.diseno.unifilar import ANCHO as ANCHO_UNIFILAR
-from electricos.diseno.unifilar import alto as alto_unifilar
-from electricos.diseno.unifilar import dibujar as dibujar_unifilar
+from electricos.diseno.unifilar import alto_de, alto_general, dibujar_general, dibujar_tablero
 from electricos.extract.control import MARCA
 from electricos.ingest.lectura import abrir
 from electricos.modelo import Dispositivo, Nivel, Proyecto, Punto
@@ -102,13 +103,17 @@ def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: d
             z.texto(" ".join(rotulo), _hacia(d, 0.36), 0.09, "textos-luces" if _de_luces(d) else "textos-tomas", TA.MIDDLE_CENTER if t.muro else TA.MIDDLE_LEFT)
     for a, b in _control(suyos):
         z.arco(*_acortar(_hacia(a, 0.14) if clase(a.tipo) == "apagador" else a.posicion, b.posicion, 0.12), "control", tipo="DASHED")
-    por_id = {t.id: t for t in p.tableros}
-    for t in (t for t in p.tableros if t.nivel_id == n.id and t.posicion):
+    por_id, edificio = {t.id: t for t in p.tableros}, es_edificio(p)
+    for t in (t for t in p.tableros if t.nivel_id == n.id and t.posicion and t.id != unidades.PANEL):
         z.simbolo(bloques["tablero"], t.posicion, t.rotacion_grados, "tablero", {"ID": t.id})
         g = math.radians(t.rotacion_grados)
         z.texto(t.id, (t.posicion[0] - math.sin(g) * 0.24, t.posicion[1] + math.cos(g) * 0.24), LETRA, "tablero", TA.MIDDLE_CENTER)
         # Lo que une dos tableros de distinta planta es una flecha en cada una.
+        if t.alimentado_por == unidades.PANEL and (panel := por_id[unidades.PANEL]).posicion:
+            _flecha(z, t.posicion, panel.posicion, f"VIENE DE {panel.id}", "tablero")
         for otro in p.tableros:
+            if otro.id == unidades.PANEL:
+                continue
             if otro.posicion and otro.nivel_id != n.id and (otro.alimentado_por == t.id or t.alimentado_por == otro.id):
                 g, q = math.radians(t.rotacion_grados + 45), otro.posicion
                 if math.dist(q, t.posicion) < 0.8:  # uno encima del otro: la flecha sale hacia el cuarto
@@ -128,10 +133,12 @@ def _planta(z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: d
                 z.arco(*puntas, capa)
                 _marcas(z, *puntas, r and r.valor, capa)
             elif t.posicion:  # el cable que viene del tablero, o de otra planta, es una flecha
-                _flecha(z, _cuerpo(b), t.posicion, f"{t.id}-{c}", capa)
+                _flecha(z, _cuerpo(b), t.posicion, c if edificio else f"{t.id}-{c}", capa)
     medidor = next((d for d in suyos.values() if d.tipo == "medidor"), None)
     t = p.tableros[0]
-    if medidor and t.nivel_id == n.id and t.posicion:
+    if medidor and edificio:
+        z.texto(f"{unidades.PANEL}, PANEL DE MEDIDORES", _hacia(medidor, 0.75), LETRA, "tablero", TA.MIDDLE_CENTER)
+    elif medidor and t.nivel_id == n.id and t.posicion:
         a, b = _cuerpo(medidor), t.posicion
         z.linea(a, (b[0], a[1]), b, capa="tablero", grosor=50, tipo="DASHED")
         z.texto("ACOMETIDA", ((a[0] + b[0]) / 2, a[1] + 0.12), LETRA, "tablero", TA.MIDDLE_CENTER)
@@ -178,16 +185,62 @@ def _tabla(z: Lienzo, x: float, y: float, titulo: str, filas: list[list[str]], a
 
 ANCHOS = [0.55, 0.55, 3.2, 1.2, 0.45, 0.55, 0.65, 0.95, 1.05, 1.25, 1.05, 1.5, 1.05, 0.65, 0.85, 1.35]
 ANCHO = sum(ANCHOS)
+ANCHOS_MEDIDORES = [0.9, 2.1, 1.0, 1.4, 1.3, 1.1, 1.2, 1.1, 1.8, 1.2, 0.7, 0.9, 1.6]
+ANCHO_TABLEROS = ANCHO + 1.5 + 13.2  # el diagrama de telecomunicaciones es más ancho que el unifilar
+ALTO_HOJA = 25.0  # m: lo que cabe en una lámina a escala 1:50
 ALTO_MARCA = 0.8
 ANCHO_DETALLES = 28.0
 
 
+def _alto_grupo(p: Proyecto, condiciones, g: list) -> float:
+    t = g[0]
+    return 1.3 + FILA * (1 + sum(c.tablero_id == t.id for c in p.circuitos) + len(espacios(p, t)) + len(cuadros.sin_circuito(p, condiciones, t)) + len(cuadros.del_tablero(p, condiciones, t)))
+
+
+def _hojas(p: Proyecto, condiciones) -> list[list[list]]:
+    """En un edificio, los tableros que van en cada lámina. Una casa los lleva con el resumen."""
+    if not es_edificio(p):
+        return []
+    hojas, alto = [], 0.0
+    for g in cuadros.grupos(p, condiciones):
+        a = max(_alto_grupo(p, condiciones, g), _alto_derecho(p, g))
+        if hojas and alto + a <= ALTO_HOJA:
+            hojas[-1].append(g)
+            alto += a
+        else:
+            hojas.append([g])
+            alto = a
+    return hojas
+
+
+def _alto_derecho(p: Proyecto, g: list) -> float:
+    """El unifilar y, si es un apartamento, sus telecomunicaciones."""
+    u = unidades.de_tablero(g[0].id)
+    return alto_de(p, g[0]) + 0.6 + (telecom.alto(recortar(p, u)) + 0.6 if cuadros.corto(g[0].id) == "T1" and u != unidades.COMUN else 0)
+
+
+def _de_tableros(z: Lienzo, p: Proyecto, hoja: list[list]) -> float:
+    """Los cuadros de unos tableros a la izquierda y sus diagramas a la derecha, hacia abajo desde (0, 0). Devuelve cuánto ocupa."""
+    condiciones, y = con_supuestos(p.requisitos.condiciones)[0], 0.0
+    plantas = {n.id: n.nombre.upper() for n in p.niveles}
+    for g in hoja:
+        t, u = g[0], unidades.de_tablero(g[0].id)
+        titulo = f"TABLERO{'S' if len(g) > 1 else ''} {cuadros.nombres([x.id for x in g])}, 120/240 V, 1 FASE, 3 HILOS" + ("" if len(g) > 1 else f", {plantas[t.nivel_id]}")
+        fin = _tabla(z, 0, y, titulo, [cuadros.CIRCUITOS, *cuadros.del_grupo(p, condiciones, g), *cuadros.sin_circuito(p, condiciones, t)], ANCHOS)
+        _tabla(z, 0, fin - 0.2, "", [list(f) for f in cuadros.datos_del_grupo(p, condiciones, g)], [4.3, 8.4])
+        dibujar_tablero(z.corrido(ANCHO + 1.5, y), p, g)
+        if cuadros.corto(t.id) == "T1" and u != unidades.COMUN:
+            telecom.dibujar(z.corrido(ANCHO + 1.5, y - alto_de(p, t) - 0.6), recortar(p, u), "" if len(g) == 1 else f" DE {cuadros.nombres([unidades.de_tablero(x.id) for x in g])}")
+        y -= max(_alto_grupo(p, condiciones, g), _alto_derecho(p, g))
+    return -y
+
+
 def _alto(p: Proyecto) -> float:
     """Lo mismo que dibuja `_cuadros`: si se pasa, la lámina baja de escala sin necesidad."""
-    condiciones = con_supuestos(p.requisitos.condiciones)[0]
-    tableros = sum(1.3 + FILA * (1 + sum(c.tablero_id == t.id for c in p.circuitos) + len(espacios(p, t)) + len(cuadros.sin_circuito(p, condiciones, t))
-                                 + len(cuadros.del_tablero(p, condiciones, t))) for t in p.tableros)
-    return ALTO_MARCA + 0.3 + 14 * FILA + tableros + 0.8 + (1 + len(cuadros.simbologia(p))) * FILA * 1.6 + 0.2
+    condiciones, supuestos = con_supuestos(p.requisitos.condiciones)
+    primero = max(0.3 + 14 * FILA, _alto_notas(cuadros.notas(p, condiciones, supuestos), ANCHO - 6.6))
+    tableros = 0.8 + FILA * len(p.tableros) if es_edificio(p) else sum(_alto_grupo(p, condiciones, [t]) for t in p.tableros)
+    return ALTO_MARCA + primero + tableros + 0.8 + (1 + len(cuadros.simbologia(p))) * FILA * 1.6 + 0.2
 
 
 def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
@@ -198,7 +251,9 @@ def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
     y = min(_tabla(z, ANCHO - 6, y, "TABLA B: RESUMEN DE LA ACOMETIDA", [list(f) for f in cuadros.resumen(p, condiciones)], [3, 3]),
             _notas(z, 0, y, cuadros.notas(p, condiciones, supuestos), ANCHO - 6.6))
     plantas = {n.id: n.nombre.upper() for n in p.niveles}
-    for t in p.tableros:
+    if es_edificio(p):
+        y = _tabla(z, 0, y - 0.5, f"{unidades.PANEL}, PANEL DE MEDIDORES, 120/240 V, 1 FASE, 3 HILOS", [cuadros.MEDIDORES, *cuadros.medidores(p, condiciones)], ANCHOS_MEDIDORES)
+    for t in () if es_edificio(p) else p.tableros:
         titulo = f"TABLERO {t.id}, 120/240 V, 1 FASE, 3 HILOS"
         titulo += f", {plantas[t.nivel_id]}{f', VIENE DE {t.alimentado_por}' if t.alimentado_por else ''}" if len(p.tableros) > 1 else ""
         y = _tabla(z, 0, y - 0.5, titulo, [cuadros.CIRCUITOS, *cuadros.de_circuitos(p, condiciones, t), *cuadros.sin_circuito(p, condiciones, t)], ANCHOS)
@@ -206,17 +261,30 @@ def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
     _tabla(z, 0, y - 0.5, "SIMBOLOGÍA", [cuadros.SIMBOLOGIA, *cuadros.simbologia(p)], [0.8, 6.4, 1.2, 1.7, 1.7, 1.7], bloques=bloques)
 
 
+def _renglones(notas: list[str], ancho: float) -> list[list[str]]:
+    """Cada nota partida en los renglones que caben."""
+    salida = []
+    for i, nota in enumerate(notas):
+        lineas = [f"{i + 1}."]
+        for palabra in nota.split():
+            if len(lineas[-1]) + len(palabra) > ancho / (LETRA * 0.95):
+                lineas.append("   ")
+            lineas[-1] += f" {palabra}"
+        salida.append(lineas)
+    return salida
+
+
+def _alto_notas(notas: list[str], ancho: float) -> float:
+    return 0.42 + sum(FILA + FILA * 0.8 * (len(x) - 1) for x in _renglones(notas, ancho))
+
+
 def _notas(z: Lienzo, x: float, y: float, notas: list[str], ancho: float) -> float:
     z.texto("NOTAS", (x, y - 0.12), LETRA * 1.4, "cuadros")
     y -= 0.42
-    for i, nota in enumerate(notas):
-        linea = f"{i + 1}."
-        for palabra in nota.split():
-            if len(linea) + len(palabra) > ancho / (LETRA * 0.95):
-                z.texto(linea, (x, y), LETRA, "cuadros")
-                y, linea = y - FILA * 0.8, "   "
-            linea += f" {palabra}"
-        z.texto(linea, (x, y), LETRA, "cuadros")
+    for lineas in _renglones(notas, ancho):
+        for k, linea in enumerate(lineas):
+            y -= FILA * 0.8 if k else 0
+            z.texto(linea, (x, y), LETRA, "cuadros")
         y -= FILA
     return y
 
@@ -224,7 +292,7 @@ def _notas(z: Lienzo, x: float, y: float, notas: list[str], ancho: float) -> flo
 def _cajetin(p: Proyecto, archivo_id: str, u: Ubicacion) -> Cajetin:
     """Las láminas se numeran seguidas aunque cada planta venga en su archivo. La primera planta lleva además las que no son de una planta."""
     propias = {a: len(OCULTAS) * sum(n.archivo_id == a and bool(n.metros_por_unidad.valor) for n in p.niveles) for a in dict.fromkeys(n.archivo_id for n in p.niveles)}
-    propias[p.niveles[0].archivo_id] += 2 + (not u.vacia)
+    propias[p.niveles[0].archivo_id] += 2 + len(_hojas(p, con_supuestos(p.requisitos.condiciones)[0])) + (not u.vacia)
     lista = list(propias)
     return Cajetin(u, sum(propias[a] for a in lista[:lista.index(archivo_id)]), sum(propias.values()))
 
@@ -251,18 +319,29 @@ def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str, u: Ubicacion |
         return  # los cuadros van una sola vez, con la primera planta
     n, f = niveles[0], niveles[0].metros_por_unidad.valor
     (_, _), (x1, y1) = n.region or ((0, 0), (max(c[2] for c in ocupado), max(c[3] for c in ocupado)))
-    alto, ancho = max(_alto(p), alto_unifilar(p)), ANCHO + 1.5 + ANCHO_UNIFILAR
+    edificio, hojas = es_edificio(p), _hojas(p, con_supuestos(p.requisitos.condiciones)[0])
+    alto, ancho = max(_alto(p), alto_general(p)), ANCHO + 1.5 + ANCHO_UNIFILAR
     x = espacio_libre(ocupado, x1 + 1.5 / f, y1 - alto / f, y1, ancho / f, 1 / f)
     _cuadros(Lienzo(doc, capas, estilo, lambda q: (x + q[0] / f, y1 + q[1] / f), f), p, bloques)
     dx = x + (ANCHO + 1.5) / f
-    dibujar_unifilar(Lienzo(doc, capas, estilo, lambda q: (dx + q[0] / f, y1 + q[1] / f), f), p)
-    arriba, propias = y1 - (ALTO_MARCA - 0.1) / f, [("CUADROS Y UNIFILAR", Zona(x, y1 - alto / f, x + ancho / f, y1 + 0.2 / f, f), False)]
+    dibujar_general(Lienzo(doc, capas, estilo, lambda q: (dx + q[0] / f, y1 + q[1] / f), f), p)
+    arriba, propias = y1 - (ALTO_MARCA - 0.1) / f, [("ACOMETIDA Y MEDIDORES" if edificio else "CUADROS Y UNIFILAR", Zona(x, y1 - alto / f, x + ancho / f, y1 + 0.2 / f, f), False)]
+    libre = x + (ancho + 2) / f
+    for hoja in hojas:
+        h = sum(max(_alto_grupo(p, con_supuestos(p.requisitos.condiciones)[0], g), _alto_derecho(p, g)) for g in hoja)
+        hx = espacio_libre(ocupado, libre, y1 - h / f, y1, ANCHO_TABLEROS / f, 1 / f)
+        _de_tableros(Lienzo(doc, capas, estilo, lambda q, hx=hx: (hx + q[0] / f, y1 + q[1] / f), f), p, hoja)
+        ids = [t.id for g in hoja for t in g]
+        propias.append((f"TABLERO{'S' if len(ids) > 1 else ''} {cuadros.nombres(ids)}", Zona(hx - 0.1 / f, y1 - h / f, hx + ANCHO_TABLEROS / f, y1 + 0.2 / f, f), False))
+        libre = hx + (ANCHO_TABLEROS + 2) / f
     # Los detalles van en dos columnas: la acometida y la tierra a la izquierda, telecomunicaciones y la zanja a la derecha.
-    fondo = max(2 * detalles.ALTO, telecom.alto(p) + detalles.ALTO)
-    ex = espacio_libre(ocupado, x + (ancho + 2) / f, y1 - fondo / f, y1, ANCHO_DETALLES / f, 1 / f)
-    for dibujo, qx, qy in ((detalles.acometida, 0, 0), (detalles.puesta_a_tierra, 0, detalles.ALTO + 0.4), (telecom.dibujar, 14.2, 0), (detalles.zanja, 14.2, telecom.alto(p) + 0.4)):
+    a_un_lado = 0.0 if edificio else telecom.alto(p) + 0.4  # las telecomunicaciones de un edificio van con cada tablero
+    fondo = max(2 * detalles.ALTO, a_un_lado + detalles.ALTO - 0.4)
+    ex = espacio_libre(ocupado, libre, y1 - fondo / f, y1, ANCHO_DETALLES / f, 1 / f)
+    for dibujo, qx, qy in ((detalles.acometida, 0, 0), (detalles.puesta_a_tierra, 0, detalles.ALTO + 0.4), *([] if edificio else [(telecom.dibujar, 14.2, 0)]),
+                            (detalles.zanja, 14.2, a_un_lado)):
         dibujo(Lienzo(doc, capas, estilo, lambda q, qx=qx, qy=qy: (ex + (q[0] + qx) / f, y1 + (q[1] - qy) / f), f), p)
-    propias.append(("DETALLES Y TELECOMUNICACIONES", Zona(ex - 0.2 / f, y1 - (fondo + 0.4) / f, ex + ANCHO_DETALLES / f, y1 + 0.2 / f, f), True))
+    propias.append(("DETALLES" if edificio else "DETALLES Y TELECOMUNICACIONES", Zona(ex - 0.2 / f, y1 - (fondo + 0.4) / f, ex + ANCHO_DETALLES / f, y1 + 0.2 / f, f), True))
     if not u.vacia:
         ux = espacio_libre(ocupado, ex + (ANCHO_DETALLES + 2) / f, y1 - croquis.ALTO / f, y1, croquis.ANCHO / f, 1 / f)
         z = Lienzo(doc, capas, estilo, lambda q: (ux + q[0] / f, y1 + q[1] / f), f)

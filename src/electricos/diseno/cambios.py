@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import BeforeValidator, Field
 from shapely import Point, Polygon
 
+from electricos import unidades
 from electricos.diseno.asentar import TABLERO
 from electricos.diseno.catalogo import CON_CIRCUITO, catalogo, clase
 from electricos.diseno.paredes import Pared, fachada, recinto_de
@@ -20,7 +21,7 @@ DE_FACHADA = ("toma-exterior", "medidor")
 
 class Operacion(Modelo):
     accion: Literal["agregar", "mover", "eliminar", "cambiar"]
-    id: Id | None = Field(default=None, max_length=60, description="El dispositivo. T1 es el tablero principal, que solo se puede mover. T2 y los siguientes son de otras plantas. En «agregar» puede ser un nombre temporal que empiece con «n».")
+    id: Id | None = Field(default=None, max_length=60, description="El dispositivo. T1 es el tablero principal, que solo se puede mover. T2 y los siguientes son de otras plantas. En un edificio, TA es el del apartamento A y TSC el de áreas comunes. En «agregar» puede ser un nombre temporal que empiece con «n».")
     tipo: str | None = Field(default=None, max_length=40, description="Solo en agregar y cambiar.")
     nivel_id: Id | None = Field(default=None, description="La planta. Solo hace falta si hay varias.")
     # MCP entrega listas ya leídas de JSON; el contrato estricto usa tuplas.
@@ -39,7 +40,7 @@ class _Estado:
         self.p = p
         self.piezas = {d.id: dict(id=d.id, nivel_id=d.nivel_id, tipo=d.tipo, posicion=d.posicion, rotacion_grados=d.rotacion_grados, altura_m=d.altura_m.valor,
                                   circuito_id=d.circuito_id, controla=list(d.controla)) for d in p.dispositivos}
-        self.tableros = {t.id: dict(id=t.id, nivel_id=t.nivel_id, posicion=t.posicion, rotacion_grados=t.rotacion_grados) for t in p.tableros if t.posicion}
+        self.tableros = {t.id: dict(id=t.id, nivel_id=t.nivel_id, posicion=t.posicion, rotacion_grados=t.rotacion_grados) for t in p.tableros if t.posicion and t.id != unidades.PANEL}
         self.nombres: dict[str, str] = {}
 
     def nuevo_id(self) -> str:
@@ -85,7 +86,8 @@ class _Estado:
         recintos = [r for r in self.p.recintos if r.nivel_id == lugar["nivel_id"]]
         cuarto = lambda q: getattr(recinto_de(q, recintos), "id", None)  # noqa: E731
         aqui = cuarto(lugar["posicion"])
-        iguales = [x for x in self.piezas.values() if x["circuito_id"] and clase(x["tipo"]) == clase(tipo) and x["nivel_id"] == lugar["nivel_id"]
+        unidad = {r.id: r.unidad.valor for r in recintos}.get(aqui)
+        iguales = [x for x in self.piezas.values() if x["circuito_id"] and (unidad is None or unidades.de_circuito(x["circuito_id"]) == unidad) and clase(x["tipo"]) == clase(tipo) and x["nivel_id"] == lugar["nivel_id"]
                    and (not catalogo().tipos[tipo].volts or volts[x["circuito_id"]] == catalogo().tipos[tipo].volts)]
         mejor = min(iguales, key=lambda x: (cuarto(x["posicion"]) != aqui, math.dist(x["posicion"], lugar["posicion"])), default=None)
         if mejor is None or clase(tipo) == "equipo":
@@ -100,14 +102,17 @@ class _Estado:
         return list(dict.fromkeys(ids))
 
     def hacer(self, o: Operacion) -> None:
-        principal = self.p.tableros[0].id
+        propios = {t.id for t in self.p.tableros if t.alimentado_por in (None, unidades.PANEL)}  # el de la casa o el de cada apartamento
         if o.accion == "agregar" and o.tipo == TABLERO:
             nivel = self.nivel(o.nivel_id, None)
             if not o.posicion:
                 raise NoSePuede("para agregar hacen falta tipo y posicion")
-            if principal not in self.tableros or any(t["nivel_id"] == nivel for t in self.tableros.values()):
+            r = recinto_de(o.posicion, [r for r in self.p.recintos if r.nivel_id == nivel])
+            u = r.unidad.valor if r else None
+            suyos = {i: t for i, t in self.tableros.items() if unidades.de_tablero(i) == u}
+            if not propios & suyos.keys() or any(t["nivel_id"] == nivel for t in suyos.values()):
                 raise NoSePuede("esa planta ya tiene tablero, o falta ubicar el principal")
-            id_ = next(i for k in range(2, 100) if (i := f"T{k}") not in self.tableros)
+            id_ = unidades.otro_id(u, self.tableros)
             self.tableros[id_] = {"id": id_, **self.ubicar(TABLERO, nivel, o.posicion)}
             if o.id:
                 self.nombres[o.id] = id_
@@ -127,9 +132,13 @@ class _Estado:
                 self.nombres[o.id] = pieza["id"]
             return
         id_ = self.nombres.get(o.id, o.id)
-        if id_ in (principal, TABLERO, *self.tableros):
-            id_ = principal if id_ == TABLERO else id_
-            if o.accion == "eliminar" and id_ != principal:
+        if id_ in (*propios, TABLERO, *self.tableros):
+            if id_ == TABLERO and len(propios) > 1:
+                raise NoSePuede("diga de cuál apartamento es el tablero")
+            if id_ == unidades.PANEL:
+                raise NoSePuede("el panel de medidores se mueve con el medidor")
+            id_ = next(iter(propios)) if id_ == TABLERO else id_
+            if o.accion == "eliminar" and id_ not in propios:
                 del self.tableros[id_]
                 return
             if o.accion != "mover" or not o.posicion:

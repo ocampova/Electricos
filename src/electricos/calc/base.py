@@ -69,16 +69,8 @@ def circuitos_base(p: Proyecto, reglas: Reglas | None = None, hay: dict[str, int
     if not area:
         b.avisos.append({"codigo": "sin-area", "equipo": None})
         return b
-    b.tableros.append(Tablero(id="T1", nivel_id=p.niveles[0].id, posicion=None, alimentado_por=None,
-                              longitud_alimentador_m=_prop(Positivo, None, "se conoce al ubicar el tablero"),
-                              con_neutro=_prop(bool, True, "servicio de tres hilos")))
-    nuevos: list[dict] = []
-
-    def agregar(descripcion: str, uso: str, carga: Dato, volts: int, neutro: Dato, continua: bool = False, equipo: str | None = None):
-        nuevos.append(dict(tablero_id="T1", descripcion=descripcion, uso=uso, carga_w=carga, volts=volts, con_neutro=neutro, equipo_id=equipo,
-                           continua=_prop(bool, continua, "según el tipo de carga"),
-                           longitud_m=_prop(Positivo, None, "se conoce al ubicar los dispositivos")))
-    con_neutro, sin_neutro = _prop(bool, True, "120 V siempre usa neutro"), _prop(bool, False, "carga de 240 V")
+    nuevos, agregar = _empezar(b, p)
+    con_neutro, sin_neutro = CON_NEUTRO, _prop(bool, False, "carga de 240 V")
     reglamento = "circuitos mínimos del reglamento"
 
     # La carga por área es de luces y tomacorrientes juntos: se reparte igual entre todos sus circuitos.
@@ -116,7 +108,26 @@ def circuitos_base(p: Proyecto, reglas: Reglas | None = None, hay: dict[str, int
                 propio is not None and propio.tipo in CONTINUOS, propio and propio.id)
     for e in equipos:
         _equipo(e, b, agregar)
+    return _terminar(b, nuevos)
 
+
+CON_NEUTRO = _prop(bool, True, "120 V siempre usa neutro")
+
+
+def _empezar(b: Base, p):
+    b.tableros.append(Tablero(id="T1", nivel_id=p.niveles[0].id, posicion=None, alimentado_por=None,
+                              longitud_alimentador_m=_prop(Positivo, None, "se conoce al ubicar el tablero"),
+                              con_neutro=_prop(bool, True, "servicio de tres hilos")))
+    nuevos: list[dict] = []
+
+    def agregar(descripcion: str, uso: str, carga: Dato, volts: int, neutro: Dato, continua: bool = False, equipo: str | None = None):
+        nuevos.append(dict(tablero_id="T1", descripcion=descripcion, uso=uso, carga_w=carga, volts=volts, con_neutro=neutro, equipo_id=equipo,
+                           continua=_prop(bool, continua, "según el tipo de carga"),
+                           longitud_m=_prop(Positivo, None, "se conoce al ubicar los dispositivos")))
+    return nuevos, agregar
+
+
+def _terminar(b: Base, nuevos: list[dict]) -> Base:
     # Primero las de 240 V; las de 120 V se reparten de mayor a menor en la fase menos cargada.
     suma, fases = {"A": 0.0, "B": 0.0}, {}
     for i in sorted((i for i, c in enumerate(nuevos) if c["volts"] == 120), key=lambda i: -(nuevos[i]["carga_w"].valor or 0)):
@@ -125,6 +136,27 @@ def circuitos_base(p: Proyecto, reglas: Reglas | None = None, hay: dict[str, int
         suma[fase] += nuevos[i]["carga_w"].valor or 0
     b.circuitos = [Circuito(id=f"C{i + 1}", fases=fases.get(i, ["A", "B"]), **c) for i, c in enumerate(nuevos)]
     return b
+
+
+def circuitos_comunes(p, reglas: Reglas | None = None, hay: dict[str, int] | None = None) -> Base:
+    """Los de pasillos, gradas y parqueo de un edificio. Su carga sale de lo que se ubicó: no hay mínimos como en una vivienda."""
+    r, hay = reglas or cargar(), hay or {}
+    c, vatios = r.por_id["criterio-edificio"].parametros, r.valor("criterio-aparatos", "luces_w")
+    condiciones, supuestos = con_supuestos(p.requisitos.condiciones)
+    b = Base(condiciones, [], [], area_construida(p, r.valor("carga-general", "excluidos")), supuestos)
+    nuevos, agregar = _empezar(b, p)
+    if luces := sum(vatios.get(d.tipo, 0) for d in p.dispositivos):
+        n = hay.get("iluminacion") or max(1, sum(math.ceil(a / r.valor("criterio-circuitos", "luces_cada_m2") - 1e-9) for a in area_por_planta(p).values()))
+        for i in range(n):
+            agregar(f"Iluminación de áreas comunes{f' {i + 1}' if n > 1 else ''}", "iluminacion", _prop(Positivo, round(luces / n, 1), "luminarias ubicadas"), 120, CON_NEUTRO, True)
+    if tomas := sum(d.tipo.startswith("toma") and d.tipo != "toma-240" and d.procedencia.metodo != "equipo" for d in p.dispositivos):
+        n = hay.get("general") or math.ceil(tomas / c["tomas_por_circuito"])
+        for i in range(n):
+            agregar(f"Tomacorrientes de áreas comunes{f' {i + 1}' if n > 1 else ''}", "general",
+                    _prop(Positivo, float(max(c["tomas_min_w"], round(tomas * c["toma_va"] / n, 1))), "tomacorrientes ubicados"), 120, CON_NEUTRO)
+    for e in p.requisitos.equipos:
+        _equipo(e, b, agregar)
+    return _terminar(b, nuevos)
 
 
 def _equipo(e: Equipo, b: Base, agregar) -> None:

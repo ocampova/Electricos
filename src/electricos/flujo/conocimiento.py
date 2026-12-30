@@ -3,6 +3,7 @@ from collections import OrderedDict
 
 import psycopg
 
+from electricos import unidades
 from electricos.diseno.catalogo import catalogo
 from electricos.diseno.criterios import Casa
 from electricos.diseno.historico import con_retoques, cuentas, de_plano, tipos_de
@@ -109,7 +110,8 @@ def casas(con: psycopg.Connection, equipo_id) -> tuple[list[Casa], list[dict]]:
     entregas = [f for f in _entregas(con, equipo_id) if f["usar"]]
     todas = [_casa_entregada(con, f, dichos)[0] for f in entregas]
     todas += [_casa_de_plano(con, f, dichos)[0] for f in _planos(con, equipo_id)[:4 * MAX_CASAS] if f["usar"]]
-    return [c for c in todas if c][:MAX_CASAS], entregas
+    # Un edificio repite el mismo apartamento: contaría como varias casas iguales.
+    return [c for c in todas if c and not unidades.apartamentos(c.final.recintos)][:MAX_CASAS], entregas
 
 
 def ver(con: psycopg.Connection, equipo_id) -> dict:

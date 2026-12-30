@@ -101,6 +101,11 @@ class Propuesta(BaseModel):
 class Luces(Propuesta):
     nivel_id: str = Field(max_length=40)
     circuitos: int = Field(ge=1, le=60)
+    unidad: str | None = Field(default=None, max_length=2)
+
+
+class Copiar(Propuesta):
+    unidad: str = Field(max_length=1)
 
 
 class Aprobacion(BaseModel):
@@ -696,7 +701,14 @@ def crear_app(cfg: Config) -> FastAPI:
     def repartir_luces(id_: UUID, datos: Luces, con: Con, usuario: Usuario):
         exigir_operacion(con, usuario, id_)
         conocimiento.exigir_abierto(con, id_)
-        return {"numero": diseno.luces(con, id_, datos.base, datos.nivel_id, datos.circuitos, usuario["id"])["numero"]}
+        return {"numero": diseno.luces(con, id_, datos.base, datos.nivel_id, datos.circuitos, usuario["id"], datos.unidad)["numero"]}
+
+    @app.post("/api/proyectos/{id_}/diseno/copiar", status_code=201)
+    def copiar_apartamento(id_: UUID, datos: Copiar, con: Con, usuario: Usuario):
+        """Pone la instalación de un apartamento en los que son iguales."""
+        exigir_operacion(con, usuario, id_)
+        conocimiento.exigir_abierto(con, id_)
+        return {"numero": diseno.copiar(con, id_, datos.base, datos.unidad, usuario["id"])["numero"]}
 
     @app.put("/api/proyectos/{id_}/diseno")
     def guardar_diseno(id_: UUID, cambios: Annotated[bytes, Depends(cuerpo)], con: Con, usuario: Usuario):

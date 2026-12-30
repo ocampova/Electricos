@@ -112,10 +112,15 @@ class _Elemento(Modelo):
     procedencia: Procedencia
 
 
+UNA_VIVIENDA = Dato[str](valor=None, estado="revisar", origen="una sola vivienda")
+
+
 class Recinto(_Elemento):
     tipo: Dato[str]
     exterior: Dato[bool]
     poligono: list[Punto] = Field(min_length=3)
+    unidad: Dato[Annotated[str, StringConstraints(pattern=r"^([A-Z]|SC)$")]] = Field(
+        default=UNA_VIVIENDA, description="El apartamento, con una letra; SC si es de todos. null en una casa.")
 
 
 class Abertura(_Elemento):

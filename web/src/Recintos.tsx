@@ -3,13 +3,15 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef
 import { type Diagnostico, type Dibujo, ErrorApi, pedir, type Proyecto, type Punto, type Revision, type TipoAbertura, type Zona } from "./api";
 import { Alerta, Plantas, contar, enCurso, fecha, mensaje } from "./comun";
 import { type Encima, Lienzo } from "./Lienzo";
-import { alSegmento, area, centro, contiene, distancia, extremos, marco, nombreTipo } from "./plano";
+import { alSegmento, area, centro, COMUN, contiene, distancia, extremos, marco, nombreTipo, nombreUnidad, unidadesDe } from "./plano";
 
 interface Recinto {
   id: string;
   nivel_id: string;
   tipo: string | null;
   exterior: boolean | null;
+  /** El apartamento, en un edificio. */
+  unidad: string | null;
   poligono: Punto[];
 }
 interface Abertura {
@@ -47,11 +49,15 @@ const SIN_OCULTAS = new Set<string>();
 const SIN_MARCAS: Zona[] = [];
 const numero = (v: number, d = 2) => v.toLocaleString("es-CR", { maximumFractionDigits: d, minimumFractionDigits: 0 });
 export const nuevoId = () => `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+/** Un color por apartamento; se repiten después del sexto. */
+const DE_UNIDAD = ["124 224 211", "140 180 255", "214 160 255", "150 220 120", "255 160 190", "120 210 250"];
+const colorDe = (u: string | null) => (u === COMUN ? "200 208 214" : DE_UNIDAD[u ? (u.charCodeAt(0) - 65) % DE_UNIDAD.length : 0]);
+const LETRAS = [..."ABCDEFGHIJKLMNOPQRST"];
 const porRevisar = (r: Recinto) => r.tipo === null || r.exterior === null;
 
 const aEdicion = (r: Revision): Edicion => ({
   niveles: r.niveles.map((n) => ({ id: n.id, nombre: n.nombre, escala_confirmada: n.metros_por_unidad.estado === "confirmado" })),
-  recintos: r.recintos.map((x) => ({ id: x.id, nivel_id: x.nivel_id, tipo: x.tipo.valor, exterior: x.exterior.valor, poligono: x.poligono })),
+  recintos: r.recintos.map((x) => ({ id: x.id, nivel_id: x.nivel_id, tipo: x.tipo.valor, exterior: x.exterior.valor, unidad: x.unidad.valor, poligono: x.poligono })),
   aberturas: r.aberturas.map((x) => ({ id: x.id, nivel_id: x.nivel_id, tipo: x.tipo, extremos: x.extremos })),
 });
 
@@ -132,6 +138,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [aprobando, setAprobando] = useState(false);
+  const [varios, setVarios] = useState(false); // la persona dijo que hay varios apartamentos, y todavía no marca ninguno
   const arrastre = useRef<{ id: string; i: number } | null>(null);
 
   const leyendo = p.archivos.some((a) => enCurso(a.reconocimiento) || (a.rol === "arquitectonico" && enCurso(a.estado)));
@@ -168,6 +175,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
   const iman = useMemo(() => (d ? extremos(d.dibujo) : null), [d]);
   const recintos = useMemo(() => ed?.recintos.filter((x) => x.nivel_id === nivel?.id) ?? [], [ed, nivel]);
   const aberturas = useMemo(() => ed?.aberturas.filter((x) => x.nivel_id === nivel?.id) ?? [], [ed, nivel]);
+  const unidades = useMemo(() => unidadesDe(ed?.recintos ?? []), [ed]);
   const recinto = recintos.find((x) => x.id === elegido);
   const abertura = aberturas.find((x) => x.id === elegido);
   const avisos = r?.avisos.filter((a) => a.nivel_id === null || a.nivel_id === nivel?.id) ?? [];
@@ -218,7 +226,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
   const cerrarRecinto = (puntos: Punto[]) => {
     if (!m || !nivel || puntos.length < 3) return;
     const id = nuevoId();
-    cambiar((e) => ({ ...e, recintos: [...e.recintos, { id, nivel_id: nivel.id, tipo: null, exterior: null, poligono: puntos.map((q) => redondear(m.aMetros(q))) }] }));
+    cambiar((e) => ({ ...e, recintos: [...e.recintos, { id, nivel_id: nivel.id, tipo: null, exterior: null, unidad: null, poligono: puntos.map((q) => redondear(m.aMetros(q))) }] }));
     usar("elegir");
     setElegido(id);
   };
@@ -233,7 +241,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
         for (const q of puntos) g.lineTo(...q);
       };
       for (const x of recintos) {
-        const color = porRevisar(x) ? "255 184 77" : "124 224 211";
+        const color = porRevisar(x) || (unidades.length > 0 && !x.unidad) ? "255 184 77" : colorDe(x.unidad);
         const activo = x.id === elegido;
         ruta(x.poligono.map(px));
         g.closePath();
@@ -260,7 +268,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
         g.font = "600 13px 'Archivo Variable', sans-serif";
         if (g.measureText(nombre).width > b - a) continue; // no cabe: se lee en la lista o al acercarse
         // Con fondo, porque el plano suele traer su propio texto en el centro.
-        const ancho = Math.max(56, g.measureText(nombre).width) + 14;
+        const ancho = Math.max(x.unidad ? 86 : 56, g.measureText(nombre).width) + 14;
         if (puestos.some(([u, v, w]) => Math.abs(u - c[0]) < (w + ancho) / 2 && Math.abs(v - c[1]) < 40)) continue;
         puestos.push([c[0], c[1], ancho]);
         g.fillStyle = "#0f262b";
@@ -269,7 +277,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
         g.fill();
         g.fillStyle = "#fff";
         g.fillText(nombre, c[0], c[1]);
-        const texto = `${numero(area(x.poligono), 1)} m²`;
+        const texto = `${x.unidad ? `${x.unidad === COMUN ? "Común" : x.unidad} · ` : ""}${numero(area(x.poligono), 1)} m²`;
         g.font = "500 12px 'Archivo Variable', sans-serif";
         g.fillText(texto, c[0], c[1] + 16);
       }
@@ -495,6 +503,8 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
     if (!suyos.length) faltan.push([`Dibujar al menos un cuarto${donde}`, ir(null)]);
     const sinTipo = suyos.filter(porRevisar);
     if (sinTipo.length) faltan.push([`${contar(sinTipo.length, "cuarto sin nombre", "cuartos sin nombre")}${donde}`, ir(sinTipo[0].id)]);
+    const sinUnidad = unidades.length ? suyos.filter((x) => !x.unidad) : [];
+    if (sinUnidad.length) faltan.push([`${contar(sinUnidad.length, "cuarto sin apartamento", "cuartos sin apartamento")}${donde}`, ir(sinUnidad[0].id)]);
     if (!sucio)
       for (const t of r!.pendientes)
         if (t.codigo === "se_traslapan" && t.nivel_id === n.id) faltan.push([`Dos cuartos se traslapan${donde}`, ir(t.objetos[0])]);
@@ -581,6 +591,17 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                 <input type="checkbox" checked={recinto.exterior ?? false} onChange={(e) => cambiar(enRecinto(recinto.id, { exterior: e.target.checked }))} />
                 Está a la intemperie
               </label>
+              {(unidades.length > 0 || varios) && (
+                <label>
+                  ¿De qué apartamento es?
+                  <select value={recinto.unidad ?? ""} onChange={(e) => cambiar(enRecinto(recinto.id, { unidad: e.target.value || null }))}>
+                    <option value="">Elija el apartamento</option>
+                    {[...LETRAS.slice(0, Math.min(LETRAS.length, unidades.filter((u) => u !== COMUN).reduce((n, u) => Math.max(n, LETRAS.indexOf(u) + 1), 0) + 1)), COMUN].map((u) => (
+                      <option key={u} value={u}>{u === COMUN ? "Áreas comunes, de todos" : nombreUnidad(u)}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div className="acciones">
                 <button aria-pressed={herramienta === "dividir"} onClick={() => usar(herramienta === "dividir" ? "elegir" : "dividir")}>
                   <Scissors aria-hidden />
@@ -623,7 +644,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                 <h2>Medidas</h2>
                 {f ? (
                   <p>
-                    {mide && <>La casa mide <strong>{mide}</strong> por dentro. Si no es así, corríjalo antes de seguir. </>}
+                    {mide && <>{unidades.length ? "El edificio" : "La casa"} mide <strong>{mide}</strong> por dentro. Si no es así, corríjalo antes de seguir. </>}
                     <span className="suave">Se calculó según {nivel!.metros_por_unidad.origen}.</span>
                   </p>
                 ) : (
@@ -663,7 +684,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                     <li key={x.id}>
                       <button onClick={() => { usar("elegir"); setElegido(x.id); }}>
                         {porRevisar(x) && <TriangleAlert className="atencion" aria-label="Falta el nombre" />}
-                        <span>{nombreTipo(x.tipo)}</span>
+                        <span>{nombreTipo(x.tipo)}{x.unidad && <small>{nombreUnidad(x.unidad)}</small>}</span>
                         <span className="menor">{numero(area(x.poligono), 1)} m²</span>
                       </button>
                     </li>
@@ -673,6 +694,35 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                   También {contar(aberturas.filter((a) => a.tipo === "puerta").length, "puerta", "puertas")}, {contar(aberturas.filter((a) => a.tipo === "ventana").length, "ventana", "ventanas")} y{" "}
                   {contar(aberturas.filter((a) => a.tipo === "vano").length, "paso sin puerta", "pasos sin puerta")}. Tóquelos en el plano para corregirlos.
                 </p>
+              </section>
+              <section>
+                <h2>Apartamentos</h2>
+                {unidades.length > 0 ? (
+                  <>
+                    <p>
+                      {contar(unidades.filter((u) => u !== COMUN).length, "apartamento", "apartamentos")}{unidades.includes(COMUN) && " y áreas comunes"}. Cada uno lleva su medidor y su tablero. Si un cuarto quedó en el que no es, tóquelo y cámbielo.
+                    </p>
+                    <ul className="unidades">
+                      {unidades.map((u) => (
+                        <li key={u}>
+                          <i style={{ background: `rgb(${colorDe(u)})` }} aria-hidden />
+                          {nombreUnidad(u)}
+                          <span className="menor">{contar(ed.recintos.filter((x) => x.unidad === u).length, "cuarto", "cuartos")}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="acciones">
+                      <button onClick={() => { setVarios(false); cambiar((e) => ({ ...e, recintos: e.recintos.map((x) => ({ ...x, unidad: null })) })); }}>Es una sola vivienda</button>
+                    </div>
+                  </>
+                ) : varios ? (
+                  <p>Toque cada cuarto y diga de qué apartamento es. Los pasillos y las gradas que usan todos van en «Áreas comunes».</p>
+                ) : (
+                  <>
+                    <p className="menor">El plano es de una sola vivienda.</p>
+                    <div className="acciones"><button onClick={() => setVarios(true)}>Son varios apartamentos</button></div>
+                  </>
+                )}
               </section>
               <section>
                 <h2>Esta planta</h2>
@@ -740,7 +790,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
       </aside>
       {aprobando && (
         <Aprobar titulo="Aprobar los cuartos" cerrar={() => setAprobando(false)} aprobar={aprobar}>
-          Confirma que {contar(ed.recintos.length, "cuarto", "cuartos")} están bien y que {ed.niveles.length > 1 ? ed.niveles.map((n) => `${n.nombre} mide ${medidas(n.id) ?? "lo indicado"}`).join(" y ") : `la casa mide ${medidas(ed.niveles[0]?.id) ?? "lo indicado"}`} por dentro.
+          Confirma que {contar(ed.recintos.length, "cuarto", "cuartos")} están bien y que {ed.niveles.length > 1 ? ed.niveles.map((n) => `${n.nombre} mide ${medidas(n.id) ?? "lo indicado"}`).join(" y ") : `${unidades.length ? "el edificio" : "la casa"} mide ${medidas(ed.niveles[0]?.id) ?? "lo indicado"}`} por dentro.
         </Aprobar>
       )}
     </main>

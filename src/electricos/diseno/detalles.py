@@ -3,10 +3,12 @@ import math
 
 from ezdxf.enums import TextEntityAlignment as TA
 
+from electricos import unidades
 from electricos.calc.base import con_supuestos
 from electricos.calc.motor import Motor
 from electricos.calc.reglas import cargar
 from electricos.diseno.cuadros import REVISAR, alimentacion, calibre, numero
+from electricos.diseno.edificio import es_apartamento, es_edificio
 from electricos.diseno.lienzo import Lienzo
 from electricos.modelo import Dato, Proyecto
 
@@ -18,7 +20,7 @@ L = 0.1
 def puesta_a_tierra(z: Lienzo, p: Proyecto) -> None:
     """Hacia abajo desde (0, 0): a la izquierda el corte, a la derecha la planta."""
     c, r = cargar().por_id["criterio-tierra"].parametros, p.resultados.tableros[p.tableros[0].id].calibre_tierra
-    cable, n = calibre(r.valor if r else None), c[p.requisitos.tipo_vivienda]
+    cable, n = calibre(r.valor if r else None), c["apartamento" if es_apartamento(p) else "casa"]
     largo, separa = numero(c["largo_m"], 2), numero(c["separacion_m"], 2)
 
     def txt(s: str, q, alto: float = L, al: TA = TA.MIDDLE_LEFT) -> None:
@@ -29,7 +31,7 @@ def puesta_a_tierra(z: Lienzo, p: Proyecto) -> None:
     txt("DETALLE DE PUESTA A TIERRA, SIN ESCALA", (0, -0.12), L * 1.4)
     # Corte: tablero, cable, registro y varilla
     linea((0.3, -0.6), (1.1, -0.6), (1.1, -1.4), (0.3, -1.4), cerrar=True)
-    txt("TABLERO", (0.7, -1), al=TA.MIDDLE_CENTER)
+    txt("PM" if es_edificio(p) else "TABLERO", (0.7, -1), al=TA.MIDDLE_CENTER)
     linea((0, -2), (4.6, -2), grosor=50)
     txt("NIVEL DEL TERRENO", (0, -1.86), 0.08)
     linea((1.7, -2), (1.7, -2.6)), linea((2.3, -2), (2.3, -2.6))  # registro
@@ -71,7 +73,8 @@ def acometida(z: Lienzo, p: Proyecto) -> None:
     regla, tele = cargar().por_id["acometida-aerea"].parametros, cargar().por_id["criterio-telecom"].parametros
     condiciones, t = con_supuestos(p.requisitos.condiciones)[0], p.tableros[0]
     r, canal = p.resultados.tableros[t.id], condiciones.canalizacion.valor or REVISAR
-    menor, mayor = regla["medidor_m"]
+    cuantos = sum(h.alimentado_por == unidades.PANEL for h in p.tableros)
+    menor, mayor = cargar().valor("medidores-varios", "altura_m") if cuantos else regla["medidor_m"]
     puesta = next((d.altura_m.valor for d in p.dispositivos if d.tipo == "medidor"), None)
     piso, k = -5, 1.2  # lo que mide un metro en el dibujo
 
@@ -105,11 +108,14 @@ def acometida(z: Lienzo, p: Proyecto) -> None:
     linea((x - 0.35, y(medidor) - 0.35), (x + 0.35, y(medidor) - 0.35), (x + 0.35, y(medidor) + 0.35), (x - 0.35, y(medidor) + 0.35), cerrar=True)
     z.circulo((x, y(medidor)), 0.24, CAPA)
     txt("M", (x, y(medidor)), TA.MIDDLE_CENTER, L * 1.4)
+    if cuantos:
+        for i, s in enumerate(("PANEL DE", f"{cuantos} MEDIDORES Y", "PROTECCIONES")):
+            txt(s, (x - 0.45, y(medidor) + 0.15 - 0.15 * i), TA.MIDDLE_RIGHT, 0.08)
     linea((x, y(medidor) - 0.35), (x, y(medidor) - 0.6))
     linea((x, y(medidor) - 1), (x, piso - 0.4), (12, piso - 0.4), grosor=50)
     txt("CONDULETA DE LA ACOMETIDA ELÉCTRICA", (x + 0.8, y(alta) + 0.35))
     txt(f"TUBO EXPUESTO {tubo_de(p, regla['tubo_expuesto'])}, O MAYOR SI LO PIDE LA COMPAÑÍA", (x + 0.8, y(alta) + 0.15), alto=0.08)
-    txt(f"AL TABLERO {t.id}: {alimentacion(r, condiciones, True)}", (x + 0.15, piso - 0.24), alto=0.08)
+    txt("A LOS TABLEROS: VER LA TABLA DE MEDIDORES" if cuantos else f"AL TABLERO {t.id}: {alimentacion(r, condiciones, True)}", (x + 0.15, piso - 0.24), alto=0.08)
     txt(f"DEJAR {regla['sobrante_cm']} cm DE CABLE FUERA", (x + 0.8, y(alta) - 0.18), alto=0.08)
     # La guía lo muestra junto al medidor. El programa pone el principal en el tablero: decide el profesional.
     linea((x - 0.25, y(medidor) - 0.6), (x + 0.25, y(medidor) - 0.6), (x + 0.25, y(medidor) - 1), (x - 0.25, y(medidor) - 1), cerrar=True)

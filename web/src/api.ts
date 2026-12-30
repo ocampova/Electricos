@@ -127,7 +127,7 @@ export interface Requisitos {
   sugeridos: { tipo: string; recinto_id: string }[];
   tipos: string[];
   alcance: string[];
-  recintos: { id: string; tipo: string | null; nivel_id: string }[];
+  recintos: { id: string; tipo: string | null; nivel_id: string; unidad: string | null }[];
   niveles: { id: string; nombre: string }[];
   anterior: { proyecto: string; condiciones: Condiciones } | null;
 }
@@ -139,7 +139,7 @@ export interface Revision {
   sha256: string;
   autor: string | null;
   niveles: Nivel[];
-  recintos: { id: string; nivel_id: string; tipo: Dato<string>; exterior: Dato<boolean>; poligono: Punto[] }[];
+  recintos: { id: string; nivel_id: string; tipo: Dato<string>; exterior: Dato<boolean>; unidad: Dato<string>; poligono: Punto[] }[];
   aberturas: { id: string; nivel_id: string; tipo: TipoAbertura; extremos: [Punto, Punto] }[];
   muebles: { id: string; nivel_id: string; tipo: string; posicion: Punto }[];
   avisos: { nivel_id: string | null; codigo: string; tipo: string | null; punto: Punto | null }[];
@@ -168,6 +168,8 @@ export interface Diseno {
   recintos: Revision["recintos"];
   dispositivos: { id: string; nivel_id: string; tipo: string; posicion: Punto; rotacion_grados: number; altura_m: Dato<number>; circuito_id: string | null; controla: string[] }[];
   tableros: { id: string; nivel_id: string; posicion: Punto | null; rotacion_grados: number }[];
+  /** Los apartamentos de un edificio y sus áreas comunes. Vacío en una casa. */
+  unidades: { id: string; nombre: string; iguales: string[] }[];
   circuitos: { id: string; descripcion: string; uso: string; volts: number; tablero_id: string; longitud_m: number | null; interruptor_a: number | null; calibre_fase: string | null; caida_pct: number | null; falla_arco: boolean | null }[];
   falla_tierra: string[];
   rutas: Record<string, [string, string][]>;

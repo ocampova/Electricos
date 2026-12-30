@@ -7,6 +7,7 @@ from electricos.calc.base import con_supuestos
 from electricos.calc.reglas import cargar
 from electricos.diseno.asentar import CIELO, PLANTA, altura
 from electricos.diseno.cuadros import REVISAR, calibre, numero
+from electricos.diseno.edificio import es_edificio
 from electricos.diseno.lienzo import Lienzo
 from electricos.modelo import Proyecto
 
@@ -35,7 +36,7 @@ def alto(p: Proyecto) -> float:
     return 2.4 + PASO * max(len(salidas(p)), 4)
 
 
-def dibujar(z: Lienzo, p: Proyecto) -> None:
+def dibujar(z: Lienzo, p: Proyecto, de: str = "") -> None:
     """Hacia abajo desde (0, 0)."""
     c, lista = cargar().por_id["criterio-telecom"].parametros, salidas(p)
     canal = con_supuestos(p.requisitos.condiciones)[0].canalizacion.valor or REVISAR
@@ -45,7 +46,7 @@ def dibujar(z: Lienzo, p: Proyecto) -> None:
 
     def linea(*q, **k) -> None:
         z.linea(*q, capa=CAPA, **k)
-    txt("DIAGRAMA UNIFILAR DE TELECOMUNICACIONES", (0, -0.12), alto=L * 1.4)
+    txt(f"DIAGRAMA UNIFILAR DE TELECOMUNICACIONES{de}", (0, -0.12), alto=L * 1.4)
     arriba, abajo = -0.8, -0.8 - PASO * max(len(lista), 4)
     medio = (arriba + abajo) / 2
     linea((0, medio - 0.3), (1.5, medio - 0.3), (1.5, medio + 0.3), (0, medio + 0.3), cerrar=True)
@@ -63,7 +64,7 @@ def dibujar(z: Lienzo, p: Proyecto) -> None:
     for k, m in enumerate((0.18, 0.12, 0.06)):
         linea((5.4 - m, abajo - 0.6 - k * 0.06), (5.4 + m, abajo - 0.6 - k * 0.06))
     txt(f"TIERRA {calibre(c['tierra'])}, TUBO {c['tubo_tierra']} {canal},", (5.7, abajo - 0.45))
-    txt("UNIDA AL ELECTRODO DE LA CASA", (5.7, abajo - 0.63))
+    txt(f"UNIDA AL ELECTRODO {'DEL EDIFICIO' if es_edificio(p) else 'DE LA CASA'}", (5.7, abajo - 0.63))
     for i, (cuarto, tele, metros) in enumerate(lista):
         y = arriba - (i + 0.5) * PASO
         linea((6.2, y), (10.4, y))

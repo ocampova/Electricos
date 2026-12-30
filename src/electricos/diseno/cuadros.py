@@ -3,11 +3,13 @@ import math
 import statistics
 from dataclasses import dataclass
 
-from electricos.calc.motor import SIN_NEUTRO
-from electricos.calc.motor import SIN_CARGA
+from electricos import unidades
+from electricos.calc.motor import SIN_CARGA, SIN_NEUTRO, Motor
+from electricos.calc.base import con_supuestos
 from electricos.calc.reglas import NORMA, cargar
 from electricos.diseno.asentar import espacios
 from electricos.diseno.catalogo import catalogo
+from electricos.diseno.edificio import de_dispositivo, es_edificio
 
 REVISAR = "REVISAR"
 
@@ -48,7 +50,7 @@ def panel(p, t) -> Panel:
     c = cargar().por_id["criterio-espacios"].parametros
     ocupados = {i for lugar in espacios(p, t).values() for i in lugar} | {i for x in p.circuitos if x.tablero_id == t.id for i in x.posiciones}
     supresor = []
-    if t.alimentado_por is None:
+    if _v(p.resultados.tableros[t.id].supresor_sobretensiones):
         i = next(i for i in range(1, 200) if not {i, i + 2} & ocupados)
         supresor = [i, i + 2]
         ocupados |= {*supresor}
@@ -107,6 +109,83 @@ def de_circuitos(p, condiciones, t=None) -> list[list[str]]:
     return filas
 
 
+# --- Edificios: los tableros iguales van en un solo cuadro ---
+
+LARGO, CAIDA = CIRCUITOS.index("L (m)"), CIRCUITOS.index("CAÍDA %")
+CASI_M = 1.5  # m: diferencia de longitud entre dos circuitos que igual son el mismo
+PROPIO = ("ALIMENTACIÓN", "LONGITUD", "PROTECCIÓN")  # del cable que llega a cada uno: van en la tabla de medidores
+
+
+def corto(id_: str) -> str:
+    """CA1 y CB1 son el C1 de dos apartamentos iguales."""
+    u = unidades.de_circuito(id_) or unidades.de_tablero(id_)
+    return unidades.adentro(id_, u) if u else id_
+
+
+def _iguales(p, condiciones, a, b) -> bool:
+    if unidades.COMUN in (unidades.de_tablero(a.id), unidades.de_tablero(b.id)) or corto(a.id) != corto(b.id):
+        return False
+
+    def firma(t) -> list:
+        filas = [[x for k, x in enumerate(f) if k not in (1, LARGO, CAIDA)] for f in de_circuitos(p, condiciones, t) if not f[1].startswith("T")]
+        return [filas, sin_circuito(p, condiciones, t), [f for f in del_tablero(p, condiciones, t) if f[0] not in PROPIO]]
+    largos = [[c.longitud_m.valor or 0 for c in sorted((c for c in p.circuitos if c.tablero_id == t.id), key=lambda c: c.posiciones)] for t in (a, b)]
+    return firma(a) == firma(b) and all(abs(x - y) <= CASI_M for x, y in zip(*largos, strict=True))
+
+
+def grupos(p, condiciones) -> list[list]:
+    """Los tableros, juntos los que son iguales. En una casa, cada uno aparte. El panel de medidores tiene su propia tabla."""
+    lista: list[list] = []
+    for t in p.tableros:
+        if t.id == unidades.PANEL:
+            continue
+        g = next((g for g in lista if _iguales(p, condiciones, g[0], t)), None) if es_edificio(p) else None
+        if g is None:
+            lista.append([t])
+        else:
+            g.append(t)
+    return lista
+
+
+def nombres(ids: list[str]) -> str:
+    return ids[0] if len(ids) == 1 else f"{', '.join(ids[:-1])} Y {ids[-1]}"
+
+
+def del_grupo(p, condiciones, g: list) -> list[list[str]]:
+    """Los circuitos de unos tableros iguales, con el nombre que tienen en común y la mayor longitud y caída."""
+    if len(g) == 1:
+        return de_circuitos(p, condiciones, g[0])
+    todas = [de_circuitos(p, condiciones, t) for t in g]
+
+    def mayor(valores: list[str]) -> str:
+        return REVISAR if REVISAR in valores else max(valores, key=lambda v: float(v.replace(" ", "").replace(",", ".")) if v != "-" else -1)
+    return [[corto(x) if k == 1 else mayor([t[i][k] for t in todas]) if k in (LARGO, CAIDA) else x for k, x in enumerate(f)] for i, f in enumerate(todas[0])]
+
+
+def datos_del_grupo(p, condiciones, g: list) -> list[tuple[str, str]]:
+    filas = del_tablero(p, condiciones, g[0])
+    return filas if len(g) == 1 else [(k, "VER LA TABLA DE MEDIDORES" if k in PROPIO else v) for k, v in filas]
+
+
+MEDIDORES = ["TABLERO", "SIRVE A", "PROT. (A)", "CONECTADA VA", "DEMANDA VA", "FASES", "NEUTRO", "TIERRA", "AISLAMIENTO", "TUBO", "L (m)", "CAÍDA %", "BARRA A EN FASE"]
+
+
+def medidores(p, condiciones) -> list[list[str]]:
+    """Un medidor, una protección y un cable por cada apartamento, y otro para lo que es de todos."""
+    fp, filas = condiciones.factor_potencia.valor, []
+    cargas = {t.id: [c.carga_w.valor for c in p.circuitos if unidades.de_circuito(c.id) == unidades.de_tablero(t.id) and c.uso not in SIN_CARGA] for t in p.tableros}
+    m = Motor(p.requisitos.servicio, condiciones)
+    completa = all(c.carga_w.valor for c in p.circuitos if c.uso not in SIN_CARGA)
+    cruce = m.cruces(p.circuitos, m.demanda(p.circuitos)[0])[0] if completa else {}
+    for t in (t for t in p.tableros if t.alimentado_por == unidades.PANEL):
+        r, u = p.resultados.tableros[t.id], unidades.de_tablero(t.id)
+        total, demanda = sum(cargas[t.id]) if None not in cargas[t.id] else None, _v(r.demanda_w)
+        filas.append([t.id, unidades.nombre(u).upper(), f"2P-{numero(_v(r.interruptor_a))}" if _v(r.interruptor_a) else REVISAR, numero(total and fp and total / fp), numero(demanda and fp and demanda / fp),
+                      calibre(_v(r.calibre_fase)), calibre(_v(r.calibre_neutro)), calibre(_v(r.calibre_tierra)), acometida(condiciones), tubo(r, condiciones),
+                      numero(t.longitud_alimentador_m.valor, 1), numero(_v(r.caida_pct), 2), cruce.get(u, REVISAR)[0] if u in cruce else REVISAR])
+    return filas
+
+
 def resumen(p, condiciones) -> list[tuple[str, str]]:
     """Tabla B del reglamento: vivienda sin transformador propio."""
     t = p.tableros[0]
@@ -138,7 +217,7 @@ def del_tablero(p, condiciones, t=None) -> list[tuple[str, str]]:
     metros = t.longitud_alimentador_m.valor
     return [("TIPO", "PARA EMPOTRAR, 120/240 V, 1 FASE, 3 HILOS, CON BARRAS DE NEUTRO Y TIERRA"),
             ("ESPACIOS", f"{q.total}: {q.usados} USADOS Y {len(q.libres)} LIBRES" if q.total else REVISAR), ("BARRAS", f"{q.barras_a} A" if q.barras_a else REVISAR),
-            ("PROTECCIÓN", (f"2P-{a} A" if a else REVISAR) + (f", EN EL TABLERO {t.alimentado_por}" if t.alimentado_por else ", PRINCIPAL")),
+            ("PROTECCIÓN", (f"2P-{a} A" if a else REVISAR) + (", EN EL PANEL DE MEDIDORES" if t.alimentado_por == unidades.PANEL else f", EN EL TABLERO {t.alimentado_por}" if t.alimentado_por else ", PRINCIPAL")),
             ("ALIMENTACIÓN", alimentacion(r, condiciones, t.alimentado_por is None)), ("LONGITUD", f"{numero(metros, 1)} m" if metros else REVISAR),
             ("CARGA CONECTADA / DEMANDADA", f"{numero(total and fp and total / fp)} / {numero(demanda and fp and demanda / fp)} VA"),
             ("FACTOR DE DEMANDA / DE POTENCIA", f"{numero(demanda / total if demanda and total else None, 2)} / {numero(fp, 2)}"),
@@ -169,19 +248,23 @@ def simbologia(p) -> list[list[str]]:
     """Tipo, descripción, tensión, potencia, amperios y altura de lo que se usó. Una salida con su propio circuito va en su fila.
     Las alturas distintas a la habitual se rotulan en el plano."""
     a, altura, circuitos = cargar().por_id["criterio-aparatos"].parametros, alturas(p), {c.id: c for c in p.circuitos}
-    filas = []
+    filas, juntos = [], {}
+    if edificio := es_edificio(p):  # de los apartamentos iguales basta uno
+        juntos = {g[0].id: [t.id for t in g] for g in grupos(p, con_supuestos(p.requisitos.condiciones)[0])}
+        quedan = {unidades.de_tablero(i) for i in juntos}
+        de = de_dispositivo(p)
 
     def fila(tipo: str, nombre: str = "", volts="-", potencia: str = "-", amperios: str = "-") -> None:
         t = catalogo().tipos[tipo]
         filas.append([tipo, t.nombre.upper() + nombre, str(volts), potencia, amperios,
                       "EN EL CIELO" if not t.muro else "SEGÚN EQUIPO" if altura[tipo] is None else f"{numero(altura[tipo], 2)} m"])
     for tipo, t in catalogo().tipos.items():
-        suyos = [d for d in p.dispositivos if d.tipo == tipo]
+        suyos = [d for d in p.dispositivos if d.tipo == tipo and (not edificio or tipo == "medidor" or de[d.id] in quedan)]
         if tipo == "tablero":
-            for x in p.tableros:
+            for x in (t for t in p.tableros if not edificio or t.id in juntos):
                 barras = panel(p, x).barras_a
                 fila(tipo, "", "120/240", amperios=f"{barras} A" if barras else REVISAR)
-                filas[-1][1] = f"TABLERO {x.id}{', PRINCIPAL' if x.alimentado_por is None else ''}"
+                filas[-1][1] = (f"TABLERO{'S' if len(juntos[x.id]) > 1 else ''} {nombres(juntos[x.id])}" if edificio else f"TABLERO {x.id}{', PRINCIPAL' if x.alimentado_por is None else ''}")
         elif not suyos:
             continue
         elif w := a["luces_w"].get(tipo):
@@ -197,16 +280,19 @@ def simbologia(p) -> list[list[str]]:
                 if t.clase == "toma":
                     i = next((x for x in a["toma_240_a"] if i and x >= i), None)
                 w = c.carga_w.valor
-                fila(tipo, f": {c.descripcion.upper()}, {c.id}", c.volts, "INCLUIDA" if c.uso in SIN_CARGA else f"{numero(w)} W" if w else REVISAR, f"{numero(i)} A" if i else REVISAR)
+                tipico = edificio and any(len(g) > 1 for i, g in juntos.items() if unidades.de_tablero(i) == unidades.de_circuito(c.id))
+                fila(tipo, f": {c.descripcion.upper()}, {corto(c.id) if tipico else c.id}", c.volts, "INCLUIDA" if c.uso in SIN_CARGA else f"{numero(w)} W" if w else REVISAR, f"{numero(i)} A" if i else REVISAR)
         elif t.clase == "detector":
             fila(tipo, "", t.volts, "SEGÚN MARCA", "SEGÚN MARCA")
         else:
             fila(tipo)
+            if tipo == "medidor" and edificio:
+                filas[-1][1] = f"{unidades.PANEL}, PANEL DE {sum(t.alimentado_por == unidades.PANEL for t in p.tableros)} MEDIDORES"
     return filas
 
 
 def notas(p, condiciones, supuestos: list[str]) -> list[str]:
-    nombres = {"material_conductor": "MATERIAL", "aislamiento": "AISLAMIENTO", "temperatura_ambiente_c": "TEMPERATURA", "canalizacion": "TUBO",
+    llamados = {"material_conductor": "MATERIAL", "aislamiento": "AISLAMIENTO", "temperatura_ambiente_c": "TEMPERATURA", "canalizacion": "TUBO",
                "caida_maxima_pct": "CAÍDA MÁXIMA", "factor_potencia": "FACTOR DE POTENCIA"}
     lista = [f"SEGÚN EL CÓDIGO ELÉCTRICO DE COSTA RICA ({NORMA.edicion.upper()}) Y EL REGLAMENTO DEL CFIA.",
              "TODAS LAS REGLAS DE CÁLCULO ESTÁN EN BORRADOR HASTA QUE UN INGENIERO LAS APRUEBE.",
@@ -217,6 +303,10 @@ def notas(p, condiciones, supuestos: list[str]) -> list[str]:
              "LA FLECHA DE CADA CIRCUITO APUNTA A SU TABLERO. LA LÍNEA DISCONTINUA UNE EL APAGADOR CON SU LUZ."]
     lista.append("SIMBOLOGÍA: LOS AMPERIOS DE UN TOMACORRIENTE O APAGADOR SON SU CAPACIDAD; LOS DE UN EQUIPO FIJO, SU PROTECCIÓN. "
                  "LA CARGA DE LOS CIRCUITOS DE LUCES SALE DEL ÁREA, NO DE SUMAR LUMINARIAS.")
+    if es_edificio(p):
+        lista += ["CADA APARTAMENTO Y LOS SERVICIOS COMUNES TIENEN SU MEDIDOR Y SU PROTECCIÓN EN EL PANEL DE MEDIDORES.",
+                  "EN EL PLANO, EL CIRCUITO C1 DEL TABLERO TA SE ROTULA CA1. LOS TABLEROS IGUALES VAN EN UN SOLO CUADRO, CON LA MAYOR LONGITUD.",
+                  "LA COMPAÑÍA ELÉCTRICA DEFINE EL PUNTO DE ENTREGA Y SI HACE FALTA UN TRANSFORMADOR."]
     if supuestos:
-        lista.append(f"SUPUESTO POR FALTA DE DATOS: {', '.join(nombres[k] for k in supuestos)}.")
+        lista.append(f"SUPUESTO POR FALTA DE DATOS: {', '.join(llamados[k] for k in supuestos)}.")
     return lista

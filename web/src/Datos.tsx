@@ -2,7 +2,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { type Condiciones, ErrorApi, pedir, type Proyecto, type Requisitos } from "./api";
 import { Alerta, contar, mensaje } from "./comun";
-import { nombreTipo } from "./plano";
+import { COMUN, nombreTipo, unidadesDe } from "./plano";
 
 interface Equipo {
   id: string;
@@ -30,6 +30,7 @@ export const ALCANCE: Record<string, string> = {
   "paneles-solares": "Paneles solares o baterías", "cargador-vehiculo": "Cargador de vehículo", generador: "Generador o planta",
   trifasico: "Servicio trifásico", piscina: "Piscina o jacuzzi",
 };
+const DE_TODOS = ["porton", "bomba-agua"];
 const nuevoId = () => `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 const aDatos = (r: Requisitos): Datos => ({
@@ -95,12 +96,13 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
     poner({ equipos: [...d.equipos, { id: nuevoId(), tipo, recinto_id, carga_w: null, volts: null, con_neutro: null }] });
   // Dos dormitorios se distinguen por número; con varias plantas, también por planta.
   const cuenta: Record<string, number> = {};
+  const apartamentos = unidadesDe(r.recintos).filter((u) => u !== COMUN);
   const lugares = r.recintos.map((x) => {
-    const clave = `${x.nivel_id} ${x.tipo}`;
+    const clave = `${x.nivel_id} ${x.unidad} ${x.tipo}`;
     cuenta[clave] = (cuenta[clave] ?? 0) + 1;
-    const varios = r.recintos.filter((y) => y.nivel_id === x.nivel_id && y.tipo === x.tipo).length > 1;
+    const varios = r.recintos.filter((y) => y.nivel_id === x.nivel_id && y.unidad === x.unidad && y.tipo === x.tipo).length > 1;
     const planta = r.niveles.length > 1 ? `${r.niveles.find((n) => n.id === x.nivel_id)?.nombre}: ` : "";
-    return { id: x.id, nombre: `${planta}${nombreTipo(x.tipo)}${varios ? ` ${cuenta[clave]}` : ""}` };
+    return { id: x.id, nombre: `${x.unidad ? (x.unidad === COMUN ? "Común: " : `${x.unidad}: `) : planta}${nombreTipo(x.tipo)}${varios ? ` ${cuenta[clave]}` : ""}` };
   });
   const lugar = (id: string | null) => lugares.find((l) => l.id === id)?.nombre;
   const sugeridos = r.sugeridos.filter((s) => !d.equipos.some((e) => e.tipo === s.tipo && e.recinto_id === s.recinto_id));
@@ -108,7 +110,7 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
   const c = d.condiciones;
   const vacios =
     [d.corriente_cortocircuito_a, ...Object.entries(c).flatMap(([k, v]) => (k.endsWith("_acometida") ? [] : [v]))].filter((v) => v === null).length +
-    d.equipos.reduce((n, e) => n + [e.recinto_id, e.carga_w, e.volts, e.volts === 120 ? true : e.con_neutro].filter((v) => v === null).length, 0);
+    d.equipos.reduce((n, e) => n + [apartamentos.length ? true : e.recinto_id, e.carga_w, e.volts, e.volts === 120 ? true : e.con_neutro].filter((v) => v === null).length, 0);
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
@@ -133,16 +135,19 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
       <form onSubmit={guardar}>
         <section>
           <h2>Vivienda</h2>
-          <div className="campos">
-            <label>
-              Tipo de vivienda
-              <select value={d.tipo_vivienda} onChange={(e) => poner({ tipo_vivienda: e.target.value as Datos["tipo_vivienda"] })}>
-                <option value="casa">Casa</option>
-                <option value="apartamento">Apartamento</option>
-              </select>
-            </label>
-          </div>
-          {d.tipo_vivienda === "apartamento" && <p className="menor">Se agregan detectores de humo con su propio circuito.</p>}
+          {apartamentos.length > 0 && <p>Es un edificio de {contar(apartamentos.length, "apartamento", "apartamentos")}. Cada uno lleva su medidor, su tablero y sus detectores de humo. Lo que es de todos sale del tablero de áreas comunes.</p>}
+          {!apartamentos.length && (
+            <div className="campos">
+              <label>
+                Tipo de vivienda
+                <select value={d.tipo_vivienda} onChange={(e) => poner({ tipo_vivienda: e.target.value as Datos["tipo_vivienda"] })}>
+                  <option value="casa">Casa</option>
+                  <option value="apartamento">Apartamento</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {d.tipo_vivienda === "apartamento" && !apartamentos.length && <p className="menor">Se agregan detectores de humo con su propio circuito.</p>}
         </section>
 
         <section>
@@ -165,7 +170,7 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
                     <label>
                       Dónde
                       <select value={e.recinto_id ?? ""} onChange={(x) => equipo(e.id, { recinto_id: x.target.value || null })}>
-                        <option value="">Por definir</option>
+                        <option value="">{!apartamentos.length ? "Por definir" : DE_TODOS.includes(e.tipo) ? "Áreas comunes" : "Uno en cada apartamento"}</option>
                         {lugares.map((l) => (
                           <option key={l.id} value={l.id}>{l.nombre}</option>
                         ))}

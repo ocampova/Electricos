@@ -115,6 +115,13 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 104 | Las láminas se numeran seguidas aunque cada planta venga en su archivo | El juego impreso es uno solo |
 | 105 | La potencia de las luminarias sale en la simbología, pero no cambia la carga de los circuitos | La carga de luces se calcula por área, que es lo que pide la norma |
 | 106 | La zanja va siempre, con el aviso de que aplica si la acometida va enterrada. Su tubo es PVC | El programa no sabe por dónde llega la acometida |
+| 107 | Los apartamentos se deducen por las puertas; la persona solo corrige | Menos preguntas. Una casa con dos cocinas comunicadas sigue siendo una casa |
+| 108 | Cada apartamento se resuelve como una vivienda aparte y los iguales se copian | Se usa lo ya probado en casas y los apartamentos típicos quedan idénticos |
+| 109 | El panel de medidores es el tablero `PM`, y los demás se alimentan de él | El cálculo del conjunto y las longitudes usan las mismas reglas de siempre |
+| 110 | La demanda conjunta usa 220.42, 220.53, 220.54 y 220.55, no el método opcional 220.84 | El opcional exige condiciones que muchos edificios de aquí no cumplen, como aire acondicionado o calefacción |
+| 111 | Cada medidor lleva como mínimo una protección de 100 A | Es lo que trae el proyecto real que se tomó de ejemplo |
+| 112 | Los tableros iguales salen en un solo cuadro, con la mayor longitud | Así lo hacen los planos reales, y es el caso más desfavorable |
+| 113 | No se puede guardar un dispositivo de un apartamento en el circuito de otro: bloquea la aprobación | Es lo que pide 210.25 |
 
 ## Verificado en documentación o código oficial
 

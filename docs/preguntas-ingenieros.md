@@ -62,3 +62,9 @@ Nada de esto detiene el trabajo: hay un valor habitual en uso.
 29. ¿Ponen un interruptor o medio de desconexión exterior junto al medidor? La guía de Coopeguanacaste lo muestra. Hoy el principal va solo en el tablero y el detalle dice `REVISAR`.
 30. ¿Qué luminarias usan normalmente? Hoy la simbología pone LED de 12 W en el cielo y de 15 W en pared, y aparatos de 15 A.
 31. ¿Qué medidas de zanja usan? Hoy son 0,50 m sobre el tubo, 0,30 m hasta el de telecomunicaciones y relleno compactado al 90 %.
+32. ¿Reducen el alimentador de cada apartamento al 83 %, como en la acometida de una casa? Hoy sí: cobre 4 AWG para 100 A.
+33. En un edificio, ¿ponen el supresor en cada tablero o en el panel de medidores? Hoy va en cada tablero.
+34. ¿Está bien la demanda de las cocinas juntas? Hoy cuentan 8, 11, 14, 17 y 20 kW para una a cinco. No pude confirmar los tres primeros valores.
+35. ¿A qué altura pide cada compañía los medidores agrupados? Hoy el centro va de 0,80 a 2,00 m.
+36. ¿El tablero de áreas comunes lleva también 100 A? Su carga suele ser mucho menor.
+37. ¿Exigen detector o alarma en pasillos y gradas comunes, y cada cuánto ponen lámparas de emergencia? Hoy solo hay lámparas, cada 10 m como máximo.

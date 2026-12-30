@@ -80,6 +80,14 @@ tipos:
     capa: luces
     altura_m: 2.0
     simbolo: {circulos: [[0, 0.13, 0.09]], lineas: [[0, 0, 0, 0.04], [-0.064, 0.066, 0.064, 0.194], [-0.064, 0.194, 0.064, 0.066]]}
+  luz-emergencia:
+    nombre: Lámpara de emergencia, 90 minutos
+    clase: luz
+    volts: 120
+    muro: true
+    capa: luces
+    altura_m: 2.2
+    simbolo: {circulos: [[-0.1, 0.17, 0.05], [0.1, 0.17, 0.05]], lineas: [[-0.15, 0, -0.15, 0.11, 0.15, 0.11, 0.15, 0, -0.15, 0]], texto: E, texto_en: [0, 0.055]}
   apagador:
     nombre: Apagador sencillo
     clase: apagador

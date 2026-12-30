@@ -11,6 +11,7 @@ from pydantic import Field
 from shapely import LineString, Point, Polygon
 from shapely.ops import split
 
+from electricos import unidades
 from electricos.calc.reglas import NORMA
 from electricos.diseno.asentar import asentar
 from electricos.extract.extraccion import Aviso, Extraccion
@@ -18,7 +19,7 @@ from electricos.extract.mapeo import cargar
 from electricos.extract.medir import medir
 from electricos.extract.planta import AREA, ESPESOR, recintos_de
 from electricos.flujo.base import auditar
-from electricos.modelo import (Abertura, Archivo, Condiciones, Dato, Id, Modelo, Positivo, Procedencia, Proporcion,
+from electricos.modelo import (UNA_VIVIENDA, Abertura, Archivo, Condiciones, Dato, Id, Modelo, Positivo, Procedencia, Proporcion,
                                Proyecto, Punto, Recinto, Requisitos, Resultados, Servicio)
 
 ETAPA = "recintos"
@@ -46,6 +47,7 @@ class RecintoEditado(Modelo):
     tipo: str | None = Field(max_length=40)
     exterior: bool | None
     poligono: list[Punto] = Field(min_length=3, max_length=300)
+    unidad: str | None = Field(default=None, pattern=r"^([A-Z]|SC)$", description="El apartamento; SC es de todos. Si no viene, queda como estaba.")
 
 
 class AberturaEditada(Modelo):
@@ -89,15 +91,23 @@ def campos_de(p: Proyecto) -> dict:
     return {k: getattr(p, k) for k in Proyecto.model_fields}
 
 
+def _sin_unidades_vacias(datos: dict) -> dict:
+    """Las casas aprobadas antes de que existieran los apartamentos siguen aprobadas."""
+    for r in datos["recintos"]:
+        if r["unidad"]["valor"] is None:
+            del r["unidad"]
+    return datos
+
+
 def huella(p: Proyecto) -> str:
     """De lo que se aprueba en la etapa de recintos. Las etapas siguientes no la cambian."""
-    datos = p.model_dump(mode="json", include={"archivos", "niveles", "recintos", "aberturas", "muebles"})
+    datos = _sin_unidades_vacias(p.model_dump(mode="json", include={"archivos", "niveles", "recintos", "aberturas", "muebles"}))
     return hashlib.sha256(json.dumps(datos, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def huella_diseno(p: Proyecto) -> str:
     """De todo lo que se dibuja en el plano eléctrico: cualquier cambio obliga a aprobar de nuevo."""
-    datos = p.model_dump(mode="json", exclude={"version_esquema", "proyecto_id", "revision", "revision_anterior"})
+    datos = _sin_unidades_vacias(p.model_dump(mode="json", exclude={"version_esquema", "proyecto_id", "revision", "revision_anterior"}))
     return hashlib.sha256(json.dumps(datos, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -153,8 +163,26 @@ def agregar_extraccion(con: psycopg.Connection, proyecto_id, archivo: dict, e: E
         campos[campo] = [x for x in campos[campo] if x.nivel_id not in viejos] + getattr(e, campo)
     # Los ids se repiten al leer de nuevo: un equipo podría quedar en otro cuarto sin que nadie lo note.
     _soltar_equipos(campos, {x.id for x in campos["recintos"]} - {x.id for x in e.recintos})
+    reconocer_unidades(campos)
     avisos = [a for a in (anterior["avisos"] if anterior else []) if a["nivel_id"] in usados_ids(campos)]
     return guardar(con, proyecto_id, campos, anterior, avisos + [a.model_dump(mode="json") for a in e.avisos], archivo_id=id_)
+
+
+def reconocer_unidades(campos: dict) -> None:
+    """A qué apartamento pertenece cada cuarto. Si una persona ya lo dijo, manda lo que dijo."""
+    if any(r.unidad.origen == "persona" for r in campos["recintos"]):
+        return
+    son = unidades.detectar(campos["niveles"], campos["recintos"], campos["aberturas"])
+    campos["recintos"] = [r if r.unidad.valor == son.get(r.id) else r.model_copy(update={"unidad": type(UNA_VIVIENDA)(
+        valor=son[r.id], estado="detectado", origen="puertas entre cuartos") if r.id in son else UNA_VIVIENDA}) for r in campos["recintos"]]
+
+
+def _unidad(r: RecintoEditado, antes: Recinto | None) -> Dato:
+    if antes is None:  # un cuarto dividido sigue en el apartamento del que salió
+        return type(UNA_VIVIENDA)(valor=r.unidad, estado="detectado", origen="marcado en la web") if r.unidad else UNA_VIVIENDA
+    if "unidad" not in r.model_fields_set or r.unidad == antes.unidad.valor:
+        return antes.unidad
+    return type(UNA_VIVIENDA)(valor=r.unidad, estado="confirmado" if r.unidad else "revisar", origen="persona")
 
 
 def _soltar_equipos(campos: dict, vigentes: set[str]) -> None:
@@ -246,7 +274,7 @@ def editar(p: Proyecto, c: Cambios) -> dict:
         poligono = [(round(x, 3), round(y, 3)) for x, y in r.poligono]
         campos["recintos"].append(Recinto(
             id=r.id, nivel_id=r.nivel_id, poligono=poligono, tipo=_confirmado(str, r.tipo, antes and antes.tipo),
-            exterior=_confirmado(bool, r.exterior, antes and antes.exterior),
+            exterior=_confirmado(bool, r.exterior, antes and antes.exterior), unidad=_unidad(r, antes),
             procedencia=antes.procedencia if antes and antes.poligono == poligono else persona))
     campos["aberturas"] = []
     for a in c.aberturas:
@@ -276,6 +304,7 @@ def guardar_cambios(con: psycopg.Connection, proyecto_id, c: Cambios, usuario_id
         raise Desactualizada
     campos = editar(anterior["proyecto"], c)
     campos["niveles"] = cargar().de_abajo_arriba(campos["niveles"])  # al nombrar una planta se sabe su lugar
+    reconocer_unidades(campos)
     if campos == campos_de(anterior["proyecto"]):
         return anterior
     formas = [(r.nivel_id, Polygon(r.poligono)) for r in campos["recintos"]]
@@ -295,6 +324,7 @@ def pendientes(p: Proyecto) -> list[dict]:
 
     def falta(codigo: str, nivel_id: str | None = None, *objetos: str) -> None:
         lista.append({"codigo": codigo, "nivel_id": nivel_id, "objetos": list(objetos)})
+    edificio = unidades.apartamentos(p.recintos)
     for n in p.niveles:
         propios = [r for r in p.recintos if r.nivel_id == n.id]
         if n.metros_por_unidad.valor is None:
@@ -310,6 +340,8 @@ def pendientes(p: Proyecto) -> list[dict]:
                 falta("sin_tipo", n.id, r.id)
             elif r.exterior.valor is None:
                 falta("sin_exterior", n.id, r.id)
+            elif edificio and r.unidad.valor is None:
+                falta("sin_unidad", n.id, r.id)
         formas = [Polygon(r.poligono) for r in propios]
         for i, j in shapely.STRtree(formas).query(formas, predicate="intersects").T:
             if i < j and formas[i].intersection(formas[j]).area > TRASLAPE_MAX * min(formas[i].area, formas[j].area):

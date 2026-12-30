@@ -136,6 +136,8 @@ def test_otro_equipo_no_ve_nada(ana, navegador, cfg, planta_dxf):
                 envio = {"json": {"base": 1}}
             elif ruta.endswith("/luces"):
                 envio = {"json": {"base": 1, "nivel_id": "x", "circuitos": 1}}
+            elif ruta.endswith("/copiar"):
+                envio = {"json": {"base": 1, "unidad": "A"}}
             elif ruta.endswith("/pedidos"):
                 envio = {"json": {"base": 1, "texto": "x"}}
             elif ruta.endswith("/aprendizaje"):

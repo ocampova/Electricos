@@ -142,7 +142,7 @@ def ver(con: psycopg.Connection, proyecto_id) -> dict | None:
     return {"numero": r["numero"], **p.requisitos.model_dump(mode="json"), "completados": completados(p),
             "aprobados": revisiones.aprobacion(con, proyecto_id, p) is not None,
             "sugeridos": sugeridos(p), "tipos": list(EQUIPOS), "alcance": list(FUERA_DE_ALCANCE),
-            "recintos": [{"id": x.id, "tipo": x.tipo.valor, "nivel_id": x.nivel_id} for x in p.recintos],
+            "recintos": [{"id": x.id, "tipo": x.tipo.valor, "nivel_id": x.nivel_id, "unidad": x.unidad.valor} for x in p.recintos],
             "niveles": [{"id": n.id, "nombre": n.nombre} for n in p.niveles],
             "anterior": None if completados(p) else del_equipo(con, proyecto_id)}
 

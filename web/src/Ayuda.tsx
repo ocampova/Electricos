@@ -5,6 +5,7 @@ export function Ayuda({ equipo }: { equipo?: string }) {
       <h1>Ayuda</h1>
       <nav aria-label="Temas">
         <a href="#casa" onClick={(e) => ir(e, "casa")}>Diseñar una casa</a>
+        <a href="#edificio" onClick={(e) => ir(e, "edificio")}>Apartamentos</a>
         <a href="#dxf" onClick={(e) => ir(e, "dxf")}>Sacar el DXF</a>
         <a href="#aprender" onClick={(e) => ir(e, "aprender")}>Enseñarle al programa</a>
         <a href="#problemas" onClick={(e) => ir(e, "problemas")}>Si algo sale mal</a>
@@ -20,6 +21,16 @@ export function Ayuda({ equipo }: { equipo?: string }) {
           <li><strong>Agregue la ubicación</strong> si el plano arquitectónico no la trae. Copie las coordenadas del mapa y calque las calles sobre una captura de pantalla.</li>
         </ol>
         <p className="suave">El resultado es un borrador: un ingeniero tiene que revisarlo y firmarlo.</p>
+      </section>
+      <section id="edificio">
+        <h2>Un edificio de apartamentos</h2>
+        <p>Sirve para edificios pequeños, de hasta 20 apartamentos, con servicio monofásico. Se sube igual que una casa: un solo plano con todo el edificio.</p>
+        <ol>
+          <li><strong>Revise de qué apartamento es cada cuarto.</strong> El programa lo deduce por las puertas y le da un color a cada uno. Los pasillos y las gradas quedan en «Áreas comunes».</li>
+          <li><strong>Corrija un apartamento y cópielo.</strong> Los que son iguales reciben la misma instalación. Si cambia uno, use «Copiar a los iguales».</li>
+          <li><strong>Ponga el medidor</strong> donde va el panel de medidores. De ahí salen los tableros TA, TB… y el TSC de las áreas comunes.</li>
+        </ol>
+        <p className="suave">La compañía eléctrica define el punto de entrega y si hace falta un transformador. El programa no hace servicios trifásicos, ascensores ni locales comerciales.</p>
       </section>
       <section id="dxf">
         <h2>Sacar el DXF</h2>

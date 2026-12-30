@@ -6,6 +6,13 @@ export const NOMBRES: Record<string, string> = {
   "cuarto-maquinas": "Cuarto de máquinas", bodega: "Bodega", cochera: "Cochera", gradas: "Gradas", pasillo: "Pasillo",
   terraza: "Terraza", balcon: "Balcón", corredor: "Corredor", patio: "Patio", jardin: "Jardín", otro: "Otro",
 };
+export const COMUN = "SC";
+export const nombreUnidad = (u: string) => (u === COMUN ? "Áreas comunes" : `Apartamento ${u}`);
+/** El apartamento de un tablero o un circuito: TA y CA3 son del A. Null en una casa. */
+export const unidadDe = (id: string) => /^[TC](SC|[A-Z])\d*$/.exec(id)?.[1] ?? null;
+/** Los apartamentos en uso, y al final las áreas comunes. Vacío en una casa. */
+export const unidadesDe = (recintos: { unidad: string | null }[]) =>
+  [...new Set(recintos.flatMap((x) => x.unidad ?? []))].sort((a, b) => Number(a === COMUN) - Number(b === COMUN) || a.localeCompare(b));
 export const nombreTipo = (t: string | null) => (t ? (NOMBRES[t] ?? t) : "Sin nombre");
 
 export const distancia = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);

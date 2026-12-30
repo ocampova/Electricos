@@ -545,6 +545,73 @@
       "title": "Dato_positivo",
       "type": "object"
     },
+    "Dato_typing.Annotated[str, StringConstraints(strip_whitespace=None, to_upper=None, to_lower=None, strict=None, min_length=None, max_length=None, pattern='^([A-Z]|SC)$', ascii_only=None)]": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "valor": {
+            "type": "null"
+          }
+        }
+      },
+      "properties": {
+        "valor": {
+          "anyOf": [
+            {
+              "pattern": "^([A-Z]|SC)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        },
+        "estado": {
+          "enum": [
+            "confirmado",
+            "detectado",
+            "propuesto",
+            "revisar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "origen": {
+          "minLength": 1,
+          "title": "Origen",
+          "type": "string"
+        },
+        "confianza": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confianza"
+        }
+      },
+      "required": [
+        "valor",
+        "estado",
+        "origen"
+      ],
+      "then": {
+        "properties": {
+          "estado": {
+            "const": "revisar"
+          }
+        }
+      },
+      "title": "Dato_typing.Annotated[str, StringConstraints(strip_whitespace=None, to_upper=None, to_lower=None, strict=None, min_length=None, max_length=None, pattern='^([A-Z]|SC)$', ascii_only=None)]",
+      "type": "object"
+    },
     "Dato_tension": {
       "additionalProperties": false,
       "if": {
@@ -1229,6 +1296,16 @@
           "minItems": 3,
           "title": "Poligono",
           "type": "array"
+        },
+        "unidad": {
+          "$ref": "#/$defs/Dato_typing.Annotated[str, StringConstraints(strip_whitespace=None, to_upper=None, to_lower=None, strict=None, min_length=None, max_length=None, pattern='^([A-Z]|SC)$', ascii_only=None)]",
+          "default": {
+            "valor": null,
+            "estado": "revisar",
+            "origen": "una sola vivienda",
+            "confianza": null
+          },
+          "description": "El apartamento, con una letra; SC si es de todos. null en una casa."
         }
       },
       "required": [

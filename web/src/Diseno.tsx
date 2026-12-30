@@ -1,9 +1,9 @@
-import { CircleCheck, CircleX, Gauge, Lightbulb, Minus, MousePointer2, Plug, Plus, RotateCw, SendHorizontal, ToggleRight, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { CircleCheck, CircleX, Copy, Gauge, Lightbulb, Minus, MousePointer2, Plug, Plus, RotateCw, SendHorizontal, ToggleRight, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Diseno, ErrorApi, pedir, type Pedido, type Proyecto, type Punto, type TipoDispositivo, type Zona } from "./api";
 import { Plantas, Alerta, contar, fecha, mensaje } from "./comun";
 import { type Encima, Lienzo } from "./Lienzo";
-import { contiene, distancia, marco, nombreTipo, pegar } from "./plano";
+import { COMUN, contiene, distancia, marco, nombreTipo, nombreUnidad, pegar, unidadDe } from "./plano";
 import { Aprobar, nuevoId, useDibujo } from "./Recintos";
 
 interface Pieza {
@@ -18,7 +18,11 @@ interface Pieza {
 }
 
 const TABLERO = "tablero"; // un tablero se edita como una pieza más
-const PRINCIPAL = "T1";
+const PANEL = "PM"; // está donde está el medidor
+/** El primero de cada vivienda: T1 en una casa, TA en el apartamento A. No se puede quitar. */
+const esPrincipal = (id: string) => /^T(1|SC|[A-Z])$/.test(id);
+/** Al que está conectado un segundo tablero. */
+const raizDe = (id: string) => (unidadDe(id) ? `T${unidadDe(id)}` : "T1");
 const COLOR: Record<TipoDispositivo["clase"], string> = {
   toma: "#7ee0a0", luz: "#ffe08a", apagador: "#7fd6f5", equipo: "#ffb27a", detector: "#ffc48f", telecom: "#e2a6f0", servicio: "#ff9a8c", tablero: "#ff9a8c",
 };
@@ -37,7 +41,7 @@ const cable = (c: string) => (Number(c) >= 250 ? `${c} kcmil` : `${c} AWG`);
 
 const aPiezas = (d: Diseno): Pieza[] => [
   ...d.dispositivos.map((x) => ({ id: x.id, nivel_id: x.nivel_id, tipo: x.tipo, posicion: x.posicion, rotacion_grados: x.rotacion_grados, altura_m: x.altura_m.valor, circuito_id: x.circuito_id, controla: x.controla })),
-  ...d.tableros.flatMap((t) => (t.posicion ? [{ id: t.id, nivel_id: t.nivel_id, tipo: TABLERO, posicion: t.posicion, rotacion_grados: t.rotacion_grados, altura_m: null, circuito_id: null, controla: [] }] : [])),
+  ...d.tableros.flatMap((t) => (t.posicion && t.id !== PANEL ? [{ id: t.id, nivel_id: t.nivel_id, tipo: TABLERO, posicion: t.posicion, rotacion_grados: t.rotacion_grados, altura_m: null, circuito_id: null, controla: [] }] : [])),
 ];
 
 /** Un punto a `s` metros de la pared, hacia donde mira la pieza. */
@@ -101,6 +105,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   const [ocupado, setOcupado] = useState(false);
   const [aprobando, setAprobando] = useState(false);
   const [especial, setEspecial] = useState(false);
+  const [unidad, setUnidad] = useState<string | null>(null); // el apartamento que se está viendo
   const [charla, setCharla] = useState(false); // la pestaña del asistente
   const arrastre = useRef<string | null>(null);
   const movio = useRef(false);
@@ -154,7 +159,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   const { d, error: errorPlano } = useDibujo(nivel?.archivo_id, fallo);
   const m = useMemo(() => (nivel && d ? marco(nivel, d.dibujo, d.origen) : null), [nivel, d]);
   const recintos = useMemo(
-    () => (listo ? r.recintos.filter((x) => x.nivel_id === nivel?.id).map((x) => ({ tipo: x.tipo.valor, exterior: !!x.exterior.valor, poligono: x.poligono })) : []),
+    () => (listo ? r.recintos.filter((x) => x.nivel_id === nivel?.id).map((x) => ({ tipo: x.tipo.valor, exterior: !!x.exterior.valor, unidad: x.unidad.valor, poligono: x.poligono })) : []),
     [r, listo, nivel],
   );
   const piezas = useMemo(() => ed.filter((x) => x.nivel_id === nivel?.id), [ed, nivel]);
@@ -222,6 +227,9 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   const elegir = (id: string | null) => {
     setElegido(id);
     setEnlazando(false);
+    const suya = ed.find((x) => x.id === id);
+    const u = suya && (unidadDe(suya.tipo === TABLERO ? suya.id : (suya.circuito_id ?? "")) ?? unidadEn(cuerpoEn(suya, 0.12)));
+    if (u) setUnidad(u);
     if (id) {
       setCircuito(null);
       setCharla(false);
@@ -237,21 +245,31 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
     const g = r.tipos[tipo].muro ? pegar(q, recintos) : null;
     return g ? { posicion: redondear(g.posicion), rotacion_grados: Math.round(g.giro * 10) / 10 } : { posicion: redondear(q), rotacion_grados: 0 };
   };
-  /** Los circuitos donde cabe un tipo, según su tensión. */
-  const posibles = (tipo: string) => r.circuitos.filter((c) => !r.tipos[tipo].volts || c.volts === r.tipos[tipo].volts);
+  const edificio = r.unidades.length > 0;
+  /** El apartamento de un punto del plano; afuera no se sabe. */
+  const unidadEn = (q: Punto) => recintos.find((x) => contiene(x.poligono, q))?.unidad ?? null;
+  /** El que se eligió, si está en esta planta; si no, el primero que esté. */
+  const aqui = r.unidades.filter((u) => recintos.some((x) => x.unidad === u.id));
+  const una = (aqui.find((u) => u.id === unidad) ?? aqui[0] ?? r.unidades[0])?.id ?? null;
+  /** Los circuitos donde cabe un tipo, según su tensión. En un edificio, solo los del mismo apartamento. */
+  const posibles = (tipo: string, q: Punto) => {
+    const u = edificio ? unidadEn(q) : null;
+    return r.circuitos.filter((c) => (!r.tipos[tipo].volts || c.volts === r.tipos[tipo].volts) && (!u || unidadDe(c.id) === u));
+  };
   const conCircuito = (tipo: string) => ["toma", "luz", "equipo", "detector"].includes(r.tipos[tipo].clase);
   /** El circuito más usado en ese cuarto para lo mismo; si no hay, el del vecino más cercano. */
   const sugerido = (tipo: string, q: Punto): string | null => {
     if (!conCircuito(tipo) || r.tipos[tipo].clase === "equipo") return null;
     const cuarto = recintos.find((x) => contiene(x.poligono, q));
-    const iguales = piezas.filter((x) => x.circuito_id && r.tipos[x.tipo].clase === r.tipos[tipo].clase && r.tipos[x.tipo].volts === r.tipos[tipo].volts);
+    const iguales = piezas.filter((x) => x.circuito_id && (!cuarto?.unidad || unidadDe(x.circuito_id) === cuarto.unidad) && r.tipos[x.tipo].clase === r.tipos[tipo].clase && r.tipos[x.tipo].volts === r.tipos[tipo].volts);
     const cerca = (l: Pieza[]) => l.sort((a, b) => distancia(a.posicion, q) - distancia(b.posicion, q))[0]?.circuito_id;
     return cerca(cuarto ? iguales.filter((x) => contiene(cuarto.poligono, x.posicion)) : []) ?? cerca([...iguales]) ?? null;
   };
   const poner = (tipo: string, q: Punto) => {
     const tableros = new Set(ed.filter((x) => x.tipo === TABLERO).map((x) => x.id));
-    const id = tipo === TABLERO ? Array.from({ length: 99 }, (_, i) => `T${i + 1}`).find((i) => !tableros.has(i))! : nuevoId();
     const lugar = ubicar(tipo, q);
+    const base = edificio ? `T${unidadEn(cuerpoEn({ ...lugar } as Pieza, 0.12)) ?? una}` : "T";
+    const id = tipo === TABLERO ? Array.from({ length: 99 }, (_, i) => (edificio && !i ? base : `${base}${i + 1}`)).find((i) => !tableros.has(i))! : nuevoId();
     cambiar((v) => [...v.filter((x) => x.id !== id), { id, nivel_id: nivel.id, tipo, ...lugar, altura_m: r.tipos[tipo].altura_m, circuito_id: sugerido(tipo, q), controla: [] }]);
     setAgregar(null);
     if (!VISTAS[vista][1](r.tipos[tipo].clase)) setVista("todo");
@@ -273,10 +291,12 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
       const porId = new Map(piezas.map((x) => [x.id, x]));
       g.lineWidth = 1;
       g.strokeStyle = "rgb(185 214 211 / 0.35)";
+      g.fillStyle = "rgb(124 224 211 / 0.09)";
       for (const x of recintos) {
         g.beginPath();
         for (const q of x.poligono) g.lineTo(...px(q));
         g.closePath();
+        if (edificio && x.unidad === una) g.fill();
         g.stroke();
       }
       const curva = (a: Punto, b: Punto) => {
@@ -388,7 +408,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
     if (!m) return;
     const radio = Math.max(16 * px, 0.16 / medida.valor);
     return piezas
-      .filter((x) => visible(x) && (!soloLuces || tipoDe(x).clase === "luz"))
+      .filter((x) => visible(x) && (!soloLuces || (tipoDe(x).clase === "luz" && x.tipo !== "luz-emergencia")))
       .map((x) => ({ x, d: distancia(m.aDibujo(cuerpo(x)), q) }))
       .filter((y) => y.d < radio)
       .sort((a, b) => a.d - b.d)[0]?.x;
@@ -408,8 +428,15 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   const repartir = (circuitos: number) =>
     intentar(async () => {
       const base = sucio ? (await guardar()).numero : r.numero;
-      await pedir("POST", `/proyectos/${p.id}/diseno/luces`, { base, nivel_id: nivel.id, circuitos });
+      await pedir("POST", `/proyectos/${p.id}/diseno/luces`, { base, nivel_id: nivel.id, circuitos, unidad: una });
       setCircuito(null);
+      await traer();
+      await cargar();
+    });
+  const copiar = () =>
+    intentar(async () => {
+      const base = sucio ? (await guardar()).numero : r.numero;
+      await pedir("POST", `/proyectos/${p.id}/diseno/copiar`, { base, unidad: una });
       await traer();
       await cargar();
     });
@@ -422,7 +449,10 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   const ir = (h: Diseno["hallazgos"][0]) => {
     if (h.nivel_id) setNivelId(h.nivel_id);
     if (h.codigo === "sin-medidor") return usar("medidor");
-    if (h.codigo === "sin-tablero") return usar(TABLERO);
+    if (h.codigo === "sin-tablero") {
+      setUnidad(unidadDe(h.objetos[0] ?? "") ?? unidad);
+      return usar(TABLERO);
+    }
     const x = ed.find((y) => y.id === h.objetos[0]);
     if (x) elegir(x.id);
   };
@@ -438,11 +468,13 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
       return !lista ? [] : r.niveles.length > 1 ? [`${n.nombre}: ${lista}`] : [lista[0].toUpperCase() + lista.slice(1)];
     }).join(". ");
   }
-  const variosTableros = ed.filter((x) => x.tipo === TABLERO).length > 1;
+  const variosTableros = (id: string) => ed.filter((x) => x.tipo === TABLERO && unidadDe(x.id) === unidadDe(id)).length > 1;
   // Con varios tableros, los circuitos se agrupan como en el cuadro del plano.
-  const grupos = r.tableros.map((t) => ({ t, circuitos: r.circuitos.filter((c) => c.tablero_id === t.id) }));
-  const sinTablero = ed.some((x) => x.id === PRINCIPAL) && !ed.some((x) => x.tipo === TABLERO && x.nivel_id === nivel.id);
-  const luces = piezas.filter((x) => tipoDe(x).clase === "luz" && x.circuito_id);
+  const grupos = r.tableros.filter((t) => t.id !== PANEL && unidadDe(t.id) === una).map((t) => ({ t, circuitos: r.circuitos.filter((c) => c.tablero_id === t.id) }));
+  const suyos = grupos.flatMap((g) => g.circuitos);
+  const sinTablero = ed.some((x) => x.id === (una ? `T${una}` : "T1")) && !ed.some((x) => x.tipo === TABLERO && unidadDe(x.id) === una && x.nivel_id === nivel.id) && una !== COMUN;
+  const luces = piezas.filter((x) => tipoDe(x).clase === "luz" && x.circuito_id && unidadDe(x.circuito_id) === una);
+  const iguales = r.unidades.find((u) => u.id === una)?.iguales ?? [];
   const lucesAqui = luces.length;
   const deLuces = [...new Set(luces.map((x) => x.circuito_id))];
   const conversa = r.asistente && r.recintos_aprobados;
@@ -518,13 +550,14 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
           </fieldset>
           {pieza ? (
             <section className="ficha-recinto">
-              <h2>{pieza.tipo !== TABLERO ? tipoDe(pieza).nombre : pieza.id === PRINCIPAL ? "Tablero principal (T1)" : `Tablero ${pieza.id}`}</h2>
+              <h2>{pieza.tipo !== TABLERO ? tipoDe(pieza).nombre : edificio ? `Tablero ${pieza.id}, ${nombreUnidad(unidadDe(pieza.id)!).toLowerCase().replace(/ (.)$/, (x) => x.toUpperCase())}` : esPrincipal(pieza.id) ? "Tablero principal (T1)" : `Tablero ${pieza.id}`}</h2>
               <p className="menor">
                 {nombreTipo(recintos.find((x) => contiene(x.poligono, cuerpo(pieza)))?.tipo ?? "Exterior")}. Arrástrelo para moverlo{tipoDe(pieza).muro ? "; se pega a la pared" : ""}.
                 {!sucio && r.falla_tierra.includes(pieza.id) && " Necesita protección de falla a tierra (GFCI) por su lugar."}
               </p>
-              {pieza.tipo === TABLERO && variosTableros && (
-                <p className="menor">{pieza.id === PRINCIPAL ? "Alimenta a los demás tableros." : "Lo alimenta el T1."} Cada circuito sale del tablero de su planta.</p>
+              {pieza.tipo === TABLERO && edificio && esPrincipal(pieza.id) && <p className="menor">Sale del panel de medidores, donde tiene su medidor y su protección.</p>}
+              {pieza.tipo === TABLERO && variosTableros(pieza.id) && (
+                <p className="menor">{esPrincipal(pieza.id) ? `Alimenta ${edificio ? "al otro tablero del apartamento" : "a los demás tableros"}.` : `Lo alimenta el ${raizDe(pieza.id)}.`} Cada circuito sale del tablero de su planta.</p>
               )}
               {pieza.tipo !== TABLERO && (
                 <>
@@ -533,7 +566,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                     <select value={pieza.tipo} onChange={(e) => {
                       const tipo = e.target.value;
                       const t = r.tipos[tipo];
-                      const c = posibles(tipo).some((x) => x.id === pieza.circuito_id) && conCircuito(tipo) ? pieza.circuito_id : null;
+                      const c = posibles(tipo, cuerpo(pieza)).some((x) => x.id === pieza.circuito_id) && conCircuito(tipo) ? pieza.circuito_id : null;
                       enPieza(pieza.id, { tipo, altura_m: t.altura_m, circuito_id: c, controla: t.clase === "apagador" ? pieza.controla : [], ...(t.muro !== tipoDe(pieza).muro ? ubicar(tipo, pieza.posicion) : {}) });
                     }}>
                       {Object.entries(r.tipos).filter(([k]) => k !== TABLERO).map(([k, t]) => <option key={k} value={k}>{t.nombre}</option>)}
@@ -544,7 +577,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                       Circuito
                       <select value={pieza.circuito_id ?? ""} onChange={(e) => enPieza(pieza.id, { circuito_id: e.target.value || null })}>
                         <option value="">Elija el circuito</option>
-                        {posibles(pieza.tipo).map((c) => <option key={c.id} value={c.id}>{c.id}. {c.descripcion}</option>)}
+                        {r.circuitos.filter((c) => c.id === pieza.circuito_id || posibles(pieza.tipo, cuerpo(pieza)).includes(c)).map((c) => <option key={c.id} value={c.id}>{c.id}. {c.descripcion}</option>)}
                       </select>
                     </label>
                   )}
@@ -567,7 +600,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                 {tipoDe(pieza).muro && (
                   <button onClick={() => enPieza(pieza.id, { rotacion_grados: (pieza.rotacion_grados + 90) % 360 })}><RotateCw aria-hidden />Girar</button>
                 )}
-                {pieza.id !== PRINCIPAL && <button onClick={() => eliminar(pieza.id)}><Trash2 aria-hidden />Eliminar</button>}
+                {!(pieza.tipo === TABLERO && esPrincipal(pieza.id)) && <button onClick={() => eliminar(pieza.id)}><Trash2 aria-hidden />Eliminar</button>}
               </div>
               <button className="enlace" onClick={() => elegir(null)}>Ver todos los circuitos</button>
             </section>
@@ -575,10 +608,30 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
             <>
               <p>Arrastre un símbolo para moverlo, o tóquelo para cambiarlo. Toque un circuito de la lista para verlo en el plano.</p>
               <section>
-                <h2>{contar(r.circuitos.length, "circuito", "circuitos")}</h2>
+                {edificio && (
+                  <label>
+                    Apartamento
+                    <select value={una ?? ""} onChange={(e) => {
+                      const u = e.target.value;
+                      setUnidad(u);
+                      setCircuito(null);
+                      const donde = r.recintos.filter((x) => x.unidad.valor === u);
+                      if (donde.length && !donde.some((x) => x.nivel_id === nivel.id)) setNivelId(donde[0].nivel_id);
+                    }}>
+                      {r.unidades.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
+                    </select>
+                  </label>
+                )}
+                {iguales.length > 0 && (
+                  <div className="copiar">
+                    <p className="menor">{iguales.length > 1 ? "Son iguales" : "Es igual"} {iguales.length > 1 ? `${iguales.slice(0, -1).join(", ")} y ${iguales.at(-1)}` : iguales[0]}. Corrija uno y copie el resultado.</p>
+                    <button disabled={ocupado} onClick={() => confirm(`La instalación del apartamento ${una} reemplaza la de ${iguales.join(", ")}. ¿Continuar?`) && copiar()}><Copy aria-hidden />Copiar a los iguales</button>
+                  </div>
+                )}
+                <h2>{contar(suyos.length, "circuito", "circuitos")}</h2>
                 {deLuces.length > 0 && (
                   <div className="cuantos" role="group" aria-label="Circuitos de luces en esta planta">
-                    <span>Circuitos de luces aquí<small>Unas {Math.round(lucesAqui / deLuces.length)} luces en cada uno</small></span>
+                    <span>Circuitos de luces {edificio ? "en esta planta" : "aquí"}<small>Unas {Math.round(lucesAqui / deLuces.length)} luces en cada uno</small></span>
                     <button aria-label="Quitar un circuito de luces" disabled={ocupado || deLuces.length < 2} onClick={() => repartir(deLuces.length - 1)}><Minus aria-hidden /></button>
                     <strong aria-live="polite">{deLuces.length}</strong>
                     <button aria-label="Agregar un circuito de luces" disabled={ocupado || deLuces.length >= lucesAqui} onClick={() => repartir(deLuces.length + 1)}><Plus aria-hidden /></button>
@@ -696,7 +749,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
         )}
       </aside>
       {aprobando && (
-        <Aprobar titulo="Aprobar la instalación" cerrar={() => setAprobando(false)} aprobar={aprobar} extra={
+        <Aprobar titulo="Aprobar la instalación" cerrar={() => setAprobando(false)} aprobar={aprobar} extra={!edificio &&
             <label className="opcion">
               <input type="checkbox" checked={especial} onChange={(e) => setEspecial(e.target.checked)} />
               <span>Esta casa es un caso especial: no aprender de sus cambios</span>
@@ -707,7 +760,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
       )}
       <Teclas activo={!aprobando} accion={(e) => {
         if (e.key === "Escape") return agregar || enlazando ? (setAgregar(null), setEnlazando(false)) : elegir(null), true;
-        if ((e.key === "Delete" || e.key === "Backspace") && pieza && pieza.id !== PRINCIPAL) return eliminar(pieza.id), true;
+        if ((e.key === "Delete" || e.key === "Backspace") && pieza && !(pieza.tipo === TABLERO && esPrincipal(pieza.id))) return eliminar(pieza.id), true;
         if (e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey)) return deshacer(), true;
         return false;
       }} />

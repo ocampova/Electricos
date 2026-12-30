@@ -5,9 +5,11 @@ from typing import Literal
 import psycopg
 from pydantic import Field
 
+from electricos import unidades
 from electricos.diseno.asentar import TABLERO, asentar, con_diseno, otro_tablero, rutas
 from electricos.diseno.catalogo import catalogo, clase
-from electricos.diseno.propuesta import NoAlcanza, comparar, proponer, repartir_luces
+from electricos.diseno.edificio import es_edificio, iguales
+from electricos.diseno.propuesta import NoAlcanza, comparar, copiar_a_iguales, proponer, repartir_luces
 from electricos.diseno.revisar import revisar
 from electricos.flujo import aprender, revisiones
 from electricos.flujo.base import auditar
@@ -26,7 +28,7 @@ class DispositivoEditado(Modelo):
 
 
 class TableroEditado(Modelo):
-    id: Id = Field(pattern=r"^T[1-9]\d?$", description="T1 es el principal; los demás cuelgan de él.")
+    id: Id = Field(pattern=r"^T([1-9]\d?|(SC|[A-Z])([2-9]|[1-9]\d)?)$", description="T1 es el principal de una casa y TA el del apartamento A; T2 y TA2 cuelgan de ellos.")
     nivel_id: Id
     posicion: Punto
     rotacion_grados: float = Field(ge=-360, le=360)
@@ -37,7 +39,7 @@ class Cambios(Modelo):
 
     base: int = Field(ge=1, description="Número de la revisión sobre la que se trabajó.")
     dispositivos: list[DispositivoEditado] = Field(max_length=2000)
-    tableros: list[TableroEditado] = Field(max_length=10)
+    tableros: list[TableroEditado] = Field(max_length=60)
 
 
 def tiene(p: Proyecto) -> bool:
@@ -74,13 +76,16 @@ def editar(p: Proyecto, c: Cambios, origen: Literal["ingeniero", "propuesto"] = 
     if len({t.id for t in c.tableros} | {d.id for d in c.dispositivos}) != len(c.tableros) + len(c.dispositivos):
         raise revisiones.CambioInvalido("Hay tableros repetidos")
     if campos["tableros"]:
-        principal, *otros = campos["tableros"]
-        otros, pedidos = {t.id: t for t in otros}, {t.id: t for t in sorted(c.tableros, key=lambda t: int(t.id[1:]))}
-        campos["tableros"] = [] if principal.id in pedidos else [principal.model_copy(update={"posicion": None})]
+        habia, pedidos = {t.id: t for t in campos["tableros"]}, {t.id: t for t in sorted(c.tableros, key=lambda t: (len(t.id), t.id))}
+        # El de cada vivienda no se elimina: sin lugar, falta ubicarlo.
+        campos["tableros"] = [t if t.id == unidades.PANEL else t.model_copy(update={"posicion": None})
+                              for t in habia.values() if t.id not in pedidos and t.alimentado_por in (None, unidades.PANEL)]
         for id_, t in pedidos.items():
             lugar = {"nivel_id": t.nivel_id, "posicion": tuple(round(x, 3) for x in t.posicion), "rotacion_grados": round(t.rotacion_grados % 360, 1)}
-            v = principal if id_ == principal.id else otros.get(id_)
-            campos["tableros"].append(v.model_copy(update=lugar) if v else otro_tablero(id_, *lugar.values(), principal.id))
+            if id_ not in habia and unidades.raiz(id_) not in habia:
+                raise revisiones.CambioInvalido("Un tablero es de un apartamento que ya no existe")
+            campos["tableros"].append(habia[id_].model_copy(update=lugar) if id_ in habia else otro_tablero(id_, *lugar.values(), unidades.raiz(id_)))
+        campos["tableros"].sort(key=lambda t: (t.id != unidades.PANEL, unidades.de_tablero(t.id) == unidades.COMUN, unidades.de_tablero(t.id) or "", len(t.id), t.id))
     return campos
 
 
@@ -145,13 +150,26 @@ def guardar(con: psycopg.Connection, proyecto_id, c: Cambios, usuario_id) -> dic
     return fila
 
 
-def luces(con: psycopg.Connection, proyecto_id, numero: int, nivel_id: str, cuantos: int, usuario_id) -> dict:
+def copiar(con: psycopg.Connection, proyecto_id, numero: int, unidad: str, usuario_id) -> dict:
+    """Lo corregido en un apartamento pasa a los que son iguales."""
+    r = vigente(con, proyecto_id, numero)
+    if not tiene(r["proyecto"]) or unidad not in unidades.apartamentos(r["proyecto"].recintos):
+        raise revisiones.CambioInvalido("Ese apartamento no existe")
+    campos, puestos = copiar_a_iguales(revisiones.campos_de(r["proyecto"]), unidad)
+    if not puestos:
+        raise revisiones.CambioInvalido("No hay otro apartamento igual")
+    fila = revisiones.guardar(con, proyecto_id, campos, r, r["avisos"], usuario_id=usuario_id)
+    auditar(con, usuario_id, "diseno_guardado", proyecto_id, numero=fila["numero"], sha256=fila["sha256"], copiado=[unidad, *puestos])
+    return fila
+
+
+def luces(con: psycopg.Connection, proyecto_id, numero: int, nivel_id: str, cuantos: int, usuario_id, unidad: str | None = None) -> dict:
     """Cambia en cuántos circuitos van las luces de una planta y las reparte de nuevo."""
     r = vigente(con, proyecto_id, numero)
     if not tiene(r["proyecto"]) or nivel_id not in {n.id for n in r["proyecto"].niveles}:
         raise revisiones.CambioInvalido("Primero hay que proponer la instalación")
     try:
-        campos = repartir_luces(revisiones.campos_de(r["proyecto"]), nivel_id, cuantos)
+        campos = repartir_luces(revisiones.campos_de(r["proyecto"]), nivel_id, cuantos, unidad)
     except NoAlcanza as e:
         raise revisiones.CambioInvalido(str(e)) from None
     fila = revisiones.guardar(con, proyecto_id, campos, r, r["avisos"], usuario_id=usuario_id)
@@ -209,7 +227,10 @@ def ver(con: psycopg.Connection, proyecto_id) -> dict | None:
         aprobada["acierto"].pop("correcciones", None)
     alturas = aprender.de_proyecto(con, proyecto_id)["criterios"].alturas
     valor, de = lambda x: x.valor if x else None, {c.id: c.tablero_id for c in p.circuitos}  # noqa: E731
+    grupos = iguales(p)
     return {**resultado, **datos,
+            "unidades": [{"id": u, "nombre": unidades.nombre(u), "iguales": [v for g in grupos if u in g for v in g if v != u]}
+                         for u in (*unidades.apartamentos(p.recintos), *([unidades.COMUN] if es_edificio(p) else []))],
             "circuitos": [{"id": c.id, "descripcion": c.descripcion, "uso": c.uso, "volts": c.volts, "tablero_id": c.tablero_id, "longitud_m": c.longitud_m.valor,
                            **{k: valor(getattr(p.resultados.circuitos[c.id], k)) for k in ("interruptor_a", "calibre_fase", "caida_pct", "falla_arco")}}
                           for c in p.circuitos],

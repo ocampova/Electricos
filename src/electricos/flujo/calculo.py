@@ -4,7 +4,8 @@ import psycopg
 from electricos.calc.base import circuitos_base
 from electricos.calc.motor import calcular
 from electricos.calc.reglas import NORMA, cargar
-from electricos.diseno.asentar import con_diseno
+from electricos.diseno.asentar import con_diseno, sin_ubicar
+from electricos.diseno.edificio import es_edificio
 from electricos.flujo import revisiones
 from electricos.modelo import Proyecto
 
@@ -14,6 +15,8 @@ def de_proyecto(p: Proyecto) -> dict:
     if disenado := con_diseno(revisiones.campos_de(p)):  # manda lo guardado: es lo que sale en el plano
         b.tableros, b.circuitos, resultados, validaciones = p.tableros, p.circuitos, p.resultados, p.validaciones
     else:
+        if es_edificio(p):
+            b.tableros, b.circuitos = sin_ubicar(revisiones.campos_de(p))
         resultados, validaciones = calcular(p.requisitos.servicio, b.condiciones, b.tableros, b.circuitos)
     usadas = {r for x in (*resultados.tableros.values(), *resultados.circuitos.values()) for _, v in x if v for r in v.reglas}
     usadas |= {v.regla_id for v in validaciones} | {"carga-general"}

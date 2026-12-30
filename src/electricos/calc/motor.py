@@ -7,6 +7,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from electricos import unidades
 from electricos.calc.reglas import Reglas, cargar
 from electricos.modelo import (Circuito, Condiciones, Dato, Resultado, Resultados, ResultadosCircuito, ResultadosTablero,
                                Servicio, Tablero, Validacion)
@@ -202,11 +203,41 @@ class Motor:
         de_mas = max(0, math.floor((w - p["hasta_w"]) / 1000 + 0.5))
         return p["demanda_w"] * (1 + p["aumento_por_kw"] * de_mas)
 
+    def _cocinas(self, cargas: list[float]) -> float:
+        p, n, sueltas = self.r.por_id["demanda-cocinas-varias"].parametros, len(cargas), sum(map(self._cocina, cargas))
+        if n > p["hasta"] or max(cargas) > p["maximo_w"]:
+            return sueltas
+        kw = p["primeras_kw"][n - 1] if n <= len(p["primeras_kw"]) else p["despues_suma_kw"] + n
+        de_mas = max(0, math.floor((sum(max(w, p["base_w"]) for w in cargas) / n - p["base_w"]) / 1000 + 0.5))
+        return min(sueltas, kw * 1000 * (1 + p["aumento_por_kw"] * de_mas))
+
+    def _secadoras(self, cargas: list[float]) -> float:
+        p, n = self.r.por_id["demanda-secadoras-varias"].parametros, len(cargas)
+        f = p["factores"]
+        return sum(max(w, self.r.valor("demanda-secadora", "minimo_w")) for w in cargas) * (
+            f[n - 1] if n <= len(f) else f[-1] - p["baja"] * (min(n, p["hasta"]) - len(f)))
+
+    def por_fase(self, circuitos: list[Circuito], demandas: dict[str, float]) -> dict[str, float]:
+        return {f: sum(demandas[c.id] / len(c.fases) for c in circuitos if f in c.fases) for f in "AB"}
+
+    def cruces(self, circuitos: list[Circuito], demandas: dict[str, float]) -> tuple[dict[str, str], dict[str, float]]:
+        """A qué fases de la acometida se conecta cada tablero del panel de medidores para que queden parejas.
+        Así los apartamentos iguales tienen el mismo tablero. Devuelve también lo que suma cada fase."""
+        total, conexion = {"A": 0.0, "B": 0.0}, {}
+        for u in sorted({unidades.de_tablero(c.tablero_id) or "" for c in circuitos}):
+            suya = self.por_fase([c for c in circuitos if (unidades.de_tablero(c.tablero_id) or "") == u], demandas)
+            orden = min(("AB", "BA"), key=lambda o: abs(total["A"] + suya[o[0]] - total["B"] - suya[o[1]]) - 1e-6 * (o == "AB"))
+            conexion[u] = orden
+            total = {"A": total["A"] + suya[orden[0]], "B": total["B"] + suya[orden[1]]}
+        return conexion, total
+
     def demanda(self, circuitos: list[Circuito]) -> tuple[dict[str, float], list[str]]:
         """Demanda en vatios de cada circuito y las reglas usadas. Todas las cargas deben tener valor."""
         r, usos = self.r, {c.uso for c in circuitos}
         reglas = ["demanda-suma"]
-        generales = sum(c.carga_w.valor for c in circuitos if c.uso in GENERALES)
+        unidad = {c.id: unidades.de_tablero(c.tablero_id) for c in circuitos}
+        comun = {i for i, u in unidad.items() if u == unidades.COMUN}  # las luces de un pasillo común no tienen descanso
+        generales = sum(c.carga_w.valor for c in circuitos if c.uso in GENERALES and c.id not in comun)
         factor_general = 1.0
         if generales:
             demanda, desde = 0.0, 0
@@ -215,11 +246,15 @@ class Motor:
                 desde = hasta
             factor_general = demanda / generales
             reglas.append("demanda-general")
-        fijos = [c for c in circuitos if c.uso in FIJOS]
+        fijos = [c for c in circuitos if c.uso in FIJOS and c.id not in comun]
         varios = len(fijos) >= r.valor("demanda-fijos", "desde")
-        for uso, regla in (("cocina", "demanda-cocina"), ("secadora", "demanda-secadora")):
+        juntas = {}  # qué parte se cuenta de las cocinas y de las secadoras de varios apartamentos
+        for uso, regla, varias in (("cocina", "demanda-cocina", self._cocinas), ("secadora", "demanda-secadora", self._secadoras)):
             if uso in usos:
                 reglas.append(regla)
+                if len(set(unidad.values()) - {None, unidades.COMUN}) > 1:
+                    juntas[uso] = varias([c.carga_w.valor for c in circuitos if c.uso == uso]) / sum(c.carga_w.valor for c in circuitos if c.uso == uso)
+                    reglas.append(f"{regla.replace('cocina', 'cocinas').replace('secadora', 'secadoras')}-varias")
         if fijos:
             reglas.append("demanda-fijos")
         placas = [c for c in circuitos if c.uso in PLACA]
@@ -231,6 +266,10 @@ class Motor:
             if c.uso in SIN_CARGA:
                 return 0.0
             w = c.carga_w.valor
+            if c.uso in juntas:
+                return w * juntas[c.uso]
+            if c.id in comun and c.uso not in PLACA:
+                return w
             if c.uso in GENERALES:
                 return w * factor_general
             if c.uso == "cocina":
@@ -259,7 +298,8 @@ class Motor:
     def tablero(self, t: Tablero, circuitos: list[Circuito]) -> ResultadosTablero:
         """`circuitos` incluye los de los tableros que cuelgan de este."""
         r, cond, fp, x = self.r, self.cond, self.cond.factor_potencia.valor, self.acometida
-        principal = t.alimentado_por is None
+        principal, panel, del_panel = t.alimentado_por is None, t.id == unidades.PANEL, t.alimentado_por == unidades.PANEL
+        vivienda = es_vivienda(t)
         sin_carga = [c for c in circuitos if c.carga_w.valor is None and c.uso not in SIN_CARGA]
         falta = (f"Falta la carga de: {', '.join(c.descripcion for c in sin_carga)}" if sin_carga else
                  "No tiene circuitos" if not circuitos else None)
@@ -269,15 +309,16 @@ class Motor:
         falta = falta or (None if fp else "Falta el factor de potencia")
         amperios = None
         if not falta:
-            por_fase = {f: sum(demandas[c.id] / len(c.fases) for c in circuitos if f in c.fases) for f in "AB"}
+            por_fase = self.cruces(circuitos, demandas)[1] if panel else self.por_fase(circuitos, demandas)
             amperios = max(por_fase.values()) / fp / self.servicio.volts_fase_neutro
         res_a = r.resultado(None if amperios is None else round(amperios, 1), ["corriente", "demanda-suma"], [res_d, cond.factor_potencia], falta)
-        reglas_i = ["protecciones-normalizadas", "servicio-minimo" if principal else "criterio-tableros"]
-        interruptor = None if falta else self.protege(max(amperios, r.valor("servicio-minimo", "minimo_a") if principal else r.valor("criterio-tableros", "alimentador_min_a")))
+        regla_min, minimo_a = minimo_del_tablero(r, t)
+        reglas_i = ["protecciones-normalizadas", regla_min]
+        interruptor = None if falta else self.protege(max(amperios, minimo_a))
         res_i = r.resultado(interruptor, reglas_i, [res_a], falta or "Mayor que las protecciones de la tabla")
         # Alimentador
         v = r.por_id["servicio-vivienda"].parametros
-        reducido = principal and interruptor is not None and v["desde_a"] <= interruptor <= v["hasta_a"]
+        reducido = vivienda and interruptor is not None and v["desde_a"] <= interruptor <= v["hasta_a"]
         caida = ["caida-tension", f"resistencia-{x.tabla}"]
         reglas_f = [f"ampacidad-{x.tabla}", "temperatura-ambiente", *(["servicio-vivienda"] if reducido else ["temperatura-terminales", "conductores-pequenos"])]
         problema = self._sin_tabla(x) or (None if interruptor else res_i.motivo)
@@ -311,10 +352,22 @@ class Motor:
                                        "Falta saber si lleva neutro" if lleva is None else problema),
             calibre_tierra=r.resultado(tierra, ["electrodo-tierra" if principal else "tierra-equipos"], [res_f, res_i], problema),
             caida_pct=r.resultado(pct, caida, [res_f, *por_caida],
-                                  "Falta la longitud del alimentador, que se conoce al ubicar el tablero" if metros is None else "Falta la caída máxima" if tope is None else problema),
+                                  "La longitud de la acometida la define la compañía eléctrica" if metros is None and panel else "Falta la longitud del alimentador, que se conoce al ubicar el tablero" if metros is None else "Falta la caída máxima" if tope is None else problema),
             capacidad_interruptiva_a=r.resultado(icc.valor, ["poder-corte"], [icc], "Falta la corriente de cortocircuito de la compañía eléctrica"),
-            supresor_sobretensiones=r.resultado(True, ["supresor"]) if principal else None,
+            supresor_sobretensiones=r.resultado(True, ["supresor"]) if del_panel or principal and not panel else None,
             tubo=r.resultado(tubo, ["llenado-tubo"], [res_f, t.con_neutro, cond.canalizacion], sin_tubo))
+
+
+def es_vivienda(t: Tablero) -> bool:
+    """El tablero que alimenta toda una casa o todo un apartamento."""
+    return t.alimentado_por is None and t.id != unidades.PANEL or t.alimentado_por == unidades.PANEL and unidades.de_tablero(t.id) != unidades.COMUN
+
+
+def minimo_del_tablero(r: Reglas, t: Tablero) -> tuple[str, float]:
+    """La regla que fija la menor protección de un tablero, y esa protección."""
+    regla, clave = (("servicio-minimo", "minimo_a") if t.alimentado_por is None else ("criterio-edificio", "alimentador_min_a") if t.alimentado_por == unidades.PANEL
+                    else ("criterio-tableros", "alimentador_min_a"))
+    return regla, r.valor(regla, clave)
 
 
 def ramas(tableros: list[Tablero]) -> dict[str, set[str]]:
@@ -340,12 +393,13 @@ def calcular(servicio: Servicio, condiciones: Condiciones, tableros: list[Tabler
 def _validar(m: Motor, tableros: list[Tablero], circuitos: list[Circuito], res: Resultados) -> Iterable[Validacion]:
     r = m.r
     p = r.por_id["circuitos-minimos"].parametros
-    for t in (t for t in tableros if t.alimentado_por is None):
-        faltan = []
+    suyos = ramas(tableros)
+    for t in filter(es_vivienda, tableros):
+        propios, faltan = [c for c in circuitos if c.tablero_id in suyos[t.id]], []
         for uso, cuantos in p["cantidad"].items():
             carga = p["carga_va"].get(uso, 0)
             volts = 240 if uso in ("cocina", "calentador") else 120
-            hay = sum(c.uso == uso and c.volts == volts and (c.carga_w.valor or 0) >= carga for c in circuitos)
+            hay = sum(c.uso == uso and c.volts == volts and (c.carga_w.valor or 0) >= carga for c in propios)
             if hay < cuantos:
                 faltan.append(f"{uso} ({hay} de {cuantos})")
         yield r.validar("circuitos-minimos", t.id, not faltan, f"Faltan circuitos: {', '.join(faltan)}" if faltan else "Están todos los circuitos mínimos")

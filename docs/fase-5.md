@@ -74,7 +74,7 @@ falta aprobar de nuevo.
 ## Limitaciones
 
 - El medidor lo ubica la persona. Sin él, la longitud y la caída de la acometida quedan en `REVISAR`.
-- Diseña una vivienda a la vez, no el edificio. Una planta alta grande lleva su propio tablero.
+- Una planta alta grande lleva su propio tablero. Para varios apartamentos, vea [edificios](edificios.md).
 - Las rayas de conductores no cuentan los retornos de los apagadores.
 - Las instalaciones hechas antes de separar la iluminación deben proponerse de nuevo y aprobarse otra vez.
 - Solo DXF. El DWG necesita ODA, que no está instalado.

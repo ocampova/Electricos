@@ -28,6 +28,10 @@ class Lienzo:
     def __init__(self, doc: Drawing, capas: dict[str, str], estilo: str, t: Transformar, f: float, giro: float = 0):
         self.doc, self.msp, self.capas, self.estilo, self.t, self.f, self.giro = doc, doc.modelspace(), capas, estilo, t, f, giro
 
+    def corrido(self, dx: float, dy: float) -> "Lienzo":
+        """El mismo, con el origen en otro punto."""
+        return Lienzo(self.doc, self.capas, self.estilo, lambda q: self.t((q[0] + dx, q[1] + dy)), self.f, self.giro)
+
     def linea(self, *puntos: Punto, capa: str, cerrar: bool = False, grosor: int = -1, tipo: str = "Continuous") -> None:
         self.msp.add_lwpolyline([self.t(q) for q in puntos], close=cerrar, dxfattribs=self._a(capa, lineweight=grosor, linetype=tipo))
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ErrorApi, pedir, type Proyecto } from "./api";
 import { Alerta, contar, mensaje } from "./comun";
 import { ALCANCE, EQUIPOS } from "./Datos";
+import { nombreUnidad, unidadDe } from "./plano";
 
 interface Resultado { valor: number | string | boolean | null; motivo: string | null }
 type Resultados = Record<string, Resultado>;
@@ -66,6 +67,8 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
     );
   const t = c.tableros[0]?.resultados;
   const otros = c.tableros.slice(1);
+  const edificio = c.tableros[0]?.id === "PM"; // panel de medidores
+  const nombreDe = (id: string) => (edificio && unidadDe(id) ? `${id}, ${nombreUnidad(unidadDe(id)!).replace(/^./, (x) => x.toLowerCase())}` : id);
   if (!t)
     return (
       <main className="pagina angosta">
@@ -78,7 +81,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
   // Lo que falta, una sola vez, con los circuitos a los que afecta.
   const faltas = new Map<string, string[]>();
   const anotar = (motivo: string | null, quien: string) => motivo && faltas.set(motivo, [...new Set([...(faltas.get(motivo) ?? []), quien])]);
-  for (const v of Object.values(t)) if (v && v.valor === null) anotar(v.motivo, "Tablero principal");
+  for (const v of Object.values(t)) if (v && v.valor === null) anotar(v.motivo, edificio ? "Panel de medidores" : "Tablero principal");
   for (const x of otros) for (const v of Object.values(x.resultados)) if (v && v.valor === null) anotar(v.motivo, `Tablero ${x.id}`);
   for (const x of c.circuitos)
     for (const k of ["interruptor_a", "calibre_fase", "calibre_neutro", "tubo", "caida_pct"]) if (x.resultados[k].valor === null && x.uso !== "bano") anotar(x.resultados[k].motivo, x.descripcion);
@@ -114,15 +117,15 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
 
       {otros.length > 0 && (
         <section>
-          <h2>Otros tableros</h2>
-          <p className="suave">Los alimenta el principal, y su carga ya está en la demanda de arriba.</p>
+          <h2>{edificio ? "Medidores y tableros" : "Otros tableros"}</h2>
+          <p className="suave">{edificio ? "Cada uno tiene su medidor y su protección en el panel de medidores. La demanda de arriba es menor que la suma, porque no todos se usan a la vez." : "Los alimenta el principal, y su carga ya está en la demanda de arriba."}</p>
           <div className="tabla" tabIndex={0} role="region" aria-label="Otros tableros">
             <table>
               <thead><tr><th scope="col">Tablero</th><th scope="col" className="num">Demanda</th><th scope="col" className="num">Protección</th><th scope="col">Fase, neutro y tierra (AWG)</th><th scope="col" className="num">Caída</th></tr></thead>
               <tbody>
                 {otros.map(({ id, resultados: x }) => (
                   <tr key={id}>
-                    <th scope="row">{id}</th>
+                    <th scope="row">{nombreDe(id)}</th>
                     <td className="num"><Valor r={x.demanda_w} texto={x.demanda_w.valor === null ? null : `${n(x.demanda_w.valor)} W`} /></td>
                     <td className="num"><Valor r={x.interruptor_a} texto={x.interruptor_a.valor === null ? null : `${x.interruptor_a.valor} A`} /></td>
                     <td><Valor r={x.calibre_fase} texto={x.calibre_fase.valor === null ? null : [x.calibre_fase, x.calibre_neutro, x.calibre_tierra].map((v) => v.valor ?? "falta").join(" · ")} /></td>
@@ -135,9 +138,9 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
         </section>
       )}
 
-      {c.tableros.map((tab) => (
-      <section key={tab.id}>
-        <h2>Circuitos{otros.length > 0 && ` del tablero ${tab.id}`}</h2>
+      {c.tableros.filter((tab) => tab.id !== "PM").map((tab, i) => {
+      const titulo = `Circuitos${otros.length > 0 ? ` del tablero ${nombreDe(tab.id)}` : ""}`;
+      const tabla = (
         <div className="tabla" tabIndex={0} role="region" aria-label={`Circuitos del tablero ${tab.id}`}>
           <table>
             <thead>
@@ -167,8 +170,10 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
             </tbody>
           </table>
         </div>
-      </section>
-      ))}
+      );
+      // Los de un edificio suelen ser iguales: se abre el primero.
+      return edificio ? <details key={tab.id} open={!i}><summary>{titulo}</summary>{tabla}</details> : <section key={tab.id}><h2>{titulo}</h2>{tabla}</section>;
+      })}
 
       <section>
         <h2>Qué falta</h2>
@@ -188,11 +193,11 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
       <section>
         <h2>Comprobaciones</h2>
         <ul className="faltas">
-          {c.validaciones.filter((v) => VALIDACIONES[v.regla_id]).map((v) => (
-            <li key={v.regla_id}><strong>{VALIDACIONES[v.regla_id]}</strong><span>Por revisar. {v.motivo}.</span></li>
+          {c.validaciones.filter((v, i, l) => VALIDACIONES[v.regla_id] && l.findIndex((x) => x.regla_id === v.regla_id && x.motivo === v.motivo) === i).map((v) => (
+            <li key={v.regla_id + v.motivo}><strong>{VALIDACIONES[v.regla_id]}</strong><span>Por revisar. {v.motivo}.</span></li>
           ))}
-          {t.supresor_sobretensiones?.valor === true && (
-            <li><strong>Supresor de sobretensiones</strong><span>Por revisar. El servicio debe llevarlo.</span></li>
+          {c.tableros.some((x) => x.resultados.supresor_sobretensiones?.valor === true) && (
+            <li><strong>Supresor de sobretensiones</strong><span>Por revisar. {edificio ? "Va en el tablero de cada apartamento." : "El servicio debe llevarlo."}</span></li>
           )}
         </ul>
       </section>

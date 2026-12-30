@@ -11,11 +11,13 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
+from electricos import unidades
 from electricos.calc.base import area_construida, con_supuestos
-from electricos.calc.motor import FIJOS, GENERALES, PLACA, SIN_CARGA, Motor, calcular, ramas
+from electricos.calc.motor import FIJOS, GENERALES, PLACA, SIN_CARGA, Motor, calcular, es_vivienda, minimo_del_tablero, ramas
 from electricos.calc.reglas import NORMA, cargar
 from electricos.diseno.croquis import filas as filas_de_ubicacion
-from electricos.diseno.cuadros import REVISAR, calibre, numero
+from electricos.diseno.cuadros import REVISAR, calibre, grupos, nombres, numero
+from electricos.diseno.edificio import es_edificio, unidad_de
 from electricos.extract.control import MARCA
 from electricos.modelo import Proyecto, Tablero
 from electricos.ubicacion import Ubicacion
@@ -162,6 +164,16 @@ def escribir(p: Proyecto, destino: BinaryIO, nombre: str, u: Ubicacion | None = 
     h.doc.save(destino)
 
 
+def _vivienda(p: Proyecto) -> str:
+    n = len(unidades.apartamentos(p.recintos))
+    return f"Edificio de {n} apartamentos" if n else p.requisitos.tipo_vivienda.capitalize()
+
+
+def _tableros(p: Proyecto) -> list[tuple[Tablero, str]]:
+    """Uno por cada grupo de tableros iguales, y cómo se llama el grupo."""
+    return [(g[0], f"{'tablero' if len(g) == 1 else 'tableros iguales'} {nombres([t.id for t in g]).replace(' Y ', ' y ')}") for g in grupos(p, con_supuestos(p.requisitos.condiciones)[0])]
+
+
 def _identificacion(h: Hoja, p: Proyecto, nombre: str, u: Ubicacion | None, aprobacion: dict | None) -> None:
     u = u or Ubicacion()
     filas = [["Proyecto", nombre], ["Propietario", u.propietario or REVISAR], ["Cédula", u.cedula or REVISAR]]
@@ -177,7 +189,7 @@ def _bases(h: Hoja, p: Proyecto, c, supuestos: list[str]) -> None:
     h.titulo("1. Bases del diseño")
     h.parrafo(f"Código Eléctrico de Costa Rica ({NORMA.edicion}) y Reglamento para el trámite de planos y la conexión de los servicios eléctricos del CFIA (2020).")
     area = area_construida(p, cargar().valor("carga-general", "excluidos"))
-    filas = [["Tipo de vivienda", p.requisitos.tipo_vivienda.capitalize(), "Dato del proyecto"],
+    filas = [["Tipo de vivienda", _vivienda(p), "Dato del proyecto"],
              ["Servicio", "Monofásico, 120/240 V, 3 hilos", "Alcance del programa"],
              ["Área construida", f"{numero(area, 1)} m²", "Medida en el plano, sin cochera ni espacios abiertos"]]
     for k, (titulo, forma) in CONDICIONES.items():
@@ -201,12 +213,22 @@ def _demanda(h: Hoja, p: Proyecto, m: Motor) -> None:
     r, fp = m.r, m.cond.factor_potencia.valor
     h.titulo("2. Estudio de demanda de cargas")
     area, por_m2 = area_construida(p, r.valor("carga-general", "excluidos")), r.valor("carga-general", "va_por_m2")
-    h.parrafo(f"Carga de iluminación y tomacorrientes generales: {numero(area, 1)} m² × {por_m2} VA/m² = {numero(area * por_m2)} VA. "
+    if es_edificio(p):
+        de = unidad_de(p)
+        filas = []
+        for u in unidades.apartamentos(p.recintos):
+            suya = area_construida(p.model_copy(update={"recintos": [x for x in p.recintos if de[x.id] == u]}), r.valor("carga-general", "excluidos"))
+            filas.append([unidades.nombre(u), numero(suya, 1), numero(suya * por_m2)])
+        h.tabla(["Vivienda", "Área (m²)", f"A {por_m2} VA/m² (VA)"], filas, [6, 4, 5])
+        h.parrafo("La carga de las áreas comunes es la de sus luces y tomacorrientes, y se cuenta completa.")
+    h.parrafo(("La carga de iluminación y tomacorrientes generales de cada apartamento es la de su área. " if es_edificio(p) else f"Carga de iluminación y tomacorrientes generales: {numero(area, 1)} m² × {por_m2} VA/m² = {numero(area * por_m2)} VA. ") +
               "Se reparte entre los circuitos de iluminación y de tomacorrientes generales. Los de cocina, lavandería, cocina eléctrica y calentador llevan "
               "como mínimo la carga que pide el art. 15 del reglamento.")
     suyos = ramas(p.tableros)
-    for t in p.tableros:
-        h.titulo(f"Tablero {t.id}", 2)
+    if es_edificio(p):
+        _conjunto(h, p, m)
+    for t, nombre in _tableros(p):
+        h.titulo(nombre[0].upper() + nombre[1:], 2)
         circuitos = [c for c in p.circuitos if c.tablero_id in suyos[t.id]]
         if len(suyos[t.id]) > 1:
             h.parrafo(f"Incluye los circuitos de {' y '.join(sorted(suyos[t.id] - {t.id}))}, que alimenta.")
@@ -226,18 +248,47 @@ def _demanda(h: Hoja, p: Proyecto, m: Motor) -> None:
         filas.append(["", "Total", numero(total), _pct(demanda / total) if total else "", numero(demanda), ""])
         h.tabla(["Circuito", "Descripción", "Conectada (W)", "Factor", "Demandada (W)", "Fase"], filas, [1.8, 6.3, 2.8, 2, 2.8, 2])
         h.lista(_reducciones(m, circuitos, demandas))
-        por_fase = {f: sum(demandas[c.id] / len(c.fases) for c in circuitos if f in c.fases) for f in "AB"}
+        por_fase = m.por_fase(circuitos, demandas)
         mayor = max(por_fase, key=por_fase.get)
         volts = p.requisitos.servicio.volts_fase_neutro
         h.parrafo(f"Demanda por fase: A {numero(por_fase['A'])} W, B {numero(por_fase['B'])} W. Manda la fase {mayor}: "
                   f"{numero(por_fase[mayor])} W ÷ ({volts} V × {numero(fp, 2)}) = {numero(_v(sale.corriente_a), 1)} A.")
-        minimo = r.valor("servicio-minimo", "minimo_a") if t.alimentado_por is None else r.valor("criterio-tableros", "alimentador_min_a")
+        minimo = minimo_del_tablero(r, t)[1]
         razon = "el mínimo de la norma para una vivienda" if t.alimentado_por is None else "el mínimo que se usa por costumbre"
         h.parrafo(f"Protección: {numero(_v(sale.interruptor_a))} A, el interruptor normalizado que sigue a esa corriente, sin bajar de {minimo} A, que es {razon}.")
 
 
+def _conjunto(h: Hoja, p: Proyecto, m: Motor) -> None:
+    """La demanda del panel de medidores: la de todos juntos es menor que la suma de cada uno."""
+    h.titulo("Panel de medidores", 2)
+    t = p.tableros[0]
+    sale = p.resultados.tableros[t.id]
+    if _v(sale.demanda_w) is None:
+        h.parrafo(f"{REVISAR}. {sale.demanda_w.motivo}.")
+        return
+    demandas, _ = m.demanda(p.circuitos)
+    conexion, por_fase = m.cruces(p.circuitos, demandas)
+    filas = []
+    for x in (x for x in p.tableros if x.alimentado_por == t.id):
+        u = unidades.de_tablero(x.id)
+        suyos = [c for c in p.circuitos if unidades.de_circuito(c.id) == u]
+        filas.append([x.id, unidades.nombre(u), numero(sum(c.carga_w.valor for c in suyos if c.uso not in SIN_CARGA)), numero(_v(p.resultados.tableros[x.id].demanda_w)),
+                      numero(sum(demandas[c.id] for c in suyos)), conexion[u][0]])
+    filas.append(["", "Total", numero(sum(c.carga_w.valor for c in p.circuitos if c.uso not in SIN_CARGA)), "", numero(sum(demandas.values())), ""])
+    h.tabla(["Tablero", "Sirve a", "Conectada (W)", "Demanda solo (W)", "En el conjunto (W)", "Barra A en fase"], filas, [2, 4.2, 2.9, 3.1, 3.1, 2.4])
+    h.lista(_reducciones(m, p.circuitos, demandas))
+    mayor, volts, fp = max(por_fase, key=por_fase.get), p.requisitos.servicio.volts_fase_neutro, m.cond.factor_potencia.valor
+    h.parrafo("Las barras de cada tablero se conectan a una u otra fase de la acometida para que queden parejas. "
+              f"Demanda por fase: A {numero(por_fase['A'])} W, B {numero(por_fase['B'])} W. Manda la fase {mayor}: "
+              f"{numero(por_fase[mayor])} W ÷ ({volts} V × {numero(fp, 2)}) = {numero(_v(sale.corriente_a), 1)} A.")
+    h.parrafo(f"Protección principal: {numero(_v(sale.interruptor_a))} A. La compañía eléctrica define el punto de entrega y si hace falta un transformador: {REVISAR}.")
+
+
 def _reducciones(m: Motor, circuitos, demandas) -> list[str]:
     """Las mismas reducciones que aplica `Motor.demanda`, con sus números."""
+    comunes = [c for c in circuitos if unidades.de_circuito(c.id) == unidades.COMUN]
+    circuitos = [c for c in circuitos if unidades.de_circuito(c.id) != unidades.COMUN or c.uso in PLACA]
+    varios = len({unidades.de_circuito(c.id) for c in circuitos} - {None, unidades.COMUN}) > 1
     r, lista, usos = m.r, [], {c.uso for c in circuitos}
 
     def suma(cuales) -> float:
@@ -251,10 +302,16 @@ def _reducciones(m: Motor, circuitos, demandas) -> list[str]:
             desde = hasta
         lista.append(f"Iluminación, tomacorrientes, cocina y lavandería, art. {r.por_id['demanda-general'].articulo}: {' + '.join(partes)} = "
                      f"{numero(sum(demandas[c.id] for c in circuitos if c.uso in GENERALES))} W.")
-    if "cocina" in usos:
+    if "cocina" in usos and varios:
+        lista.append(f"{sum(c.uso == 'cocina' for c in circuitos)} cocinas eléctricas juntas, art. {r.por_id['demanda-cocinas-varias'].articulo}: {numero(suma(('cocina',)))} W conectados, "
+                     f"{numero(sum(demandas[c.id] for c in circuitos if c.uso == 'cocina'))} W de demanda.")
+    elif "cocina" in usos:
         lista.append(f"Cocina eléctrica, art. {r.por_id['demanda-cocina'].articulo}: {numero(suma(('cocina',)))} W conectados, "
                      f"{numero(sum(demandas[c.id] for c in circuitos if c.uso == 'cocina'))} W de demanda.")
-    if "secadora" in usos:
+    if "secadora" in usos and varios:
+        lista.append(f"{sum(c.uso == 'secadora' for c in circuitos)} secadoras juntas, art. {r.por_id['demanda-secadoras-varias'].articulo}: "
+                     f"{numero(sum(demandas[c.id] for c in circuitos if c.uso == 'secadora'))} W de demanda.")
+    elif "secadora" in usos:
         lista.append(f"Secadora, art. {r.por_id['demanda-secadora'].articulo}: por su placa, sin bajar de {numero(r.valor('demanda-secadora', 'minimo_w'))} W.")
     if fijos := [c for c in circuitos if c.uso in FIJOS]:
         desde = r.valor("demanda-fijos", "desde")
@@ -262,6 +319,8 @@ def _reducciones(m: Motor, circuitos, demandas) -> list[str]:
             f", así que se suman al {_pct(r.valor('demanda-fijos', 'factor'))}." if len(fijos) >= desde else f". La reducción empieza con {desde}, así que se suman completos."))
     if any(c.uso in PLACA for c in circuitos):
         lista.append(f"Motores y climatización, art. {r.por_id['motores'].articulo}: completos, y el mayor al {_pct(r.valor('motores', 'factor'))}.")
+    if comunes:
+        lista.append("Áreas comunes: completas, sin reducción.")
     return lista
 
 
@@ -272,11 +331,11 @@ def _circuitos(h: Hoja, p: Proyecto, m: Motor) -> None:
               f"({_pct(r.valor('carga-continua', 'factor'))}) y de los motores ({_pct(r.valor('motores', 'factor'))}). "
               "El conductor soporta toda la protección, por su aislamiento a la temperatura del lugar y por los terminales.")
     h.parrafo("Caída de tensión: ΔV % = 2 × I × R × L ÷ V × 100, con la resistencia en corriente continua a 75 °C. Cada circuito va solo en su tubo.")
-    for t in p.tableros:
+    for t, nombre in _tableros(p):
         circuitos = sorted((c for c in p.circuitos if c.tablero_id == t.id), key=lambda c: c.posiciones)
         if not circuitos:
             continue
-        h.titulo(f"Corriente y protección, tablero {t.id}", 2)
+        h.titulo(f"Corriente y protección, {nombre}", 2)
         filas, cables = [], []
         for c in circuitos:
             s, w = p.resultados.circuitos[c.id], c.carga_w.valor
@@ -291,7 +350,7 @@ def _circuitos(h: Hoja, p: Proyecto, m: Motor) -> None:
                            calibre(_v(s.calibre_tierra)), numero(soporta, 1).removesuffix(",0") if soporta else REVISAR, _v(s.tubo) or REVISAR,
                            numero(c.longitud_m.valor, 1), "" if sin else numero(_v(s.caida_pct), 2), "Sí" if _v(s.fase_aumentada) else ""])
         h.tabla(["Circuito", "Descripción", "Carga (W)", "V", "I (A)", "Margen", "Diseño (A)", "Protección"], filas, [1.6, 5.6, 2, 1.2, 1.7, 1.6, 1.9, 2.1])
-        h.titulo(f"Conductores y caída de tensión, tablero {t.id}", 2)
+        h.titulo(f"Conductores y caída de tensión, {nombre}", 2)
         h.tabla(["Circuito", "Fases", "Neutro", "Tierra", "Soporta (A)", "Tubo", "L (m)", "Caída %", "Se aumentó"], cables, [1.6, 2.2, 2.4, 2.2, 2, 1.8, 1.7, 1.7, 2.1])
     h.parrafo("«Se aumentó»: el calibre creció para respetar la caída máxima, y la tierra creció en la misma proporción.")
 
@@ -308,7 +367,7 @@ def _alimentadores(h: Hoja, p: Proyecto, m: Motor) -> None:
         filas.append([_nombre(t), numero(_v(s.corriente_a), 1), f"2P-{numero(_v(s.interruptor_a))} A" if _v(s.interruptor_a) else REVISAR, calibre(_v(s.calibre_fase)),
                       calibre(_v(s.calibre_neutro)), calibre(_v(s.calibre_tierra)), _v(s.tubo) or REVISAR, numero(t.longitud_alimentador_m.valor, 1), numero(_v(s.caida_pct), 2)])
     h.tabla(["Tramo", "I (A)", "Protección", "Fases", "Neutro", "Tierra", "Tubo", "L (m)", "Caída %"], filas, [3, 1.4, 2.2, 2.1, 2.1, 2.1, 1.7, 1.5, 1.6])
-    v, a = m.r.por_id["servicio-vivienda"], _v(p.resultados.tableros[p.tableros[0].id].interruptor_a)
+    v, a = m.r.por_id["servicio-vivienda"], next((_v(p.resultados.tableros[t.id].interruptor_a) for t in p.tableros if es_vivienda(t)), None)
     if a and v.parametros["desde_a"] <= a <= v.parametros["hasta_a"]:
         h.parrafo(f"El conductor principal de una vivienda puede dimensionarse al {_pct(v.parametros['factor'])} de su protección (art. {v.articulo}): "
                   f"{a} A × {numero(v.parametros['factor'], 2)} = {numero(a * v.parametros['factor'], 1)} A.")
@@ -356,7 +415,7 @@ def _coordinacion(h: Hoja, p: Proyecto) -> None:
     h.titulo("6. Coordinación de protecciones y selectividad")
     h.parrafo("Se compara la protección de cada tablero con la mayor de las que salen de él.")
     filas = []
-    for t in p.tableros:
+    for t in [*(x for x in p.tableros if x.id == unidades.PANEL), *(x for x, _ in _tableros(p))]:
         arriba = _v(p.resultados.tableros[t.id].interruptor_a)
         abajo = [(f"Tablero {x.id}", _v(p.resultados.tableros[x.id].interruptor_a)) for x in p.tableros if x.alimentado_por == t.id]
         abajo += [(f"{c.id}, {c.descripcion}", _v(p.resultados.circuitos[c.id].interruptor_a)) for c in p.circuitos if c.tablero_id == t.id]
@@ -374,16 +433,18 @@ def _coordinacion(h: Hoja, p: Proyecto) -> None:
 
 def _pendientes(h: Hoja, p: Proyecto) -> None:
     h.titulo("7. Comprobaciones y puntos por revisar")
-    nombres = {"cumple": "Cumple", "no_cumple": "NO CUMPLE", "revisar": "Por revisar"}
+    dice = {"cumple": "Cumple", "no_cumple": "NO CUMPLE", "revisar": "Por revisar"}
     reglas = cargar().por_id
     caidas = [v for v in p.validaciones if v.regla_id == "caida-tension"]
     otras = [v for v in p.validaciones if v.regla_id != "caida-tension"]
     h.tabla(["Artículo", "Qué se comprobó", "Resultado"],
-            [[_articulo(reglas[v.regla_id]), f"{reglas[v.regla_id].descripcion} {v.motivo}.", nombres[v.resultado]] for v in otras], [3.2, 12, 2.5])
+            [list(x) for x in dict.fromkeys((_articulo(reglas[v.regla_id]), f"{reglas[v.regla_id].descripcion} {v.motivo}.", dice[v.resultado]) for v in otras)], [3.2, 12, 2.5])
     if pasados := [v.objeto_id for v in caidas if v.resultado == "no_cumple"]:
         h.parrafo(f"Pasan de la caída máxima: {', '.join(pasados)}.")
     faltas: dict[str, list[str]] = {}
-    for id_, r in (*p.resultados.tableros.items(), *p.resultados.circuitos.items()):
+    vistos = {t.id for t, _ in _tableros(p)}
+    repetidos = {c.id for c in p.circuitos if c.tablero_id not in vistos}
+    for id_, r in (*p.resultados.tableros.items(), *((k, v) for k, v in p.resultados.circuitos.items() if k not in repetidos)):
         uso = next((c.uso for c in p.circuitos if c.id == id_), None)
         for _, x in r:
             if x and x.valor is None and uso != "bano" and id_ not in faltas.setdefault(x.motivo, []):

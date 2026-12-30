@@ -57,6 +57,16 @@
   descripcion: La secadora cuenta por su placa, con un mínimo.
   parametros: {minimo_w: 5000}
 
+- id: demanda-cocinas-varias
+  articulo: "220.55"
+  descripcion: Demanda de las cocinas eléctricas de varios apartamentos juntos. No se encienden todas a la vez.
+  parametros: {primeras_kw: [8, 11, 14, 17, 20], despues_suma_kw: 15, hasta: 40, base_w: 12000, aumento_por_kw: 0.05, maximo_w: 27000}
+
+- id: demanda-secadoras-varias
+  articulo: "220.54"
+  descripcion: Demanda de las secadoras de varios apartamentos juntos, desde la quinta.
+  parametros: {factores: [1.0, 1.0, 1.0, 1.0, 0.85, 0.75, 0.65, 0.6, 0.55, 0.5, 0.47], baja: 0.01, hasta: 23}
+
 - id: protecciones-normalizadas
   articulo: 240.4, 240.6(A)
   descripcion: Se elige el interruptor normalizado que sigue a la corriente de diseño, y el conductor debe soportarlo.
@@ -234,7 +244,7 @@
 
 - id: supresor
   articulo: "230.67"
-  descripcion: El servicio de una vivienda lleva protección contra sobretensiones.
+  descripcion: El servicio de una vivienda lleva protección contra sobretensiones. En un edificio puede ir en el tablero de cada apartamento.
   parametros: {}
 
 - id: falla-tierra
@@ -309,6 +319,25 @@
   descripcion: Una planta alta grande lleva su propio tablero, alimentado desde el principal. Así los circuitos son más cortos.
   parametros: {planta_desde_m2: 60, alimentador_min_a: 60}
 
+- id: criterio-edificio
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Cada apartamento y los servicios comunes tienen su medidor y su protección en el panel de medidores. Los tomacorrientes comunes llevan al menos una carga supuesta y hay lámparas de emergencia por donde se sale.
+  parametros: {alimentador_min_a: 100, toma_va: 180, tomas_min_w: 500, tomas_por_circuito: 10, emergencia_cada_m: 10}
+
+- id: circuitos-comunes
+  articulo: "210.25"
+  descripcion: Los circuitos de un apartamento solo alimentan ese apartamento. Lo que es de todos sale del tablero de servicios comunes.
+  parametros: {}
+
+- id: medidores-varios
+  norma: Requisitos para nuevos servicios de la compañía eléctrica
+  edicion: por confirmar
+  articulo: Panel de medidores
+  descripcion: Altura del medidor más bajo y del más alto cuando hay varios juntos, medida a su centro. Cada compañía tiene las suyas.
+  parametros: {altura_m: [0.8, 2.0]}
+
 - id: criterio-espacios
   norma: Criterio de diseño
   edicion: "1"
@@ -335,7 +364,7 @@
   edicion: "1"
   articulo: Costumbre local
   descripcion: Potencia de cada luminaria LED y amperios de tomacorrientes y apagadores. El de 240 V es el menor de la lista que soporta su circuito.
-  parametros: {luces_w: {luz: 12, luz-pared: 15}, amperios: {toma: 15, toma-alta: 15, toma-exterior: 15, toma-tv: 15, apagador: 15, apagador-3v: 15}, toma_240_a: [20, 30, 50, 60]}
+  parametros: {luces_w: {luz: 12, luz-pared: 15, luz-emergencia: 5}, amperios: {toma: 15, toma-alta: 15, toma-exterior: 15, toma-tv: 15, apagador: 15, apagador-3v: 15}, toma_240_a: [20, 30, 50, 60]}
 
 - id: enterrado-minimo
   articulo: "300.5"

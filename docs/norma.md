@@ -57,5 +57,7 @@ aprobar cada regla.
 | Cinta de aviso 0,30 m sobre el tubo de la acometida | Sin segunda fuente |
 | Tamaño del tablero, supresor, telecomunicaciones, medidas de la zanja, watts de luminarias y amperios de aparatos | Criterio de diseño, no norma |
 | Detectores de humo: ubicación y distancias | Sin segunda fuente. No confirmé que sean obligatorios en Costa Rica, ni en qué viviendas |
+| Cocinas de varios apartamentos: 17 kW para cuatro, 20 para cinco, 21 para seis; factores de secadoras | Coinciden. Sin segunda fuente: 8, 11 y 14 kW para una a tres cocinas |
+| Reducción del alimentador de un apartamento, supresor en cada tablero, altura de los medidores agrupados | Sin segunda fuente |
 | Coeficientes de temperatura del cobre y del aluminio, para el cortocircuito | Sin segunda fuente |
 | Margen de carga continua y de motores, columna de los terminales, lista de protecciones | Sin segunda fuente |

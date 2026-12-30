@@ -589,7 +589,8 @@ def recintos_de(a, b, formas: list[tuple[str, Polygon]]) -> list[str]:
     n = np.array([-u[1], u[0]])
     ids = []
     for lado in (n, -n):
-        rayo = LineString([medio, medio + lado * (ESPESOR[1] + 0.05)])
+        # Desde un poco más allá: una puerta dibujada sobre la cara del muro toca su cuarto por los dos lados.
+        rayo = LineString([medio + lado * 0.03, medio + lado * (ESPESOR[1] + 0.05)])
         cerca = [(f.distance(Point(medio)), i) for i, f in formas if f.intersects(rayo) and f.distance(linea) < ESPESOR[1]]
         if cerca and (i := min(cerca)[1]) not in ids:
             ids.append(i)

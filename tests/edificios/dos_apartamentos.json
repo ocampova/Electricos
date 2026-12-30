@@ -1,0 +1,53 @@
+{
+  "titulo": "PLANTA ARQUITECTÓNICA · DOS APARTAMENTOS POR PLANTA",
+  "muro_exterior": 0.15,
+  "muro_interior": 0.12,
+  "cuartos": [
+    {"nombre": "Sala-Comedor", "x": 3, "y": 0, "ancho": 4, "largo": 4.5},
+    {"nombre": "Sala-Comedor", "x": 9.4, "y": 0, "ancho": 4, "largo": 4.5},
+    {"nombre": "Cocina", "x": 0, "y": 0, "ancho": 3, "largo": 3},
+    {"nombre": "Cocina", "x": 13.4, "y": 0, "ancho": 3, "largo": 3},
+    {"nombre": "Baño", "x": 0, "y": 3, "ancho": 3, "largo": 1.5},
+    {"nombre": "Baño", "x": 13.4, "y": 3, "ancho": 3, "largo": 1.5},
+    {"nombre": "Dormitorio 1", "x": 0, "y": 4.5, "ancho": 4.5, "largo": 3.5},
+    {"nombre": "Dormitorio 1", "x": 11.9, "y": 4.5, "ancho": 4.5, "largo": 3.5},
+    {"nombre": "Dormitorio 2", "x": 4.5, "y": 4.5, "ancho": 2.5, "largo": 3.5},
+    {"nombre": "Dormitorio 2", "x": 9.4, "y": 4.5, "ancho": 2.5, "largo": 3.5},
+    {"nombre": "Pasillo", "x": 7, "y": 0, "ancho": 2.4, "largo": 5},
+    {"nombre": "Gradas", "x": 7, "y": 5, "ancho": 2.4, "largo": 3}
+  ],
+  "puertas": [
+    {"x": 3, "y": 1.5, "muro": "v", "ancho": 1, "tipo": "vano"},
+    {"x": 13.4, "y": 1.5, "muro": "v", "ancho": 1, "tipo": "vano"},
+    {"x": 3, "y": 3.75, "muro": "v", "ancho": 0.7, "abre": "-", "bisagra": "inicio"},
+    {"x": 13.4, "y": 3.75, "muro": "v", "ancho": 0.7, "abre": "+", "bisagra": "inicio"},
+    {"x": 3.8, "y": 4.5, "muro": "h", "ancho": 0.8, "abre": "+", "bisagra": "inicio"},
+    {"x": 12.6, "y": 4.5, "muro": "h", "ancho": 0.8, "abre": "+", "bisagra": "fin"},
+    {"x": 5.6, "y": 4.5, "muro": "h", "ancho": 0.8, "abre": "+", "bisagra": "inicio"},
+    {"x": 10.8, "y": 4.5, "muro": "h", "ancho": 0.8, "abre": "+", "bisagra": "fin"},
+    {"x": 7, "y": 2.4, "muro": "v", "ancho": 0.9, "abre": "+", "bisagra": "inicio"},
+    {"x": 9.4, "y": 2.4, "muro": "v", "ancho": 0.9, "abre": "-", "bisagra": "inicio"},
+    {"x": 8.2, "y": 0, "muro": "h", "ancho": 1.0, "abre": "+", "bisagra": "inicio"},
+    {"x": 8.2, "y": 5, "muro": "h", "ancho": 1.2, "tipo": "vano"}
+  ],
+  "ventanas": [
+    {"x": 5, "y": 0, "muro": "h", "ancho": 1.5},
+    {"x": 11.4, "y": 0, "muro": "h", "ancho": 1.5},
+    {"x": 1.4, "y": 0, "muro": "h", "ancho": 1.2},
+    {"x": 15.0, "y": 0, "muro": "h", "ancho": 1.2},
+    {"x": 0, "y": 3.75, "muro": "v", "ancho": 0.6},
+    {"x": 16.4, "y": 3.75, "muro": "v", "ancho": 0.6},
+    {"x": 2.2, "y": 8, "muro": "h", "ancho": 1.5},
+    {"x": 14.2, "y": 8, "muro": "h", "ancho": 1.5},
+    {"x": 5.8, "y": 8, "muro": "h", "ancho": 1.2},
+    {"x": 10.6, "y": 8, "muro": "h", "ancho": 1.2}
+  ],
+  "muebles": [
+    {"tipo": "cocineta", "x": 0.5, "y": 0.08},
+    {"tipo": "lavabo", "x": 0.6, "y": 3.07},
+    {"tipo": "wc", "x": 1.6, "y": 3.07},
+    {"tipo": "cama", "x": 1.2, "y": 6.03},
+    {"tipo": "cama", "x": 5.0, "y": 6.03},
+    {"tipo": "sofa", "x": 3.4, "y": 3.4}
+  ]
+}

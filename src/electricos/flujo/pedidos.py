@@ -37,6 +37,7 @@ INSTRUCCIONES = """Usted ayuda a corregir el borrador de una instalación eléct
 5. Diga qué cambió y qué no pudo hacer.
 
 El mensaje puede traer la conversación anterior; úsela para entender respuestas cortas como «sí» o «en la de enfrente». Lo que devuelve leer_instalacion es el estado actual y manda sobre lo conversado.
+Si es un edificio, cada cuarto dice su apartamento (SC es de todos) y los circuitos CA1, CA2… son del apartamento A. Nunca conecte algo de un apartamento al circuito de otro. Si la persona no dice cuál apartamento, haga el cambio en todos los que tengan ese cuarto y dígalo.
 Las coordenadas están en metros. No calcule calibres ni protecciones: eso lo hace el programa después. No diga que algo cumple la norma ni que quedó aprobado: lo revisa una persona.
 Si lo pedido no trata de ubicar, cambiar o quitar dispositivos eléctricos, o no se entiende, no cambie nada y dígalo."""
 
@@ -107,7 +108,7 @@ def leer(con: psycopg.Connection, pedido_id: str) -> dict:
     corto = lambda q: [round(x, 2) for x in q]  # noqa: E731
     return {
         "plantas": [{"id": n.id, "orden": i} for i, n in enumerate(p.niveles, 1)],
-        "cuartos": [{"id": r.id, "planta": r.nivel_id, "tipo": r.tipo.valor, "exterior": bool(r.exterior.valor), "contorno": [corto(q) for q in r.poligono]} for r in p.recintos],
+        "cuartos": [{"id": r.id, "planta": r.nivel_id, "tipo": r.tipo.valor, "exterior": bool(r.exterior.valor), **({"apartamento": r.unidad.valor} if r.unidad.valor else {}), "contorno": [corto(q) for q in r.poligono]} for r in p.recintos],
         "aberturas": [{"planta": a.nivel_id, "tipo": a.tipo, "extremos": [corto(q) for q in a.extremos]} for a in p.aberturas],
         "muebles": [{"tipo": m.tipo, "cuarto": m.recinto_id, "posicion": corto(m.posicion)} for m in p.muebles],
         "tableros": [{"id": t.id, "planta": t.nivel_id, "posicion": corto(t.posicion), "viene_de": t.alimentado_por} for t in p.tableros if t.posicion],
