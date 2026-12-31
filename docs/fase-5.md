@@ -25,8 +25,8 @@ Son vistas del mismo modelo. La planta sigue los patrones de los planos de la of
 - El apagador es una `S` con las letras de sus luces (`B,C`), y un `3` delante si es de tres vías. Las luces llevan la misma letra.
 - La tubería va en arcos de salida a salida y hasta cada apagador, con una raya por conductor: fases, neutro, retornos, viajeros y,
   con su símbolo en la punta, la tierra. Si los retornos piden un tubo mayor que el del circuito, ese tramo lo dice.
-- Una sola flecha por circuito llega al tablero, con su rótulo en un recuadro: `T1/ 10-12`, tablero y espacios.
-- Si la tubería sigue en otra planta, hay una flecha en cada una: `SUBE A "U"`, `BAJA A T1/ 5`.
+- Una sola flecha por circuito llega al tablero, con su rótulo en un recuadro: `TA/ 10-12`, tablero y espacios.
+- Si la tubería sigue en otra planta, hay una flecha en cada una: `SUBE A "U"`, `BAJA A TA/ 5`.
 - Los rótulos buscan un lugar donde no tapen símbolos, tubería, paredes ni textos. El que queda lejos lleva una línea a su símbolo.
 
 Todo va en capas `E-*` nuevas y con la marca de borrador.

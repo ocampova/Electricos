@@ -3,7 +3,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { type Diseno, ErrorApi, pedir, type Pedido, type Proyecto, type Punto, type TipoDispositivo, type Zona } from "./api";
 import { Plantas, Alerta, contar, fecha, mensaje } from "./comun";
 import { type Encima, Lienzo } from "./Lienzo";
-import { COMUN, contiene, distancia, marco, nombreTipo, nombreUnidad, pegar, unidadDe } from "./plano";
+import { COMUN, contiene, distancia, marco, nombreTipo, nombreUnidad, pegar, rotulo, unidadDe } from "./plano";
 import { Aprobar, nuevoId, useDibujo } from "./Recintos";
 
 interface Pieza {
@@ -550,14 +550,14 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
           </fieldset>
           {pieza ? (
             <section className="ficha-recinto">
-              <h2>{pieza.tipo !== TABLERO ? tipoDe(pieza).nombre : edificio ? `Tablero ${pieza.id}, ${nombreUnidad(unidadDe(pieza.id)!).toLowerCase().replace(/ (.)$/, (x) => x.toUpperCase())}` : esPrincipal(pieza.id) ? "Tablero principal (T1)" : `Tablero ${pieza.id}`}</h2>
+              <h2>{pieza.tipo !== TABLERO ? tipoDe(pieza).nombre : edificio ? `Tablero ${pieza.id}, ${nombreUnidad(unidadDe(pieza.id)!).toLowerCase().replace(/ (.)$/, (x) => x.toUpperCase())}` : esPrincipal(pieza.id) ? `Tablero principal (${rotulo(pieza.id)})` : `Tablero ${rotulo(pieza.id)}`}</h2>
               <p className="menor">
                 {nombreTipo(recintos.find((x) => contiene(x.poligono, cuerpo(pieza)))?.tipo ?? "Exterior")}. Arrástrelo para moverlo{tipoDe(pieza).muro ? "; se pega a la pared" : ""}.
                 {!sucio && r.falla_tierra.includes(pieza.id) && " Necesita protección de falla a tierra (GFCI) por su lugar."}
               </p>
               {pieza.tipo === TABLERO && edificio && esPrincipal(pieza.id) && <p className="menor">Sale del panel de medidores, donde tiene su medidor y su protección.</p>}
               {pieza.tipo === TABLERO && variosTableros(pieza.id) && (
-                <p className="menor">{esPrincipal(pieza.id) ? `Alimenta ${edificio ? "al otro tablero del apartamento" : "a los demás tableros"}.` : `Lo alimenta el ${raizDe(pieza.id)}.`} Cada circuito sale del tablero de su planta.</p>
+                <p className="menor">{esPrincipal(pieza.id) ? `Alimenta ${edificio ? "al otro tablero del apartamento" : "a los demás tableros"}.` : `Lo alimenta el ${rotulo(raizDe(pieza.id))}.`} Cada circuito sale del tablero de su planta.</p>
               )}
               {pieza.tipo !== TABLERO && (
                 <>
@@ -639,7 +639,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                 )}
                 {grupos.map(({ t, circuitos }) => (
                 <Fragment key={t.id}>
-                {grupos.length > 1 && <h3>Tablero {t.id}, {r.niveles.find((n) => n.id === t.nivel_id)?.nombre.toLowerCase()}</h3>}
+                {grupos.length > 1 && <h3>Tablero {rotulo(t.id)}, {r.niveles.find((n) => n.id === t.nivel_id)?.nombre.toLowerCase()}</h3>}
                 <ul className="lista-recintos">
                   {circuitos.map((c) => (
                     <li key={c.id}>

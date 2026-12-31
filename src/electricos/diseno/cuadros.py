@@ -93,7 +93,7 @@ def de_circuitos(p, condiciones, t=None) -> list[list[str]]:
     for id_, lugar in espacios(p, t).items():
         r, h = p.resultados.tableros[id_], next(x for x in p.tableros if x.id == id_)
         demanda = _v(r.demanda_w)
-        filas.append(["-".join(map(str, lugar)), id_, f"TABLERO {id_}", numero(demanda and fp and demanda / fp), "240", "AB", "2", numero(_v(r.interruptor_a)),
+        filas.append(["-".join(map(str, lugar)), unidades.rotulo(id_), f"TABLERO {unidades.rotulo(id_)}", numero(demanda and fp and demanda / fp), "240", "AB", "2", numero(_v(r.interruptor_a)),
                       calibre(_v(r.calibre_fase)), calibre(_v(r.calibre_neutro)), calibre(_v(r.calibre_tierra)),
                       (condiciones.aislamiento_acometida.valor or condiciones.aislamiento.valor or REVISAR), tubo(r, condiciones),
                       numero(h.longitud_alimentador_m.valor, 1), numero(_v(r.caida_pct), 2), "-"])
@@ -148,6 +148,7 @@ def grupos(p, condiciones) -> list[list]:
 
 
 def nombres(ids: list[str]) -> str:
+    ids = [unidades.rotulo(i) for i in ids]
     return ids[0] if len(ids) == 1 else f"{', '.join(ids[:-1])} Y {ids[-1]}"
 
 
@@ -217,7 +218,7 @@ def del_tablero(p, condiciones, t=None) -> list[tuple[str, str]]:
     metros = t.longitud_alimentador_m.valor
     return [("TIPO", "PARA EMPOTRAR, 120/240 V, 1 FASE, 3 HILOS, CON BARRAS DE NEUTRO Y TIERRA"),
             ("ESPACIOS", f"{q.total}: {q.usados} USADOS Y {len(q.libres)} LIBRES" if q.total else REVISAR), ("BARRAS", f"{q.barras_a} A" if q.barras_a else REVISAR),
-            ("PROTECCIÓN", (f"2P-{a} A" if a else REVISAR) + (", EN EL PANEL DE MEDIDORES" if t.alimentado_por == unidades.PANEL else f", EN EL TABLERO {t.alimentado_por}" if t.alimentado_por else ", PRINCIPAL")),
+            ("PROTECCIÓN", (f"2P-{a} A" if a else REVISAR) + (", EN EL PANEL DE MEDIDORES" if t.alimentado_por == unidades.PANEL else f", EN EL TABLERO {unidades.rotulo(t.alimentado_por)}" if t.alimentado_por else ", PRINCIPAL")),
             ("ALIMENTACIÓN", alimentacion(r, condiciones, t.alimentado_por is None)), ("LONGITUD", f"{numero(metros, 1)} m" if metros else REVISAR),
             ("CARGA CONECTADA / DEMANDADA", f"{numero(total and fp and total / fp)} / {numero(demanda and fp and demanda / fp)} VA"),
             ("FACTOR DE DEMANDA / DE POTENCIA", f"{numero(demanda / total if demanda and total else None, 2)} / {numero(fp, 2)}"),
@@ -242,8 +243,8 @@ def alturas(p) -> dict[str, float | None]:
 
 
 def llegada(c) -> str:
-    """Lo que dice la flecha de un circuito: "T1/ 10-12"."""
-    return f"{c.tablero_id}/ {'-'.join(map(str, c.posiciones))}"
+    """Lo que dice la flecha de un circuito: "TA/ 10-12"."""
+    return f"{unidades.rotulo(c.tablero_id)}/ {'-'.join(map(str, c.posiciones))}"
 
 
 def sigla(p, d) -> str:
@@ -277,7 +278,7 @@ def simbologia(p) -> list[list[str]]:
             for x in (t for t in p.tableros if not edificio or t.id in juntos):
                 barras = panel(p, x).barras_a
                 fila(tipo, "", "120/240", amperios=f"{barras} A" if barras else REVISAR)
-                filas[-1][1] = (f"TABLERO{'S' if len(juntos[x.id]) > 1 else ''} {nombres(juntos[x.id])}" if edificio else f"TABLERO {x.id}{', PRINCIPAL' if x.alimentado_por is None else ''}")
+                filas[-1][1] = (f"TABLERO{'S' if len(juntos[x.id]) > 1 else ''} {nombres(juntos[x.id])}" if edificio else f"TABLERO {unidades.rotulo(x.id)}{', PRINCIPAL' if x.alimentado_por is None else ''}")
         elif not suyos:
             continue
         elif w := a["luces_w"].get(tipo):

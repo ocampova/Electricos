@@ -113,12 +113,13 @@ class _Planta:
             if t.simbolo.texto and t.simbolo.texto_en[1] > 0.2:
                 self.ocupado.poner(_hacia(d, t.simbolo.texto_en[1]), 0.22, 0.14, SIMBOLO)
         for t in (t for t in self.p.tableros if t.nivel_id == self.n.id and t.posicion and t.id != unidades.PANEL):
-            self.z.simbolo(self.bloques["tablero"], t.posicion, t.rotacion_grados, "tablero", {"ID": t.id})
+            self.z.simbolo(self.bloques["tablero"], t.posicion, t.rotacion_grados, "tablero", {"ID": unidades.rotulo(t.id)})
             g = math.radians(t.rotacion_grados)
             self.ocupado.poner((t.posicion[0] - math.sin(g) * 0.06, t.posicion[1] + math.cos(g) * 0.06), 0.14 + 0.28 * abs(math.cos(g)), 0.14 + 0.28 * abs(math.sin(g)), SIMBOLO)
-            w, h = ancho(t.id, 0.2), 0.2
+            nombre = unidades.rotulo(t.id)
+            w, h = ancho(nombre, 0.2), 0.2
             c = self.ocupado.mejor([(t.posicion[0] - math.sin(g) * m, t.posicion[1] + math.cos(g) * m) for m in (0.3, 0.4, 0.5)] + alrededor(t.posicion, w, h, 0.25), w, h)
-            self.z.texto(t.id, c, 0.2, "tablero", TA.MIDDLE_CENTER)
+            self.z.texto(nombre, c, 0.2, "tablero", TA.MIDDLE_CENTER)
             self.otros_tableros(t)
 
     def otros_tableros(self, t) -> None:
@@ -132,7 +133,7 @@ class _Planta:
                 g, q = math.radians(t.rotacion_grados + 45), otro.posicion
                 if math.dist(q, t.posicion) < 0.8:  # uno encima del otro: la flecha sale hacia el cuarto
                     q = t.posicion[0] - math.sin(g), t.posicion[1] + math.cos(g)
-                self.flecha(t.posicion, q, f"{'VA A' if otro.alimentado_por == t.id else 'VIENE DE'} {otro.id}", "tablero", 0.15)
+                self.flecha(t.posicion, q, f"{'VA A' if otro.alimentado_por == t.id else 'VIENE DE'} {unidades.rotulo(otro.id)}", "tablero", 0.15)
 
     def gfci(self, d: Dispositivo) -> bool:
         r = self.p.resultados.dispositivos.get(d.id)
@@ -336,7 +337,7 @@ def _trazo(z: Lienzo, bloques: dict, cual: str, x: float, y: float) -> None:
         _marcas(z, (x - 0.35, y), (x + 0.35, y), 3, "circuitos-luces", 0)
     elif cual == "llegada":
         z.linea((x - 0.32, y - 0.09), (x + 0.32, y - 0.09), (x + 0.32, y + 0.09), (x - 0.32, y + 0.09), capa="circuitos-luces", cerrar=True)
-        z.texto("T1/ 1", (x, y), 0.12, "circuitos-luces", TA.MIDDLE_CENTER)
+        z.texto("TA/ 1", (x, y), 0.12, "circuitos-luces", TA.MIDDLE_CENTER)
     else:
         z.simbolo(bloques["luz"], (x - 0.15, y), 0, "luces")
         z.texto("A", (x + 0.05, y), 0.12, "textos-luces")
@@ -413,8 +414,8 @@ def _cuadros(z: Lienzo, p: Proyecto, bloques: dict[str, str]) -> None:
     if es_edificio(p):
         y = _tabla(z, 0, y - 0.5, f"{unidades.PANEL}, PANEL DE MEDIDORES, 120/240 V, 1 FASE, 3 HILOS", [cuadros.MEDIDORES, *cuadros.medidores(p, condiciones)], ANCHOS_MEDIDORES)
     for t in () if es_edificio(p) else p.tableros:
-        titulo = f"TABLERO {t.id}, 120/240 V, 1 FASE, 3 HILOS"
-        titulo += f", {plantas[t.nivel_id]}{f', VIENE DE {t.alimentado_por}' if t.alimentado_por else ''}" if len(p.tableros) > 1 else ""
+        titulo = f"TABLERO {unidades.rotulo(t.id)}, 120/240 V, 1 FASE, 3 HILOS"
+        titulo += f", {plantas[t.nivel_id]}{f', VIENE DE {unidades.rotulo(t.alimentado_por)}' if t.alimentado_por else ''}" if len(p.tableros) > 1 else ""
         y = _tabla(z, 0, y - 0.5, titulo, [cuadros.CIRCUITOS, *cuadros.de_circuitos(p, condiciones, t), *cuadros.sin_circuito(p, condiciones, t)], ANCHOS)
         y = _tabla(z, 0, y - 0.2, "", [list(f) for f in cuadros.del_tablero(p, condiciones, t)], [4.3, 8.4])
     _tabla(z, 0, y - 0.5, "SIMBOLOGÍA", [cuadros.SIMBOLOGIA, *cuadros.simbologia(p), *([k, v, *['-'] * 4] for k, v in cuadros.TRAZOS.items())], [0.8, 6.4, 1.2, 1.7, 1.7, 1.7], bloques=bloques)

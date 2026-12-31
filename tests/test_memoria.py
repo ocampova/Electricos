@@ -2,6 +2,7 @@
 import io
 import json
 import math
+import re
 
 import ezdxf
 import pytest
@@ -97,6 +98,8 @@ def test_memoria_y_json_coinciden(casa):  # noqa: F811
     assert portada["Provincia"] == "San José" and portada["Distrito"] == "REVISAR" and portada["Este, CRTM05"].startswith("490 866")
     assert "REVISAR. Falta la corriente de cortocircuito" in texto and "ninguna" in texto.lower()
     assert " None" not in texto and not any("None" in x for t in tablas for f in t for x in f)
+    todo = texto + " ".join(x for t in tablas for f in t for x in f)
+    assert "Acometida a TA" in todo and "tablero TA" in todo and not re.search(r"\bT\d", todo)
 
 
 def test_memoria_con_cortocircuito(casa):  # noqa: F811

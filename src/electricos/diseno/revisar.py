@@ -32,10 +32,10 @@ def revisar(p) -> list[dict]:
         nota("sin-area", "Ningún cuarto cerrado da el área para calcular los circuitos", bloquea=True)
     for t in p.tableros:
         if t.alimentado_por in (None, unidades.PANEL) and t.id != unidades.PANEL and t.posicion is None:
-            nota("sin-tablero", f"Falta ubicar el tablero{f' {t.id}' if edificio else ''}", *([t.id] if edificio else []), bloquea=True)
+            nota("sin-tablero", f"Falta ubicar el tablero{f' {unidades.rotulo(t.id)}' if edificio else ''}", *([t.id] if edificio else []), bloquea=True)
     for t in p.tableros[1:]:
         if t.id != unidades.PANEL and not any(c.tablero_id == t.id for c in p.circuitos):
-            nota("tablero-vacio", f"El tablero {t.id} no alimenta ningún circuito", t.id, nivel=t.nivel_id, bloquea=True)
+            nota("tablero-vacio", f"El tablero {unidades.rotulo(t.id)} no alimenta ningún circuito", t.id, nivel=t.nivel_id, bloquea=True)
     for d in p.dispositivos:
         t = tipos.get(d.tipo)
         if clase(d.tipo) in CON_CIRCUITO and d.circuito_id is None:
@@ -122,7 +122,7 @@ def revisar(p) -> list[dict]:
     for t in (t for t in p.tableros if t.posicion or t.id == unidades.PANEL):
         r = t.id != unidades.PANEL and recinto_de(t.posicion, [r for r in p.recintos if r.nivel_id == t.nivel_id])
         if r and r.tipo.valor in reglas.valor("ubicacion-tablero", "prohibidos"):
-            nota("tablero-prohibido", f"El tablero {t.id if len(p.tableros) > 1 else ''}".strip() + f" no puede ir en {NOMBRES[r.tipo.valor]}", t.id, nivel=t.nivel_id, regla="ubicacion-tablero")
+            nota("tablero-prohibido", f"El tablero {unidades.rotulo(t.id) if len(p.tableros) > 1 else ''}".strip() + f" no puede ir en {NOMBRES[r.tipo.valor]}", t.id, nivel=t.nivel_id, regla="ubicacion-tablero")
         if t.alimentado_por is None and not any(d.tipo == "medidor" for d in p.dispositivos):
             nota("sin-medidor", "Ubique el panel de medidores: ahí empieza el cable de cada apartamento" if edificio
                  else "Ubique el medidor para calcular la caída de tensión de la acometida", nivel=t.nivel_id)

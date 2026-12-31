@@ -231,7 +231,7 @@ def _demanda(h: Hoja, p: Proyecto, m: Motor) -> None:
         h.titulo(nombre[0].upper() + nombre[1:], 2)
         circuitos = [c for c in p.circuitos if c.tablero_id in suyos[t.id]]
         if len(suyos[t.id]) > 1:
-            h.parrafo(f"Incluye los circuitos de {' y '.join(sorted(suyos[t.id] - {t.id}))}, que alimenta.")
+            h.parrafo(f"Incluye los circuitos de {' y '.join(unidades.rotulo(i) for i in sorted(suyos[t.id] - {t.id}))}, que alimenta.")
         sale = p.resultados.tableros[t.id]
         if _v(sale.demanda_w) is None:
             h.parrafo(f"{REVISAR}. {sale.demanda_w.motivo}.")
@@ -356,7 +356,7 @@ def _circuitos(h: Hoja, p: Proyecto, m: Motor) -> None:
 
 
 def _nombre(t: Tablero) -> str:
-    return f"Acometida a {t.id}" if t.alimentado_por is None else f"{t.alimentado_por} a {t.id}"
+    return f"Acometida a {unidades.rotulo(t.id)}" if t.alimentado_por is None else f"{unidades.rotulo(t.alimentado_por)} a {unidades.rotulo(t.id)}"
 
 
 def _alimentadores(h: Hoja, p: Proyecto, m: Motor) -> None:
@@ -389,7 +389,7 @@ def _cortocircuito(h: Hoja, p: Proyecto, m: Motor) -> None:
         propio = m.ohmios_en_frio(x, fase, metros) if fase and metros else 0.0  # sin longitud se usa la del punto anterior, que es mayor
         sin_largo = sin_largo or not propio
         ohmios[t.id] = ohmios.get(t.alimentado_por, 0.0) + propio
-        filas.append([t.id, calibre(fase), numero(metros, 1), numero(ohmios[t.id], 4) if propio else REVISAR,
+        filas.append([unidades.rotulo(t.id), calibre(fase), numero(metros, 1), numero(ohmios[t.id], 4) if propio else REVISAR,
                       numero(m.cortocircuito(disponible, ohmios[t.id])) if disponible else REVISAR])
     if disponible:
         filas.insert(0, ["Punto de entrega", "", "", "", numero(disponible)])
@@ -417,14 +417,14 @@ def _coordinacion(h: Hoja, p: Proyecto) -> None:
     filas = []
     for t in [*(x for x in p.tableros if x.id == unidades.PANEL), *(x for x, _ in _tableros(p))]:
         arriba = _v(p.resultados.tableros[t.id].interruptor_a)
-        abajo = [(f"Tablero {x.id}", _v(p.resultados.tableros[x.id].interruptor_a)) for x in p.tableros if x.alimentado_por == t.id]
+        abajo = [(f"Tablero {unidades.rotulo(x.id)}", _v(p.resultados.tableros[x.id].interruptor_a)) for x in p.tableros if x.alimentado_por == t.id]
         abajo += [(f"{c.id}, {c.descripcion}", _v(p.resultados.circuitos[c.id].interruptor_a)) for c in p.circuitos if c.tablero_id == t.id]
         if any(a is None for _, a in abajo):
             sin = ", ".join(n for n, a in abajo if a is None)
         else:
             sin = None
         nombre, a = max(((n, a) for n, a in abajo if a), key=lambda x: x[1], default=(REVISAR, None))
-        filas.append([t.id, f"{numero(arriba)} A" if arriba else REVISAR, nombre, f"{numero(a)} A" if a else REVISAR,
+        filas.append([unidades.rotulo(t.id), f"{numero(arriba)} A" if arriba else REVISAR, nombre, f"{numero(a)} A" if a else REVISAR,
                       f"{REVISAR}: falta la protección de {sin}" if sin else REVISAR if not arriba or not a else
                       "Escalonada. Falta comparar las curvas" if arriba > a else f"{REVISAR}: no es mayor que la que protege"])
     h.tabla(["Tablero", "Protección", "La mayor que sale de él", "Protección", "Resultado"], filas, [1.8, 2.3, 5.4, 2.3, 5.9])
@@ -440,7 +440,7 @@ def _pendientes(h: Hoja, p: Proyecto) -> None:
     h.tabla(["Artículo", "Qué se comprobó", "Resultado"],
             [list(x) for x in dict.fromkeys((_articulo(reglas[v.regla_id]), f"{reglas[v.regla_id].descripcion} {v.motivo}.", dice[v.resultado]) for v in otras)], [3.2, 12, 2.5])
     if pasados := [v.objeto_id for v in caidas if v.resultado == "no_cumple"]:
-        h.parrafo(f"Pasan de la caída máxima: {', '.join(pasados)}.")
+        h.parrafo(f"Pasan de la caída máxima: {', '.join(map(unidades.rotulo, pasados))}.")
     faltas: dict[str, list[str]] = {}
     vistos = {t.id for t, _ in _tableros(p)}
     repetidos = {c.id for c in p.circuitos if c.tablero_id not in vistos}
@@ -449,7 +449,7 @@ def _pendientes(h: Hoja, p: Proyecto) -> None:
         for _, x in r:
             if x and x.valor is None and uso != "bano" and id_ not in faltas.setdefault(x.motivo, []):
                 faltas[x.motivo].append(id_)
-    lista = [f"{motivo}: {', '.join(ids)}." for motivo, ids in faltas.items() if ids]
+    lista = [f"{motivo}: {', '.join(map(unidades.rotulo, ids))}." for motivo, ids in faltas.items() if ids]
     if p.requisitos.fuera_de_alcance:
         lista.append(f"No lo calcula este programa: {', '.join(EQUIPOS.get(x, x) for x in p.requisitos.fuera_de_alcance)}.")
     if lista:

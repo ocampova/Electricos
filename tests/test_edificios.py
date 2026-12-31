@@ -247,3 +247,8 @@ def test_de_la_subida_al_plano(web, cfg, ruta):  # noqa: F811
     assert web.get(f"/api/archivos/{a}/electrico").status_code == 200
     assert web.get(f"{base}/memoria").status_code == 200
     assert web.put(f"{base}/requisitos", json=datos(d["numero"])).status_code < 300
+
+
+def test_como_se_escribe_un_tablero():
+    """Los de una casa son TA y TB, como en los planos de la oficina; los de un edificio no cambian."""
+    assert [unidades.rotulo(i) for i in ("T1", "T2", "T26", "T27", "TA", "TA2", "TSC", "PM", "C1")] == ["TA", "TB", "TZ", "T27", "TA", "TA2", "TSC", "PM", "C1"]

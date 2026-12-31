@@ -11,6 +11,7 @@ import urllib.request
 
 import psycopg
 
+from electricos import unidades
 from electricos.config import Config
 from electricos.diseno.asentar import asentar
 from electricos.diseno.cambios import Operacion, aplicar, contar
@@ -111,7 +112,7 @@ def leer(con: psycopg.Connection, pedido_id: str) -> dict:
         "cuartos": [{"id": r.id, "planta": r.nivel_id, "tipo": r.tipo.valor, "exterior": bool(r.exterior.valor), **({"apartamento": r.unidad.valor} if r.unidad.valor else {}), "contorno": [corto(q) for q in r.poligono]} for r in p.recintos],
         "aberturas": [{"planta": a.nivel_id, "tipo": a.tipo, "extremos": [corto(q) for q in a.extremos]} for a in p.aberturas],
         "muebles": [{"tipo": m.tipo, "cuarto": m.recinto_id, "posicion": corto(m.posicion)} for m in p.muebles],
-        "tableros": [{"id": t.id, "planta": t.nivel_id, "posicion": corto(t.posicion), "viene_de": t.alimentado_por} for t in p.tableros if t.posicion],
+        "tableros": [{"id": t.id, "nombre": unidades.rotulo(t.id), "planta": t.nivel_id, "posicion": corto(t.posicion), "viene_de": t.alimentado_por} for t in p.tableros if t.posicion],
         "circuitos": [{"id": c.id, "uso": c.uso, "volts": c.volts, "tablero": c.tablero_id} for c in p.circuitos],
         "dispositivos": [{"id": d.id, "tipo": d.tipo, "planta": d.nivel_id, "cuarto": d.recinto_id, "posicion": corto(d.posicion), "altura_m": d.altura_m.valor,
                           "circuito": d.circuito_id, **({"controla": d.controla} if d.controla else {})} for d in p.dispositivos],

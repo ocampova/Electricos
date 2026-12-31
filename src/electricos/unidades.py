@@ -1,6 +1,6 @@
 """Los apartamentos de un edificio: a cuál pertenece cada cuarto y cómo se nombran sus tableros y circuitos.
 
-Una casa no usa nada de esto: sus cuartos no tienen unidad y sus tableros son T1, T2…
+Una casa no usa nada de esto: sus cuartos no tienen unidad y sus tableros son T1, T2…, que a la vista son TA, TB…
 En un edificio el apartamento A tiene el tablero TA y los circuitos CA1, CA2… Las áreas comunes usan la unidad SC, de
 servicios comunes. PM es el panel de medidores, de donde salen todos.
 """
@@ -27,6 +27,14 @@ def de_tablero(id_: str) -> str | None:
 
 def de_circuito(id_: str) -> str | None:
     return _unidad(id_, "C")
+
+
+def rotulo(id_: str) -> str:
+    """Cómo se escribe un tablero a la vista: TA y TB los de una casa, que por dentro son T1 y T2. Lo demás queda igual.
+
+    El id no cambia: con él están guardadas las revisiones, y TA es el del apartamento A en un edificio."""
+    m = re.fullmatch(r"T([1-9]\d*)", id_)
+    return f"T{chr(64 + int(m[1]))}" if m and int(m[1]) <= 26 else id_
 
 
 def nombre(u: str) -> str:

@@ -2,6 +2,7 @@
 import io
 import json
 import math
+import re
 from types import SimpleNamespace
 
 import ezdxf
@@ -138,7 +139,8 @@ def test_dos_tableros_en_el_plano(con_dos, tmp_path):
     escribir_electrico(ruta, p, "arq", tmp_path / "e.dxf")
     doc = ezdxf.readfile(tmp_path / "e.dxf")
     textos = [x.dxf.text for x in doc.modelspace().query("TEXT")]
-    assert not doc.audit().errors and {"VA A T2", "VIENE DE T1", "VIENE DEL TABLERO T1", "TABLERO T1", "TABLERO T2"} <= set(textos)
+    assert not doc.audit().errors and {"VA A TB", "VIENE DE TA", "VIENE DEL TABLERO TA", "TABLERO TA", "TABLERO TB"} <= set(textos)
+    assert not [t for t in textos if re.search(r"\bT\d", t)], "por dentro son T1 y T2, pero así no se escriben"
     condiciones, _ = con_supuestos(p.requisitos.condiciones)
     filas = [f for t in p.tableros for f in cuadros.de_circuitos(p, condiciones, t)]
     assert len(filas) == len(p.circuitos) + 1 and all(set(f) <= set(textos) for f in filas)
@@ -347,7 +349,7 @@ def test_plano_y_json_coinciden(dibujado):
     for x in msp.query("INSERT"):
         if x.dxf.name.startswith("E_") and x.attribs:
             puestos[x.get_attrib_text("ID")] = x
-    assert puestos.keys() == {d.id for d in p.dispositivos} | {"T1"}
+    assert puestos.keys() == {d.id for d in p.dispositivos} | {"TA"}
     for d in p.dispositivos:
         x = puestos[d.id]
         assert x.get_attrib_text("CIRCUITO") == (d.circuito_id or "") and x.dxf.name == f"E_{d.tipo.upper().replace('-', '_')}"
@@ -722,7 +724,7 @@ def test_rotulos_como_los_de_la_oficina(dibujado):
         assert luces.count(rotulo) == [*m.letras.values(), *m.apagadores.values()].count(rotulo) + (rotulo == "A"), rotulo  # y la A de la simbología
     llegadas = [t.dxf.text for x in ("LUCES", "TOMAS") for t in msp.query(f"TEXT[layer=='E-CIRCUITOS-{x}']")]
     for c in p.circuitos:
-        assert llegadas.count(f"T1/ {'-'.join(map(str, c.posiciones))}") == (1 if any(d.circuito_id == c.id for d in p.dispositivos) else 0) + (c.posiciones == [1])
+        assert llegadas.count(f"TA/ {'-'.join(map(str, c.posiciones))}") == (1 if any(d.circuito_id == c.id for d in p.dispositivos) else 0) + (c.posiciones == [1])
     # La S se lee derecha aunque la pared esté girada, y va en la capa de su símbolo.
     eses = [a for x in msp.query("INSERT[layer=='E-APAGADORES']") for a in x.attribs if a.dxf.tag == "SIMBOLO"]
     assert eses and {(a.dxf.text, a.dxf.rotation, a.dxf.layer) for a in eses} == {("S", 0, "E-APAGADORES")}
@@ -732,6 +734,16 @@ def test_rotulos_como_los_de_la_oficina(dibujado):
     assert any(t.startswith("E1  PLANTA DE DISTRIBUCIÓN ELÉCTRICA, ") and t.endswith("(ILUMINACIÓN)") for t in arriba)
     detalles_ = " ".join(t.dxf.text for t in msp.query("TEXT[layer=='E-DETALLES']"))
     assert "CONEXIÓN DE APAGADORES" in detalles_ and "CONEXIÓN DE TOMACORRIENTES" in detalles_
+
+
+@pytest.mark.parametrize("escrito", ["TA", "T1"])
+def test_el_principal_se_reconoce_por_su_nombre(con_dos, escrito):
+    """Aunque esté en la planta alta, y también en los planos de antes, que decían T1."""
+    from electricos.diseno.historico import _tableros
+    _, p = con_dos
+    baja, alta = p.niveles
+    t, otro = _tableros(p, [("tablero", baja, None, (1, 1), 0, None, "TB"), ("tablero", alta, None, (2, 2), 0, None, escrito)])
+    assert (t.id, t.nivel_id, otro.id, otro.nivel_id) == ("T1", alta.id, "T2", baja.id)
 
 
 def test_apagador_en_la_otra_planta(con_dos, tmp_path):

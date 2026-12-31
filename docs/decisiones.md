@@ -128,10 +128,11 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 117 | Los muebles dibujados con líneas sueltas se reconocen por su forma y tamaño, y dan nombre a los cuartos «por revisar» | Muchos planos no traen nombres ni bloques; si lo de adentro se contradice, el cuarto queda sin nombre |
 | 118 | Si la unidad declarada no cuadra, la escala sale de los muebles antes que de las puertas | Las esquinas redondeadas del marco de una lámina parecen puertas |
 | 119 | Las rayas de conductores llevan el símbolo de tierra, también en las flechas al tablero | Así las dibuja la oficina |
-| 120 | El plano generado sigue los patrones de los planos de la oficina: símbolos, letras de los apagadores, tubería hasta ellos y `T1/ 1` en la flecha | El usuario lo pidió; quien lo recibe ya sabe leerlo |
+| 120 | El plano generado sigue los patrones de los planos de la oficina: símbolos, letras de los apagadores, tubería hasta ellos y `TA/ 1` en la flecha | El usuario lo pidió; quien lo recibe ya sabe leerlo |
 | 121 | Las rayas cuentan retornos y viajeros, y el tramo que no cabe en el tubo del circuito dice el suyo | Son conductores que de verdad van en el tubo |
 | 122 | Un circuito llega al tablero por una sola salida | Así lo dibuja la oficina; las longitudes y la caída salen de esa ruta |
 | 123 | Al leer un plano, la caja que encierra «TA/ 5» no es el tablero | Quedaba más cerca del nombre que el tablero de verdad |
+| 124 | Los tableros de una casa se escriben TA, TB… en todo lo que se ve; por dentro siguen siendo T1, T2… | Así los llama la oficina. El id no cambia porque TA es el del apartamento A y hay revisiones guardadas |
 
 ## Verificado en documentación o código oficial
 

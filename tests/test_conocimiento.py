@@ -100,6 +100,9 @@ def con_circuitos(origen, salida, p, cuantos, cuadro=None, rotulo="TA/ {}"):
     """Rótulos en la punta de una flecha, uno por circuito y cuarto, y el cuadro del tablero."""
     doc = ezdxf.readfile(origen)
     msp, f, (x0, y0) = doc.modelspace(), p.niveles[0].metros_por_unidad.valor, p.niveles[0].origen_archivo
+    for e in list(msp.query("TEXT")):  # los que ya trae el plano generado también dicen TA
+        if e.dxf.layer.startswith("E-CIRCUITOS"):
+            msp.delete_entity(e)
     luces, tomas = ([d for d in p.dispositivos if d.tipo == t] for t in ("luz", "toma"))
     for i, d in enumerate(luces + tomas):
         n = i % cuantos + 1 if d.tipo == "luz" else cuantos + 1 + i % 2

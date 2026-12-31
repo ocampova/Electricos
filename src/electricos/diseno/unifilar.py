@@ -165,7 +165,7 @@ class _Dibujo:
         return f"2P-{numero(a)}{' A' if a else ''}", f"{self.conductores(q, 'AB')}, LONGITUD {numero(m, 1)}{' m' if m else ''}, TUBO {tubo(q, self.condiciones)}"
 
     def salidas(self, t, barras: dict, arriba: float, tipico: bool = False) -> None:
-        p, nombre = self.p, corto if tipico else str
+        p, nombre = self.p, corto if tipico else unidades.rotulo
         lineas = []
         for id_ in espacios(p, t):
             proteccion, detalle = self.alimentador(id_)
@@ -187,8 +187,8 @@ def dibujar(z: Lienzo, p: Proyecto) -> None:
     for t in p.tableros:
         if t.alimentado_por:
             arriba = abajo - 1.7
-            _llega(d, arriba, f"VIENE DEL TABLERO {t.alimentado_por}")
-        barras, abajo = d.barras_de(f"TABLERO {t.id}", _filas(p, t), arriba)
+            _llega(d, arriba, f"VIENE DEL TABLERO {unidades.rotulo(t.alimentado_por)}")
+        barras, abajo = d.barras_de(f"TABLERO {unidades.rotulo(t.id)}", _filas(p, t), arriba)
         if _v(p.resultados.tableros[t.id].supresor_sobretensiones):
             d.supresor(barras, arriba)
         d.salidas(t, barras, arriba)
@@ -215,7 +215,7 @@ def dibujar_tablero(z: Lienzo, p: Proyecto, g: list) -> None:
     """El de unos tableros iguales de un edificio."""
     d, t, arriba = _Dibujo(z, p), g[0], -1.4
     d.txt(f"DIAGRAMA UNIFILAR DE {nombres([x.id for x in g])}", (0, -0.12), L * 1.4)
-    _llega(d, arriba, "VIENE DEL PANEL DE MEDIDORES" if t.alimentado_por == unidades.PANEL else f"VIENE DEL TABLERO {corto(t.alimentado_por) if len(g) > 1 else t.alimentado_por}")
+    _llega(d, arriba, "VIENE DEL PANEL DE MEDIDORES" if t.alimentado_por == unidades.PANEL else f"VIENE DEL TABLERO {corto(t.alimentado_por) if len(g) > 1 else unidades.rotulo(t.alimentado_por)}")
     barras, _ = d.barras_de(f"TABLERO{'S' if len(g) > 1 else ''} {nombres([x.id for x in g])}", _filas(p, t), arriba)
     if _v(p.resultados.tableros[t.id].supresor_sobretensiones):
         d.supresor(barras, arriba)

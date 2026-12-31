@@ -115,7 +115,7 @@ def acometida(z: Lienzo, p: Proyecto) -> None:
     linea((x, y(medidor) - 1), (x, piso - 0.4), (12, piso - 0.4), grosor=50)
     txt("CONDULETA DE LA ACOMETIDA ELÉCTRICA", (x + 0.8, y(alta) + 0.35))
     txt(f"TUBO EXPUESTO {tubo_de(p, regla['tubo_expuesto'])}, O MAYOR SI LO PIDE LA COMPAÑÍA", (x + 0.8, y(alta) + 0.15), alto=0.08)
-    txt("A LOS TABLEROS: VER LA TABLA DE MEDIDORES" if cuantos else f"AL TABLERO {t.id}: {alimentacion(r, condiciones, True)}", (x + 0.15, piso - 0.24), alto=0.08)
+    txt("A LOS TABLEROS: VER LA TABLA DE MEDIDORES" if cuantos else f"AL TABLERO {unidades.rotulo(t.id)}: {alimentacion(r, condiciones, True)}", (x + 0.15, piso - 0.24), alto=0.08)
     txt(f"DEJAR {regla['sobrante_cm']} cm DE CABLE FUERA", (x + 0.8, y(alta) - 0.18), alto=0.08)
     # La guía lo muestra junto al medidor. El programa pone el principal en el tablero: decide el profesional.
     linea((x - 0.25, y(medidor) - 0.6), (x + 0.25, y(medidor) - 0.6), (x + 0.25, y(medidor) - 1), (x - 0.25, y(medidor) - 1), cerrar=True)

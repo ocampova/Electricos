@@ -21,7 +21,7 @@ DE_FACHADA = ("toma-exterior", "medidor")
 
 class Operacion(Modelo):
     accion: Literal["agregar", "mover", "eliminar", "cambiar"]
-    id: Id | None = Field(default=None, max_length=60, description="El dispositivo. T1 es el tablero principal, que solo se puede mover. T2 y los siguientes son de otras plantas. En un edificio, TA es el del apartamento A y TSC el de áreas comunes. En «agregar» puede ser un nombre temporal que empiece con «n».")
+    id: Id | None = Field(default=None, max_length=60, description="El dispositivo. T1 es el tablero principal, que solo se puede mover. T2 y los siguientes son de otras plantas. En una casa la persona los conoce como TA, TB…: es el «nombre» de cada tablero. En un edificio, TA es el del apartamento A y TSC el de áreas comunes. En «agregar» puede ser un nombre temporal que empiece con «n».")
     tipo: str | None = Field(default=None, max_length=40, description="Solo en agregar y cambiar.")
     nivel_id: Id | None = Field(default=None, description="La planta. Solo hace falta si hay varias.")
     # MCP entrega listas ya leídas de JSON; el contrato estricto usa tuplas.

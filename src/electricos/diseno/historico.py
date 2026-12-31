@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from shapely import Point, Polygon
 from shapely.affinity import translate
 
+from electricos import unidades
 from electricos.diseno.asentar import otro_tablero
 from electricos.diseno.catalogo import catalogo, clase
 from electricos.diseno.criterios import CERCA, Casa
@@ -215,7 +216,8 @@ def circuitos_de_luz(lectura: LecturaElectrica, tipos: list[str | None], luces: 
 def _tableros(p: Proyecto, puestos: list) -> list[Tablero]:
     """Los tableros del plano con el id que traen; si no traen, el de más abajo es el principal."""
     abajo = {n.id: i for i, n in enumerate(p.niveles)}
-    vistos = sorted((x for x in puestos if x[0] == "tablero"), key=lambda x: (x[6] != p.tableros[0].id, abajo[x[1].id]))
+    principal = p.tableros[0].id, unidades.rotulo(p.tableros[0].id)  # los planos de antes decían T1
+    vistos = sorted((x for x in puestos if x[0] == "tablero"), key=lambda x: (x[6] not in principal, abajo[x[1].id]))
     if not vistos:
         return [p.tableros[0].model_copy(update={"posicion": None})]
     (_, n, _, q, giro, *_), *otros = vistos

@@ -10,6 +10,11 @@ export const COMUN = "SC";
 export const nombreUnidad = (u: string) => (u === COMUN ? "Áreas comunes" : `Apartamento ${u}`);
 /** El apartamento de un tablero o un circuito: TA y CA3 son del A. Null en una casa. */
 export const unidadDe = (id: string) => /^[TC](SC|[A-Z])\d*$/.exec(id)?.[1] ?? null;
+/** Como se escribe un tablero: TA y TB los de una casa, que por dentro son T1 y T2. */
+export const rotulo = (id: string) => {
+  const n = Number(/^T([1-9]\d*)$/.exec(id)?.[1] ?? 0);
+  return n >= 1 && n <= 26 ? `T${String.fromCharCode(64 + n)}` : id;
+};
 /** Los apartamentos en uso, y al final las áreas comunes. Vacío en una casa. */
 export const unidadesDe = (recintos: { unidad: string | null }[]) =>
   [...new Set(recintos.flatMap((x) => x.unidad ?? []))].sort((a, b) => Number(a === COMUN) - Number(b === COMUN) || a.localeCompare(b));
