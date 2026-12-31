@@ -4,10 +4,10 @@ import statistics
 from dataclasses import dataclass
 
 from electricos import unidades
-from electricos.calc.motor import SIN_CARGA, SIN_NEUTRO, Motor
+from electricos.calc.motor import PLACA, SIN_CARGA, SIN_NEUTRO, Motor
 from electricos.calc.base import con_supuestos
 from electricos.calc.reglas import NORMA, cargar
-from electricos.diseno.asentar import espacios
+from electricos.diseno.asentar import SUPUESTA, espacios
 from electricos.diseno.catalogo import catalogo
 from electricos.diseno.edificio import de_dispositivo, es_edificio
 
@@ -102,10 +102,10 @@ def de_circuitos(p, condiciones, t=None) -> list[list[str]]:
         especial = " + ".join([*(["AFCI"] if _v(r.falla_arco) else []), *(["GFCI"] if c.id in gfci else [])]) or "-"
         va = c.carga_w.valor and condiciones.factor_potencia.valor and c.carga_w.valor / condiciones.factor_potencia.valor
         filas.append([
-            "-".join(map(str, c.posiciones)), c.id, c.descripcion.upper(), "SIN CÁLCULO" if c.uso == "bano" else numero(va), str(c.volts), "".join(c.fases),
+            "-".join(map(str, c.posiciones)), c.id, c.descripcion.upper(), "SIN CÁLCULO" if c.uso == "bano" and not va else numero(va), str(c.volts), "".join(c.fases),
             str(len(c.fases)), numero(_v(r.interruptor_a)), calibre(_v(r.calibre_fase)), calibre(_v(r.calibre_neutro)), calibre(_v(r.calibre_tierra)),
             condiciones.aislamiento.valor or REVISAR, tubo(r, condiciones),
-            numero(c.longitud_m.valor, 1), "-" if c.uso == "bano" else numero(_v(r.caida_pct), 2), especial])
+            numero(c.longitud_m.valor, 1), "-" if c.uso == "bano" and not va else numero(_v(r.caida_pct), 2), especial])
     return filas
 
 
@@ -223,7 +223,12 @@ def del_tablero(p, condiciones, t=None) -> list[tuple[str, str]]:
             ("CARGA CONECTADA / DEMANDADA", f"{numero(total and fp and total / fp)} / {numero(demanda and fp and demanda / fp)} VA"),
             ("FACTOR DE DEMANDA / DE POTENCIA", f"{numero(demanda / total if demanda and total else None, 2)} / {numero(fp, 2)}"),
             ("CORRIENTE CONECTADA FASE A / B", f"{amperios('A')} / {amperios('B')} A"), ("CORRIENTE DEMANDADA", f"{numero(_v(r.corriente_a), 1)} A"),
-            ("CORTOCIRCUITO DISPONIBLE", f"{numero(icc)} A" if icc else REVISAR)]
+            ("CORTOCIRCUITO DISPONIBLE", cortocircuito(p, icc))]
+
+
+def cortocircuito(p, icc) -> str:
+    """Si la compañía no lo ha dado, se dice que es un supuesto."""
+    return f"{numero(icc)}{' A' if icc else ''}{'' if p.requisitos.servicio.corriente_cortocircuito_a.valor or not icc else ' (SUPUESTO)'}"
 
 
 def alimentacion(r, condiciones, principal: bool) -> str:
@@ -305,12 +310,18 @@ def simbologia(p) -> list[list[str]]:
     return filas
 
 
+def falta_algo(p) -> bool:
+    """Si algún resultado del cuadro quedó sin valor."""
+    sin_carga = {c.id for c in p.circuitos if c.uso in SIN_CARGA}
+    return any(x and x.valor is None for id_, r in (*p.resultados.tableros.items(), *p.resultados.circuitos.items()) if id_ not in sin_carga for _, x in r)
+
+
 def notas(p, condiciones, supuestos: list[str]) -> list[str]:
     llamados = {"material_conductor": "MATERIAL", "aislamiento": "AISLAMIENTO", "temperatura_ambiente_c": "TEMPERATURA", "canalizacion": "TUBO",
                "caida_maxima_pct": "CAÍDA MÁXIMA", "factor_potencia": "FACTOR DE POTENCIA"}
     lista = [f"SEGÚN EL CÓDIGO ELÉCTRICO DE COSTA RICA ({NORMA.edicion.upper()}) Y EL REGLAMENTO DEL CFIA.",
              "TODAS LAS REGLAS DE CÁLCULO ESTÁN EN BORRADOR HASTA QUE UN INGENIERO LAS APRUEBE.",
-             f"{REVISAR}: FALTA UN DATO O EL PROGRAMA NO PUEDE DECIDIRLO.",
+             *([f"{REVISAR}: FALTA UN DATO O EL PROGRAMA NO PUEDE DECIDIRLO."] if falta_algo(p) else []),
              f"CIRCUITOS CON CONDUCTORES DE {(condiciones.material_conductor.valor or REVISAR).upper()}. LAS LONGITUDES SE MIDIERON EN EL PLANO.",
              "GFCI: PROTECCIÓN DE FALLA A TIERRA. AFCI: PROTECCIÓN DE FALLA POR ARCO.",
              "LAS RAYAS SOBRE CADA TRAMO DE TUBERÍA SON SUS CONDUCTORES: FASES, NEUTRO, RETORNOS Y VIAJEROS DE LOS APAGADORES Y, CON SU SÍMBOLO EN LA PUNTA, LA TIERRA.",
@@ -320,6 +331,10 @@ def notas(p, condiciones, supuestos: list[str]) -> list[str]:
              "S.N.P.T.: ALTURA SOBRE EL NIVEL DE PISO TERMINADO, AL CENTRO DE LA CAJA."]
     lista.append("SIMBOLOGÍA: LOS AMPERIOS DE UN TOMACORRIENTE O APAGADOR SON SU CAPACIDAD; LOS DE UN EQUIPO FIJO, SU PROTECCIÓN. "
                  "LA CARGA DE LOS CIRCUITOS DE LUCES SALE DEL ÁREA, NO DE SUMAR LUMINARIAS.")
+    if (t := p.tableros[0]).longitud_alimentador_m.origen == SUPUESTA:
+        lista.append(f"LA CAÍDA DE TENSIÓN DE LA ACOMETIDA SE CALCULÓ A UNA DISTANCIA DE {numero(t.longitud_alimentador_m.valor)} m. SI LA REAL ES DISTINTA, SE DEBE RECALCULAR LA CAÍDA Y EL CABLE.")
+    if any(c.uso in PLACA for c in p.circuitos):
+        lista.append("AIRES ACONDICIONADOS Y MOTORES: SI LA PLACA DEL EQUIPO PIDE OTRA PROTECCIÓN, MANDA LA PLACA.")
     if es_edificio(p):
         lista += ["CADA APARTAMENTO Y LOS SERVICIOS COMUNES TIENEN SU MEDIDOR Y SU PROTECCIÓN EN EL PANEL DE MEDIDORES.",
                   "EN EL PLANO, TA/ 3 ES EL CIRCUITO DEL ESPACIO 3 DEL TABLERO TA. LOS TABLEROS IGUALES VAN EN UN SOLO CUADRO, CON LA MAYOR LONGITUD.",

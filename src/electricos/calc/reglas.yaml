@@ -34,8 +34,8 @@
 
 - id: motores
   articulo: 220.50, 430.22, 440.32
-  descripcion: El conductor de un motor o aire acondicionado lleva margen, y el mayor de ellos suma margen a la demanda. Su protección sale de la placa del equipo.
-  parametros: {factor: 1.25}
+  descripcion: El conductor de un motor o aire acondicionado lleva margen, y el mayor de ellos suma margen a la demanda. Su protección va entre ese margen y el tope, y nunca es menor que la usual. Manda la placa del equipo.
+  parametros: {factor: 1.25, proteccion_factor: 1.75, proteccion_min_a: 20}
 
 - id: demanda-general
   articulo: 220.42, 220.52
@@ -69,8 +69,8 @@
 
 - id: protecciones-normalizadas
   articulo: 240.4, 240.6(A)
-  descripcion: Se elige el interruptor normalizado que sigue a la corriente de diseño, y el conductor debe soportarlo.
-  parametros: {valores: [15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 225, 250, 300, 350, 400]}
+  descripcion: Se elige el interruptor normalizado que sigue a la corriente de diseño, y el conductor debe soportarlo. No está el de 35 A, que no se consigue en Costa Rica.
+  parametros: {valores: [15, 20, 25, 30, 40, 45, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 225, 250, 300, 350, 400]}
 
 - id: conductores-pequenos
   articulo: 240.4(D)
@@ -227,8 +227,8 @@
 
 - id: poder-corte
   articulo: "110.9"
-  descripcion: El equipo debe poder interrumpir la corriente de cortocircuito disponible donde se instala.
-  parametros: {}
+  descripcion: El equipo debe poder interrumpir la corriente de cortocircuito disponible donde se instala. Mientras la compañía eléctrica no la dé, se supone la que soportan los interruptores de vivienda más comunes.
+  parametros: {supuesta_a: 10000}
 
 - id: cortocircuito
   articulo: "110.9"
@@ -304,6 +304,27 @@
   articulo: Costumbre local
   descripcion: Los circuitos de 120 V de uso general llevan al menos 20 A y calibre 12, aunque la norma permita menos.
   parametros: {calibre: "12", interruptor_a: 20, usos: [iluminacion, general, humo, fijo, incluida, motor, climatizacion]}
+
+- id: criterio-calentador
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Si no se dice cuál es el calentador, su circuito queda listo para uno instantáneo.
+  parametros: {interruptor_a: 50}
+
+- id: criterio-bano
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Carga de los tomacorrientes de cada baño, para dimensionar su circuito. Ya está contada en los generales.
+  parametros: {va: 250}
+
+- id: criterio-acometida
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Longitud de la acometida mientras no se ubique el medidor. Si la real es otra, hay que recalcular la caída de tensión.
+  parametros: {longitud_m: 40}
 
 - id: criterio-circuitos
   norma: Criterio de diseño

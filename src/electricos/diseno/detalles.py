@@ -117,9 +117,9 @@ def acometida(z: Lienzo, p: Proyecto) -> None:
     txt(f"TUBO EXPUESTO {tubo_de(p, regla['tubo_expuesto'])}, O MAYOR SI LO PIDE LA COMPAÑÍA", (x + 0.8, y(alta) + 0.15), alto=0.08)
     txt("A LOS TABLEROS: VER LA TABLA DE MEDIDORES" if cuantos else f"AL TABLERO {unidades.rotulo(t.id)}: {alimentacion(r, condiciones, True)}", (x + 0.15, piso - 0.24), alto=0.08)
     txt(f"DEJAR {regla['sobrante_cm']} cm DE CABLE FUERA", (x + 0.8, y(alta) - 0.18), alto=0.08)
-    # La guía lo muestra junto al medidor. El programa pone el principal en el tablero: decide el profesional.
+    # Junto al medidor, como en los planos de la oficina y la guía de la compañía. El tablero lleva además el suyo.
     linea((x - 0.25, y(medidor) - 0.6), (x + 0.25, y(medidor) - 0.6), (x + 0.25, y(medidor) - 1), (x - 0.25, y(medidor) - 1), cerrar=True)
-    for i, s in enumerate(("MEDIO DE", "DESCONEXIÓN", f"EXTERIOR: {REVISAR}")):
+    for i, s in enumerate(("INTERRUPTOR", "PRINCIPAL", f"2P-{numero(r.interruptor_a.valor)}{' A' if r.interruptor_a.valor else ''}", "NEMA 3R")):
         txt(s, (x - 0.32, y(medidor) - 0.65 - 0.15 * i), TA.MIDDLE_RIGHT, 0.08)
     txt("D", (x, y(medidor) - 0.8), TA.MIDDLE_CENTER)
     # Telecomunicaciones

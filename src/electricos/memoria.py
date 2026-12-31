@@ -13,8 +13,9 @@ from docx.shared import Cm, Pt, RGBColor
 
 from electricos import unidades
 from electricos.calc.base import area_construida, con_supuestos
-from electricos.calc.motor import FIJOS, GENERALES, PLACA, SIN_CARGA, Motor, calcular, es_vivienda, minimo_del_tablero, ramas
+from electricos.calc.motor import BIEN, FIJOS, GENERALES, PLACA, SIN_CARGA, Motor, calcular, es_vivienda, minimo_del_tablero, ramas
 from electricos.calc.reglas import NORMA, cargar
+from electricos.diseno.asentar import SUPUESTA
 from electricos.diseno.croquis import filas as filas_de_ubicacion
 from electricos.diseno.cuadros import REVISAR, calibre, grupos, nombres, numero
 from electricos.diseno.edificio import es_edificio, unidad_de
@@ -176,13 +177,17 @@ def _tableros(p: Proyecto) -> list[tuple[Tablero, str]]:
 
 def _identificacion(h: Hoja, p: Proyecto, nombre: str, u: Ubicacion | None, aprobacion: dict | None) -> None:
     u = u or Ubicacion()
-    filas = [["Proyecto", nombre], ["Propietario", u.propietario or REVISAR], ["Cédula", u.cedula or REVISAR]]
-    filas += [[a.capitalize().replace("crtm05", "CRTM05"), b or REVISAR] for a, b in filas_de_ubicacion(u)]
+    filas = [["Proyecto", nombre], ["Propietario", u.propietario or ""], ["Cédula", u.cedula or ""]]
+    filas += [[a.capitalize().replace("crtm05", "CRTM05"), b or ""] for a, b in filas_de_ubicacion(u)]
     filas += [["Diseño", f"Revisión {p.revision}" + (f", aprobada en el programa por {aprobacion['nombre']} el {aprobacion['cuando'].astimezone(HORA):%d/%m/%Y}" if aprobacion else "")],
               ["Documento generado", f"{datetime.now(HORA):%d/%m/%Y}"], ["Profesional responsable", u.profesional or ""], ["Carné del CFIA", u.carne or ""], ["Firma", ""]]
     h.tabla([], filas, [5, 12.7], 10)
     h.parrafo("Este documento es un borrador hecho por un programa a partir del diseño. Lo revisa, lo completa y lo firma el profesional responsable. "
               f"Donde dice {REVISAR} falta un dato o el programa no puede decidir.")
+
+
+def supuesto_icc() -> int:
+    return cargar().valor("poder-corte", "supuesta_a")
 
 
 def _bases(h: Hoja, p: Proyecto, c, supuestos: list[str]) -> None:
@@ -201,7 +206,9 @@ def _bases(h: Hoja, p: Proyecto, c, supuestos: list[str]) -> None:
     filas.append(["Conductor de acometida y alimentadores", f"{material[:1].upper()}{material[1:]} {aislamiento}",
                   "Dato del proyecto" if propia else "El mismo de los circuitos"])
     icc = p.requisitos.servicio.corriente_cortocircuito_a.valor
-    filas.append(["Cortocircuito en el punto de entrega", f"{numero(icc)} A" if icc else REVISAR, "Dato de la compañía eléctrica" if icc else "Lo da la compañía eléctrica"])
+    filas.append(["Cortocircuito en el punto de entrega", f"{numero(icc or supuesto_icc())} A", "Dato de la compañía eléctrica" if icc else "Supuesto. Lo confirma la compañía eléctrica"])
+    if p.tableros[0].longitud_alimentador_m.origen == SUPUESTA:
+        filas.append(["Longitud de la acometida", f"{numero(p.tableros[0].longitud_alimentador_m.valor)} m", "Supuesta. Si es otra, se recalcula la caída"])
     h.tabla(["Dato", "Valor", "De dónde sale"], filas, [6, 5.7, 6], derecha=False)
 
 
@@ -281,7 +288,7 @@ def _conjunto(h: Hoja, p: Proyecto, m: Motor) -> None:
     h.parrafo("Las barras de cada tablero se conectan a una u otra fase de la acometida para que queden parejas. "
               f"Demanda por fase: A {numero(por_fase['A'])} W, B {numero(por_fase['B'])} W. Manda la fase {mayor}: "
               f"{numero(por_fase[mayor])} W ÷ ({volts} V × {numero(fp, 2)}) = {numero(_v(sale.corriente_a), 1)} A.")
-    h.parrafo(f"Protección principal: {numero(_v(sale.interruptor_a))} A. La compañía eléctrica define el punto de entrega y si hace falta un transformador: {REVISAR}.")
+    h.parrafo(f"Protección principal: {numero(_v(sale.interruptor_a))} A. La compañía eléctrica define el punto de entrega y si hace falta un transformador.")
 
 
 def _reducciones(m: Motor, circuitos, demandas) -> list[str]:
@@ -341,7 +348,7 @@ def _circuitos(h: Hoja, p: Proyecto, m: Motor) -> None:
             s, w = p.resultados.circuitos[c.id], c.carga_w.valor
             factor = r.valor("motores", "factor") if c.uso in PLACA else r.valor("carga-continua", "factor") if c.continua.valor else 1
             i = w / fp / c.volts if w and fp else None
-            sin = c.uso == "bano"
+            sin = c.uso == "bano" and not w
             filas.append([c.id, c.descripcion, "Sin cálculo" if sin else numero(w), str(c.volts), "" if sin else numero(i, 2), "" if sin else _pct(factor),
                           "" if sin else numero(i and i * factor, 2), f"{len(c.fases)}P-{numero(_v(s.interruptor_a))} A" if _v(s.interruptor_a) else REVISAR])
             fase, a, x = _v(s.calibre_fase), _v(s.interruptor_a), m.ramal
@@ -372,17 +379,18 @@ def _alimentadores(h: Hoja, p: Proyecto, m: Motor) -> None:
         h.parrafo(f"El conductor principal de una vivienda puede dimensionarse al {_pct(v.parametros['factor'])} de su protección (art. {v.articulo}): "
                   f"{a} A × {numero(v.parametros['factor'], 2)} = {numero(a * v.parametros['factor'], 1)} A.")
     h.parrafo("La tierra de la acometida es el conductor al electrodo y va fuera de su tubo. El tubo es el menor donde caben los conductores; "
-              f"la compañía eléctrica puede pedir uno mayor: {REVISAR}.")
+              "la compañía eléctrica puede pedir uno mayor.")
 
 
 def _cortocircuito(h: Hoja, p: Proyecto, m: Motor) -> None:
     h.titulo("5. Estudio de corrientes de cortocircuito")
-    disponible, v = p.requisitos.servicio.corriente_cortocircuito_a.valor, p.requisitos.servicio.volts_fase_fase
+    dado = p.requisitos.servicio.corriente_cortocircuito_a.valor
+    disponible, v = dado or supuesto_icc(), p.requisitos.servicio.volts_fase_fase
     h.parrafo(f"Falla entre fases en cada tablero: Icc = V ÷ √(Zf² + Rc²), con Zf = V ÷ Icc de la compañía y Rc la resistencia de ida y vuelta de los conductores a "
               f"{m.r.valor('cortocircuito', 'ambiente_c')} °C. No se resta la reactancia del cable ni la impedancia del interruptor, así que el valor real es menor.")
-    if not disponible:
-        h.parrafo(f"{REVISAR}. Falta la corriente de cortocircuito en el punto de entrega. La da la compañía eléctrica; al escribirla en «Equipos y datos eléctricos» "
-                  "esta sección sale completa.")
+    if not dado:
+        h.parrafo(f"La corriente en el punto de entrega la da la compañía eléctrica. Mientras tanto se suponen {numero(disponible)} A, lo que soportan los interruptores de vivienda más "
+                  "comunes. Si la compañía da un valor mayor, se escribe en «Equipos y datos eléctricos» y esta sección se recalcula.")
     ohmios, filas, sin_largo = {}, [], False
     for t in _en_orden(p.tableros):
         fase, metros, x = _v(p.resultados.tableros[t.id].calibre_fase), t.longitud_alimentador_m.valor, m.acometida
@@ -390,16 +398,15 @@ def _cortocircuito(h: Hoja, p: Proyecto, m: Motor) -> None:
         sin_largo = sin_largo or not propio
         ohmios[t.id] = ohmios.get(t.alimentado_por, 0.0) + propio
         filas.append([unidades.rotulo(t.id), calibre(fase), numero(metros, 1), numero(ohmios[t.id], 4) if propio else REVISAR,
-                      numero(m.cortocircuito(disponible, ohmios[t.id])) if disponible else REVISAR])
-    if disponible:
-        filas.insert(0, ["Punto de entrega", "", "", "", numero(disponible)])
-        h.parrafo(f"Zf = {v} V ÷ {numero(disponible)} A = {numero(v / disponible, 4)} Ω.")
+                      numero(m.cortocircuito(disponible, ohmios[t.id]))])
+    filas.insert(0, ["Punto de entrega", "", "", "", numero(disponible)])
+    h.parrafo(f"Zf = {v} V ÷ {numero(disponible)} A = {numero(v / disponible, 4)} Ω.")
     h.tabla(["Lugar", "Conductor", "L (m)", "Rc acumulada (Ω)", "Icc (A)"], filas, [4, 3.6, 2.6, 4, 3.5])
     if sin_largo:
         h.parrafo("Donde falta la longitud no se resta nada: se usa la corriente del punto anterior, que es mayor.")
     h.parrafo("El poder de corte de cada interruptor debe ser igual o mayor que la corriente de su tablero (art. 110.9). El plano muestra en todos los tableros el valor del punto de "
               "entrega, que es el mayor. Cerca del transformador la falla entre fase y neutro puede superar a la de fases: "
-              f"{REVISAR} con el dato de la compañía.")
+              "se comprueba con el dato de la compañía.")
 
 
 def _en_orden(tableros: list[Tablero]) -> list[Tablero]:
@@ -428,7 +435,7 @@ def _coordinacion(h: Hoja, p: Proyecto) -> None:
                       f"{REVISAR}: falta la protección de {sin}" if sin else REVISAR if not arriba or not a else
                       "Escalonada. Falta comparar las curvas" if arriba > a else f"{REVISAR}: no es mayor que la que protege"])
     h.tabla(["Tablero", "Protección", "La mayor que sale de él", "Protección", "Resultado"], filas, [1.8, 2.3, 5.4, 2.3, 5.9])
-    h.parrafo(f"Que estén escalonadas no basta para que haya selectividad en un cortocircuito. Eso se comprueba con las curvas de tiempo y corriente de la marca que se instale: {REVISAR}.")
+    h.parrafo("Que estén escalonadas no basta para que haya selectividad en un cortocircuito. Eso se comprueba con las curvas de tiempo y corriente de la marca que se instale.")
 
 
 def _pendientes(h: Hoja, p: Proyecto) -> None:
@@ -438,7 +445,7 @@ def _pendientes(h: Hoja, p: Proyecto) -> None:
     caidas = [v for v in p.validaciones if v.regla_id == "caida-tension"]
     otras = [v for v in p.validaciones if v.regla_id != "caida-tension"]
     h.tabla(["Artículo", "Qué se comprobó", "Resultado"],
-            [list(x) for x in dict.fromkeys((_articulo(reglas[v.regla_id]), f"{reglas[v.regla_id].descripcion} {v.motivo}.", dice[v.resultado]) for v in otras)], [3.2, 12, 2.5])
+            [list(x) for x in dict.fromkeys((_articulo(reglas[v.regla_id]), f"{reglas[v.regla_id].descripcion} {v.motivo}.", "Sin problemas" if v.resultado == "revisar" and v.motivo in BIEN else dice[v.resultado]) for v in otras)], [3.2, 12, 2.5])
     if pasados := [v.objeto_id for v in caidas if v.resultado == "no_cumple"]:
         h.parrafo(f"Pasan de la caída máxima: {', '.join(map(unidades.rotulo, pasados))}.")
     faltas: dict[str, list[str]] = {}

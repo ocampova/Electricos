@@ -85,7 +85,7 @@ def revisar(p) -> list[dict]:
                 nota("sin-luz", f"Falta una luz en {donde}", r.id, nivel=r.nivel_id, regla="iluminacion-minima")
             elif not {d.id for d in luces} & controladas:
                 nota("sin-apagador", f"Ningún apagador enciende la luz de {donde}", r.id, nivel=r.nivel_id, regla="iluminacion-minima")
-        if tipo == "cocina":
+        if tipo == "cocina" and not {m.tipo for m in p.muebles if m.recinto_id == r.id} >= {"cocina", "fregadero"}:
             nota("encimera", "La encimera se supuso junto a la cocina y el fregadero. Compruebe esos tomacorrientes", r.id, nivel=r.nivel_id,
                  regla="tomas-encimera", cumple=None)
 
@@ -106,7 +106,8 @@ def revisar(p) -> list[dict]:
             exteriores = [d for d in suyos if d.tipo == "toma-exterior"]
             if len({round(d.rotacion_grados / 90) % 4 for d in exteriores}) < lugares["exteriores"]:
                 nota("exteriores", "Falta un tomacorriente exterior al frente y otro atrás", regla="tomas-lugares")
-        if not any(r.tipo.valor == "cuarto-pilas" for r in recintos):
+        de_ropa = {c.id for c in p.circuitos if c.uso == "lavanderia"}
+        if not any(r.tipo.valor == "cuarto-pilas" for r in recintos) and not any(d.circuito_id in de_ropa for d in suyos):
             sin_pilas.append(u)
         for codigo, texto in (("caja-telecom", "Falta la entrada de telecomunicaciones"), ("telecom", "Falta una salida de telecomunicaciones")):
             if not any(d.tipo == codigo for d in suyos):
@@ -123,9 +124,8 @@ def revisar(p) -> list[dict]:
         r = t.id != unidades.PANEL and recinto_de(t.posicion, [r for r in p.recintos if r.nivel_id == t.nivel_id])
         if r and r.tipo.valor in reglas.valor("ubicacion-tablero", "prohibidos"):
             nota("tablero-prohibido", f"El tablero {unidades.rotulo(t.id) if len(p.tableros) > 1 else ''}".strip() + f" no puede ir en {NOMBRES[r.tipo.valor]}", t.id, nivel=t.nivel_id, regla="ubicacion-tablero")
-        if t.alimentado_por is None and not any(d.tipo == "medidor" for d in p.dispositivos):
-            nota("sin-medidor", "Ubique el panel de medidores: ahí empieza el cable de cada apartamento" if edificio
-                 else "Ubique el medidor para calcular la caída de tensión de la acometida", nivel=t.nivel_id)
+        if edificio and t.alimentado_por is None and not any(d.tipo == "medidor" for d in p.dispositivos):
+            nota("sin-medidor", "Ubique el panel de medidores: ahí empieza el cable de cada apartamento", nivel=t.nivel_id)
     if len(p.niveles) > 1:
         nota("plantas", "Entre plantas se supone que las esquinas de los planos coinciden. Compruebe las longitudes de los circuitos")
     return lista

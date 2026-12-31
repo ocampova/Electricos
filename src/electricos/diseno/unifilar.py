@@ -32,7 +32,7 @@ from electricos import unidades
 from electricos.calc.base import con_supuestos
 from electricos.calc.reglas import cargar
 from electricos.diseno.asentar import espacios
-from electricos.diseno.cuadros import REVISAR, acometida, calibre, corto, nombres, numero, tubo
+from electricos.diseno.cuadros import REVISAR, acometida, calibre, corto, cortocircuito, nombres, numero, tubo
 from electricos.diseno.lienzo import Lienzo
 from electricos.modelo import Proyecto
 
@@ -107,7 +107,7 @@ class _Dibujo:
         amperios = _v(r.interruptor_a)
         txt(f"PRINCIPAL 2P-{numero(amperios)}{' A' if amperios else ''}", (x + 0.35, -2.3))
         corte = _v(r.capacidad_interruptiva_a)
-        txt(f"CORTOCIRCUITO DISPONIBLE {numero(corte)}{' A' if corte else ''}", (x + 0.35, -2.5))
+        txt(f"CORTOCIRCUITO DISPONIBLE {cortocircuito(self.p, corte)}", (x + 0.35, -2.5))
         linea((x, -2.6), (x, -3), grosor=50)
         # Neutro y tierra se unen en el principal y van al electrodo
         linea((x, -1.95), (x - 1.8, -1.95), (x - 1.8, -2.5))
@@ -173,7 +173,7 @@ class _Dibujo:
         for c in sorted((c for c in p.circuitos if c.tablero_id == t.id), key=lambda c: c.posiciones):
             q = p.resultados.circuitos[c.id]
             a = _v(q.interruptor_a)
-            carga = "" if c.uso == "bano" else f"{numero(c.carga_w.valor)} W, "
+            carga = "" if c.uso == "bano" and not c.carga_w.valor else f"{numero(c.carga_w.valor)} W, "
             lineas.append((c.fases, f"{len(c.fases)}P-{numero(a)}{' A' if a else ''}{' AFCI' if _v(q.falla_arco) else ''}",
                            f"{nombre(c.id)}  {c.descripcion.upper()}", f"{carga}{self.conductores(q, c.fases)}, TUBO {tubo(q, self.condiciones)}"))
         for k, x in enumerate(lineas):

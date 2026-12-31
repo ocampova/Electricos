@@ -98,7 +98,7 @@ def test_solo_se_aprueba_con_reglas_y_datos_firmes():
 
 @pytest.mark.parametrize("w,volts,continua,esperado", [
     (1800, 120, False, (15.0, 15, "14")), (1920, 120, False, (16.0, 20, "12")), (1920, 120, True, (16.0, 20, "12")),
-    (4500, 240, True, (18.75, 25, "10")), (8000, 240, False, (33.33, 35, "8")), (12000, 240, False, (50.0, 50, "6")),
+    (4500, 240, True, (18.75, 25, "10")), (8000, 240, False, (33.33, 40, "8")), (12000, 240, False, (50.0, 50, "6")),
     (24000, 240, False, (100.0, 100, "1")), (26400, 240, False, (110.0, 110, "2")), (36000, 240, False, (150.0, 150, "1/0"))])
 def test_ramales(w, volts, continua, esperado):
     """100 A usa la columna de 60 °C y por eso pide más cobre que 110 A con la de 75 °C."""
@@ -139,6 +139,24 @@ def test_neutro_conductores_y_tubo():
     assert uno(circuito(), canalizacion="ENT")["tubo"] is None
 
 
+def test_proteccion_de_aires_y_motores():
+    """La mayor sin pasar de 1,75 veces la corriente, como el minisplit de los ejemplos, y nunca un interruptor que no se consigue."""
+    def protege(w, uso="climatizacion"):
+        r = calcular(servicio(), condiciones(), [tablero()], [circuito(w=w, volts=240, uso=uso)])[0].circuitos["C1"]
+        return r.interruptor_a.valor, r.calibre_fase.valor
+    assert protege(1100.0) == (20, "12") and protege(4800.0, "motor") == (30, "10")
+    assert protege(24_000.0)[0] == 175
+    assert 35 not in reglas.cargar().valor("protecciones-normalizadas", "valores")
+
+
+def test_calentador_sin_definir():
+    """Queda listo para uno instantáneo. Si se dijo cuál es, manda su placa."""
+    c = circuito(w=6000.0, volts=240, uso="calentador")
+    dicho = c.model_copy(update={"equipo_id": "e1"})
+    a, b = (calcular(servicio(), condiciones(), [tablero()], [x])[0].circuitos["C1"] for x in (c, dicho))
+    assert (a.interruptor_a.valor, a.calibre_fase.valor) == (50, "6") and b.interruptor_a.valor < 50
+
+
 def test_lo_que_falta_no_se_inventa():
     r = calcular(servicio(), condiciones(material_conductor="plata"), [tablero()], [circuito()])[0].circuitos["C1"]
     assert r.interruptor_a.valor == 15 and r.calibre_fase.valor is None and "plata" in r.calibre_fase.motivo
@@ -146,7 +164,7 @@ def test_lo_que_falta_no_se_inventa():
     t = calcular(servicio(), condiciones(), [tablero()], [circuito(), circuito("C2", w=None)])[0].tableros["T1"]
     assert t.demanda_w.valor is None and "C2" in t.demanda_w.motivo and t.interruptor_a.valor is None
     r = calcular(servicio(), condiciones(), [tablero()], [circuito(w=3000.0, volts=240, uso="climatizacion")])[0].circuitos["C1"]
-    assert r.interruptor_a.valor is None and "placa" in r.interruptor_a.motivo and r.calibre_fase.valor == "12"
+    assert (r.interruptor_a.valor, r.calibre_fase.valor) == (20, "12")
     assert calcular(servicio(), condiciones(), [tablero()], [circuito(w=99000.0, volts=240)])[0].circuitos["C1"].interruptor_a.valor is None
 
 

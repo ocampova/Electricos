@@ -112,7 +112,7 @@ def _contrato(v: Vista, nivel: str) -> Extraccion:
         id_ = f"{nivel}-r{i}"
         formas.append((id_, r.poligono))
         uno = len(r.tipos) == 1
-        origen = "texto del plano" if uno else "varios nombres: " + ", ".join(r.tipos) if r.tipos else "sin nombre"
+        origen = "texto del plano" if uno else VARIOS + ", ".join(r.tipos) if r.tipos else "sin nombre"
         estado = "detectado" if uno else "revisar"
         e.recintos.append(Recinto(
             id=id_, nivel_id=nivel, poligono=[_punto(p) for p in r.poligono.exterior.coords[:-1]],
@@ -142,6 +142,7 @@ def _contrato(v: Vista, nivel: str) -> Extraccion:
     return e
 
 
+VARIOS = "varios nombres: "
 # Qué cuarto es por lo que tiene adentro.
 POR_MUEBLE = {"inodoro": "bano", "ducha": "bano", "cama": "dormitorio", "lavadora": "cuarto-pilas", "secadora": "cuarto-pilas", "pila": "cuarto-pilas",
               "cocina": "cocina", "refrigeradora": "cocina", "vehiculo": "cochera", "comedor": "comedor", "sofa": "sala",
@@ -205,12 +206,13 @@ def _tiene_cama(cuarto: Polygon, rayas: list) -> bool:
 
 
 def _deducir(e: Extraccion, v: Vista, pistas: list[tuple[str, tuple[float, float]]]) -> None:
-    """Nombra los cuartos sin rótulo cuando lo que tienen adentro no deja duda."""
+    """Nombra los cuartos sin rótulo, o con varios, cuando lo que tienen adentro no deja duda."""
     for i, r in enumerate(e.recintos):
-        if r.tipo.valor or r.tipo.origen != "sin nombre":
+        rotulos = set(r.tipo.origen.removeprefix(VARIOS).split(", ")) if r.tipo.origen.startswith(VARIOS) else set()
+        if r.tipo.valor or not rotulos and r.tipo.origen != "sin nombre":
             continue
         forma = Polygon(r.poligono)
-        votos = {POR_MUEBLE[m.tipo] for m in e.muebles if m.recinto_id == r.id and m.tipo in POR_MUEBLE}
+        votos = {POR_MUEBLE[m.tipo] for m in e.muebles if m.recinto_id == r.id and m.tipo in POR_MUEBLE} | rotulos
         votos |= {t for t, q in pistas if forma.buffer(0.1).contains(shapely.Point(q))}
         if votos <= {"closet"} and _tiene_cama(forma, v.rayas):
             votos.add("dormitorio")

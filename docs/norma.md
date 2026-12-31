@@ -53,9 +53,10 @@ aprobar cada regla.
 | Aluminio: tierra de 100 A (#6) y 200 A (#4), y electrodo hasta 3/0 | Coinciden |
 | Aluminio: ampacidad, resistencia, calibres pequeños, resto de tierra y electrodo; áreas del XHHW-2 | **Sin segunda fuente.** Cumplen la relación física entre resistencia y área |
 | Altura del medidor (1,75 a 2 m) y de la conduleta (3 m), tubo expuesto metálico | Leído en la guía de Coopeguanacaste de 2024, que remite a la norma AR-NT-SUINAC de ARESEP. No leí esa norma ni las guías de otras compañías |
+| Protección de aires y motores (hasta 1,75 veces su corriente) y cortocircuito supuesto de 10 000 A | Sin segunda fuente. Manda la placa del equipo y el dato de la compañía |
 | Tubo PVC enterrado: 0,45 m en la casa, 0,60 m bajo calle | Coincide con resúmenes técnicos |
 | Cinta de aviso 0,30 m sobre el tubo de la acometida | Sin segunda fuente |
-| Tamaño del tablero, supresor, telecomunicaciones, medidas de la zanja, watts de luminarias y amperios de aparatos | Criterio de diseño, no norma |
+| Tamaño del tablero, supresor, telecomunicaciones, medidas de la zanja, longitud supuesta de la acometida, carga de los baños, circuito del calentador, watts de luminarias y amperios de aparatos | Criterio de diseño, no norma |
 | Detectores de humo: ubicación y distancias | Sin segunda fuente. No confirmé que sean obligatorios en Costa Rica, ni en qué viviendas |
 | Cocinas de varios apartamentos: 17 kW para cuatro, 20 para cinco, 21 para seis; factores de secadoras | Coinciden. Sin segunda fuente: 8, 11 y 14 kW para una a tres cocinas |
 | Reducción del alimentador de un apartamento, supresor en cada tablero, altura de los medidores agrupados | Sin segunda fuente |

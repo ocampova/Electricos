@@ -88,7 +88,7 @@ falta aprobar de nuevo.
 
 ## Limitaciones
 
-- El medidor lo ubica la persona. Sin él, la longitud y la caída de la acometida quedan en `REVISAR`.
+- El medidor lo ubica la persona. Sin él, la longitud y la caída de la acometida se calculan a 40 m, con una nota en el plano.
 - Una planta alta grande lleva su propio tablero. Para varios apartamentos, vea [edificios](edificios.md).
 - A la caja del apagador no se le cuenta el neutro. Hay que agregarlo si es inteligente; el plano lo dice en una nota.
 - Las letras de los apagadores solo salen en el plano, no en el editor.

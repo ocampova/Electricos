@@ -187,7 +187,7 @@ export function Ubicacion({ p, cargar, fallo }: { p: Proyecto; cargar: () => Pro
       <form onSubmit={guardar}>
         <section>
           <h2>Cajetín</h2>
-          <p className="menor">Va a la derecha de todas las láminas. Lo que deje vacío sale como REVISAR; el profesional sale en blanco.</p>
+          <p className="menor">Va a la derecha de todas las láminas. Lo que deje vacío sale en blanco, para llenarlo a mano.</p>
           <div className="campos">
             {texto("obra", "Proyecto", 200)}
             {texto("propietario", "Propietario", 120)}

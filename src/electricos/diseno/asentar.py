@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 from electricos import unidades
 from electricos.calc.base import circuitos_base, circuitos_comunes, con_supuestos
-from electricos.calc.motor import calcular
+from electricos.calc.motor import BIEN, calcular
 from electricos.calc.reglas import Reglas, cargar
 from electricos.diseno.catalogo import CON_CIRCUITO, catalogo, clase
 from electricos.diseno.edificio import devolver, es_apartamento, es_edificio, panel, recortar
@@ -18,6 +18,7 @@ from electricos.modelo import (Circuito, Dato, Dispositivo, Positivo, Punto, Res
 CIELO = 2.6  # m: altura habitual por donde suben y bajan los tubos
 PLANTA = 3.0  # m entre una planta y la siguiente
 TABLERO = "tablero"
+SUPUESTA = "distancia supuesta hasta el medidor"  # de dónde sale la longitud de la acometida si no está ubicado
 
 
 def con_diseno(campos: dict) -> bool:
@@ -156,7 +157,7 @@ def _longitudes(p) -> None:
     p.circuitos = [c.model_copy(update={"longitud_m": medida(
         max((sube + m + max(CIELO - alturas[i], 0) for _, i, m in tramos[c.id]), default=None) if c.id in tramos else None,
         "se conoce al ubicar los dispositivos")}) for c in p.circuitos]
-    medidor = next((d for d in p.dispositivos if d.tipo == "medidor"), None)
+    medidor, supuesta = next((d for d in p.dispositivos if d.tipo == "medidor"), None), cargar().valor("criterio-acometida", "longitud_m")
 
     piso = {n.id: i for i, n in enumerate(p.niveles)}
     por_id = {t.id: t for t in p.tableros}
@@ -165,12 +166,16 @@ def _longitudes(p) -> None:
         if t.alimentado_por:
             de = por_id[t.alimentado_por]
             return _recto(t.posicion, de.posicion) + PLANTA * abs(piso[t.nivel_id] - piso[de.nivel_id]) + 2 * sube if t.posicion and de.posicion else None
-        if t.id == unidades.PANEL or not (medidor and t.posicion):
+        if t.id == unidades.PANEL or t.posicion and not medidor:
+            return supuesta
+        if not t.posicion:
             return None
         return _recto(t.posicion, medidor.posicion) + sube + CIELO - altura(medidor)
-    p.tableros = [t.model_copy(update={"longitud_alimentador_m": medida(
-        alimentador(t), "el punto de entrega lo define la compañía eléctrica" if t.id == unidades.PANEL else "falta ubicar el tablero principal" if t.alimentado_por not in (None, unidades.PANEL)
-        else "falta ubicar el medidor")}) for t in p.tableros]
+
+    def dato(t: Tablero) -> Dato:
+        d = medida(alimentador(t), "falta ubicar el tablero principal")
+        return d.model_copy(update={"origen": SUPUESTA}) if t.alimentado_por is None and d.valor and (t.id == unidades.PANEL or not medidor) else d
+    p.tableros = [t.model_copy(update={"longitud_alimentador_m": dato(t)}) for t in p.tableros]
 
 
 def necesita_gfci(p, d: Dispositivo, reglas: Reglas) -> bool:
@@ -287,5 +292,5 @@ def _ubicacion(p, reglas: Reglas, hallazgos: list[dict]) -> list:
         malos = [h for h in hallazgos if h["regla"] == id_]
         lista += [reglas.validar(id_, h["objetos"][0] if h["objetos"] else t, h["cumple"], h["texto"]) for h in malos]
         if not malos:
-            lista.append(reglas.validar(id_, t, True, "El programa no encontró problemas"))
+            lista.append(reglas.validar(id_, t, True, BIEN[0]))
     return lista

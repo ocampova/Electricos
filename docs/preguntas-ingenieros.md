@@ -6,7 +6,6 @@ Marcadas por la fase que bloquean. Lo que no tenga respuesta sale como `revisar`
 
 1. ¿Pueden guardar los planos de sus clientes en un servidor externo (Railway)? ¿Necesitan permiso del cliente?
 2. ¿Cuántos pares arquitectónico/eléctrico hay? ¿Cuáles 5 se reservan para la evaluación final?
-3. ¿Qué versión de AutoCAD usan? ¿Pueden exportar a DXF mientras se define la conversión de DWG?
 4. ¿Cada archivo trae una planta, varios niveles o varias láminas? ¿Usan referencias externas?
 
 ## Antes de la fase 2
@@ -47,20 +46,13 @@ falla y dice qué falta.
 Nada de esto detiene el trabajo: hay un valor habitual en uso.
 
 16. ¿Prefieren la arquitectura copiada en el archivo eléctrico o como referencia externa?
-17. Las alturas y separaciones se tomaron de un proyecto de apartamentos. ¿Cuáles cambian en una casa?
 18. ¿Cuántas horas toma hoy un plano eléctrico de vivienda, hecho a mano?
-19. ¿Cuántas salidas de luces ponen como máximo en un circuito? Hoy sale un circuito por cada 60 m² de cada planta, unas 15 salidas, hasta que el programa lo aprenda de sus planos.
 20. ¿Desde qué tamaño ponen un tablero en la planta alta, y con qué interruptor lo alimentan? Hoy es desde 60 m² y con 60 A como mínimo.
 21. ¿Suman la caída de tensión del alimentador del segundo tablero con la de sus circuitos? Hoy cada tramo se compara por aparte con el máximo.
 22. ¿Usan una plantilla propia de memoria de cálculo? La del programa sigue el orden del art. 32 del reglamento.
 23. Cerca del transformador la falla entre fase y neutro puede ser mayor que entre fases. ¿Qué valor les da la compañía eléctrica, y cómo lo usan?
 24. ¿Qué marca de interruptores instalan normalmente? Con sus curvas se podría completar la coordinación.
 25. ¿Qué diámetro mínimo de tubo de acometida les pide cada compañía eléctrica? Hoy sale el menor donde caben los conductores.
-26. ¿Qué tamaños de tablero usan y cuántos espacios dejan libres? Hoy es el menor de 12, 16, 20, 24, 30, 32, 40 o 42 que deje un 20 % libre.
-27. ¿Está bien el supresor con interruptor de 2 polos y 30 A, y cable calibre 8?
-28. ¿Qué cables y tubos ponen en cada salida de telecomunicaciones? Hoy son dos UTP categoría 6, y un coaxial si hay televisor, en tubo de 3/4".
-29. ¿Ponen un interruptor o medio de desconexión exterior junto al medidor? La guía de Coopeguanacaste lo muestra. Hoy el principal va solo en el tablero y el detalle dice `REVISAR`.
-30. ¿Qué luminarias usan normalmente? Hoy la simbología pone LED de 12 W en el cielo y de 15 W en pared, y aparatos de 15 A.
 31. ¿Qué medidas de zanja usan? Hoy son 0,50 m sobre el tubo, 0,30 m hasta el de telecomunicaciones y relleno compactado al 90 %.
 32. ¿Reducen el alimentador de cada apartamento al 83 %, como en la acometida de una casa? Hoy sí: cobre 4 AWG para 100 A.
 33. En un edificio, ¿ponen el supresor en cada tablero o en el panel de medidores? Hoy va en cada tablero.
@@ -68,3 +60,21 @@ Nada de esto detiene el trabajo: hay un valor habitual en uso.
 35. ¿A qué altura pide cada compañía los medidores agrupados? Hoy el centro va de 0,80 a 2,00 m.
 36. ¿El tablero de áreas comunes lleva también 100 A? Su carga suele ser mucho menor.
 37. ¿Exigen detector o alarma en pasillos y gradas comunes, y cada cuánto ponen lámparas de emergencia? Hoy solo hay lámparas, cada 10 m como máximo.
+
+## Ya respondidas
+
+Salen de sus planos de ejemplo o de lo que nos dijeron. El programa sigue estos valores.
+
+| Tema | Respuesta |
+|---|---|
+| Archivos | DWG y DXF |
+| Interruptores | No hay de 35 A. Cocina 2P-40 A con cable 8; secadora 2P-30 con 10; calentador 2P-50 con 6; minisplit de 12 000 BTU 2P-20 con 12; circuitos de 120 V con 20 A y 12 |
+| Acometida | La caída se calcula a 40 m, con una nota para recalcular si la distancia es otra. Un ejemplo usa 25 m y otro 30 m |
+| Desconexión exterior | Interruptor principal 2P-100 A junto al medidor, en caja NEMA 3R |
+| Baños | 250 W cada uno |
+| Alturas | Apagadores 1,10 m; tomacorrientes 0,30 y 1,20 m; cocina, horno y secadora 0,60 m; luz de pared 2,25 m |
+| Tablero y supresor | De 24, 32 o 42 polos. Supresor 2P-30 A con cable 8 |
+| Aparatos y luces | Aparatos de 15 A; luces LED de 12 W empotradas y de 15 W en pared |
+| Telecomunicaciones | RJ45, UTP categoría 6 |
+| Nombre del tablero | TA |
+| Láminas | Luces y tomacorrientes en plantas separadas |

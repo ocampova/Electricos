@@ -138,6 +138,12 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 127 | Eliminar un proyecto lo oculta y se puede recuperar; uno entregado hay que reabrirlo antes | Las revisiones y la auditoría no admiten borrados, y un error no debe costar un proyecto |
 | 128 | Cambiar un plano o reiniciar quita sus cuartos y la instalación, y conserva el cajetín, la ubicación y los datos eléctricos | Los cuartos salen del plano; lo demás es de la casa. La instalación es de toda la casa, así que se propone otra vez |
 | 129 | Las luces y los tomacorrientes van en dos plantas separadas dentro del modelo, la segunda sobre una copia de la arquitectura (cambia la 56) | Encimados no se leen al abrir el archivo, y la oficina los dibuja uno al lado del otro. Los dos salen de la misma revisión, así que no se contradicen |
+| 130 | No se usa el interruptor de 35 A: después del de 30 va el de 40 | No se consigue en Costa Rica, según la oficina |
+| 131 | Lo que los planos de ejemplo ya definen se usa como valor, no como `REVISAR`: acometida a 40 m, principal 2P en caja NEMA 3R junto al medidor, 250 W por baño, calentador con 50 A | La oficina pidió menos pendientes. Lo supuesto se rotula como supuesto en el plano |
+| 132 | Aires y motores llevan la mayor protección hasta 1,75 veces su corriente, mínimo 20 A | Así sale el 2P-20 de un minisplit de 12 000 BTU en sus planos. Una nota dice que manda la placa |
+| 133 | Sin dato de la compañía se suponen 10 000 A de cortocircuito, dicho así en el plano y en la memoria | La memoria sale completa, y es lo que soportan los interruptores de vivienda más comunes |
+| 134 | Lo que falta en el cajetín queda en blanco | Se llena a mano, como el profesional |
+| 135 | Si no hay un cuarto que sea solo la cocina, vale el ambiente donde está su mueble | En las casas pequeñas la cocina está abierta a la sala |
 
 ## Verificado en documentación o código oficial
 

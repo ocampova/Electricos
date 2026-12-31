@@ -157,7 +157,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
                 return (
                   <tr key={x.id}>
                     <th scope="row">{x.descripcion}</th>
-                    <td className="num">{x.uso === "bano" ? <span className="suave">Sin cálculo</span> : <Valor r={r.corriente_a} texto={x.carga_w.valor === null ? null : `${n(x.carga_w.valor)} W`} />}</td>
+                    <td className="num">{x.uso === "bano" && x.carga_w.valor === null ? <span className="suave">Sin cálculo</span> : <Valor r={r.corriente_a} texto={x.carga_w.valor === null ? null : `${n(x.carga_w.valor)} W`} />}</td>
                     <td>{x.volts} V</td>
                     <td>{x.fases.join(" y ")}</td>
                     <td className="num"><Valor r={r.interruptor_a} texto={r.interruptor_a.valor === null ? null : `${r.interruptor_a.valor} A`} /></td>
@@ -175,7 +175,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
       return edificio ? <details key={tab.id} open={!i}><summary>{titulo}</summary>{tabla}</details> : <section key={tab.id}><h2>{titulo}</h2>{tabla}</section>;
       })}
 
-      <section>
+      {(faltas.size > 0 || c.fuera_de_alcance.length > 0) && <section>
         <h2>Qué falta</h2>
         <ul className="faltas">
           {[...faltas].map(([motivo, quienes]) => (
@@ -188,16 +188,16 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
             <li><strong>Lo resuelve el ingeniero, no este programa</strong><span>{c.fuera_de_alcance.map((x) => ALCANCE[x] ?? x).join(", ")}</span></li>
           )}
         </ul>
-      </section>
+      </section>}
 
       <section>
         <h2>Comprobaciones</h2>
         <ul className="faltas">
           {c.validaciones.filter((v, i, l) => VALIDACIONES[v.regla_id] && l.findIndex((x) => x.regla_id === v.regla_id && x.motivo === v.motivo) === i).map((v) => (
-            <li key={v.regla_id + v.motivo}><strong>{VALIDACIONES[v.regla_id]}</strong><span>Por revisar. {v.motivo}.</span></li>
+            <li key={v.regla_id + v.motivo}><strong>{VALIDACIONES[v.regla_id]}</strong><span>{v.motivo}.</span></li>
           ))}
           {c.tableros.some((x) => x.resultados.supresor_sobretensiones?.valor === true) && (
-            <li><strong>Supresor de sobretensiones</strong><span>Por revisar. {edificio ? "Va en el tablero de cada apartamento." : "El servicio debe llevarlo."}</span></li>
+            <li><strong>Supresor de sobretensiones</strong><span>{edificio ? "Va en el tablero de cada apartamento." : "El servicio debe llevarlo."}</span></li>
           )}
         </ul>
       </section>

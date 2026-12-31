@@ -28,7 +28,7 @@ def filas(u: Ubicacion) -> list[list[str]]:
 
 
 def cuadro(u: Ubicacion) -> list[list[str]]:
-    return [[a, (b or REVISAR).upper() if not b or not a.endswith("CRTM05") else b] for a, b in filas(u)]
+    return [[a, (b or "").upper() if not b or not a.endswith("CRTM05") else b] for a, b in filas(u)]
 
 
 def dibujar(z: Lienzo, u: Ubicacion) -> None:

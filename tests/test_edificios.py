@@ -75,7 +75,7 @@ def test_cada_apartamento_con_lo_suyo(edificio):
         if d.circuito_id and d.recinto_id:
             assert unidades.de_circuito(d.circuito_id) == cuartos[d.recinto_id], d.id
     assert not [h for h in revisar(p) if h["bloquea"]]
-    assert [h["codigo"] for h in revisar(p)].count("lavanderia") == 1, "lo mismo en cada apartamento se dice una vez"
+    assert [h["codigo"] for h in revisar(p)].count("encimera") == 1, "lo mismo en cada apartamento se dice una vez"
     assert any(d.tipo == "luz-emergencia" for d in p.dispositivos)
     tablas = [[f[2:] for f in cuadros.de_circuitos(p, p.requisitos.condiciones, t)] for t in p.tableros[1:5]]
     sin_largo = [[[x for k, x in enumerate(f) if k not in (11, 12)] for f in t] for t in tablas]
@@ -236,7 +236,7 @@ def test_de_la_subida_al_plano(web, cfg, ruta):  # noqa: F811
     web.put(f"{base}/diseno", json=e)
     d = web.get(f"{base}/diseno").json()
     largos = {t["id"]: t["longitud_alimentador_m"]["valor"] for t in d["tableros"]}
-    assert largos["PM"] is None and all(v > 0 for k, v in largos.items() if k != "PM")
+    assert largos["PM"] == 40 and all(v > 0 for k, v in largos.items() if k != "PM")
     assert largos["TC"] > largos["TA"]
     assert web.post(f"{base}/diseno/copiar", json={"base": d["numero"], "unidad": "Z"}).status_code == 400
     assert web.post(f"{base}/diseno/luces", json={"base": d["numero"], "nivel_id": d["niveles"][0]["id"], "circuitos": 2}).status_code == 400

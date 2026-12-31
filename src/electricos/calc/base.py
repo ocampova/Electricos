@@ -88,8 +88,12 @@ def circuitos_base(p: Proyecto, reglas: Reglas | None = None, hay: dict[str, int
         n = minimos["cantidad"][uso]
         if uso == "bano":  # uno por planta con baños
             n = hay.get(uso) or max(n, len({x.nivel_id for x in p.recintos if x.tipo.valor == "bano"}))
+            cuantos_banos = max(1, sum(x.tipo.valor == "bano" for x in p.recintos))
+            carga = _prop(Positivo, round(r.valor("criterio-bano", "va") * cuantos_banos / n, 1), "carga habitual")
+        else:
+            carga = _prop(Positivo, minimos["carga_va"][uso], reglamento)
         for i in range(n):
-            agregar(f"{nombre} {i + 1}" if n > 1 else nombre, uso, _prop(Positivo, minimos["carga_va"].get(uso), reglamento), 120, con_neutro)
+            agregar(f"{nombre} {i + 1}" if n > 1 else nombre, uso, carga, 120, con_neutro)
 
     if p.requisitos.tipo_vivienda == "apartamento":
         agregar("Detectores de humo", "humo", _prop(Positivo, r.valor("detectores-humo", "carga_va"), "carga habitual"), 120, con_neutro)

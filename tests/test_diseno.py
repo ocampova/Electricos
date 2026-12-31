@@ -226,7 +226,20 @@ def test_longitudes_y_posiciones(casa):
         if c.uso != "bano":
             assert p.resultados.circuitos[c.id].caida_pct.valor <= 3
     assert len(usados) == len(set(usados))
-    assert t.longitud_alimentador_m.valor is None and p.resultados.tableros["T1"].caida_pct.valor is None, "sin medidor no se inventa"
+    assert t.longitud_alimentador_m.valor == 40 and "supuesta" in t.longitud_alimentador_m.origen, "sin medidor se dice que es un supuesto"
+    assert 0 < p.resultados.tableros["T1"].caida_pct.valor <= 3
+
+
+def test_cocina_abierta_a_la_sala(casa):
+    """Sin un cuarto que sea solo la cocina, se usa el ambiente donde está el mueble, aunque la pared sea corta."""
+    campos = revisiones.campos_de(casa[1])
+    cuartos = [r.model_copy(update={"tipo": r.tipo.model_copy(update={"valor": "sala-comedor"})}) if r.tipo.valor == "cocina" else r for r in campos["recintos"]]
+    cocina = next(r.id for r in campos["recintos"] if r.tipo.valor == "cocina")
+    p = Proyecto(**proponer({**campos, "recintos": cuartos}))
+    for c in p.circuitos:
+        if c.uso in ("tomas-cocina", "cocina"):
+            assert cocina in {d.recinto_id for d in p.dispositivos if d.circuito_id == c.id}, c.descripcion
+    assert not [h for h in revisar(p) if h["bloquea"]]
 
 
 def test_equipos_que_se_agregan_despues(casa):
@@ -428,7 +441,7 @@ def test_plano_y_json_coinciden(dibujado):
 def test_cuadros_y_json_coinciden(dibujado):
     _, plano, p = dibujado
     textos = {t.dxf.text for t in plano.modelspace().query("TEXT[layer=='E-CUADROS']")}
-    condiciones, _ = con_supuestos(p.requisitos.condiciones)
+    condiciones, supuestos = con_supuestos(p.requisitos.condiciones)
     filas = cuadros.de_circuitos(p, condiciones)
     assert len(filas) == len(p.circuitos)
     for f in filas:
@@ -436,7 +449,10 @@ def test_cuadros_y_json_coinciden(dibujado):
         assert f[7] == str(r.interruptor_a.valor) and f[8].split()[0] == r.calibre_fase.valor and f[13] == f"{c.longitud_m.valor:.1f}".replace(".", ",")
         assert set(f) <= textos
     tabla = dict(cuadros.resumen(p, condiciones))
-    assert tabla["INTERRUPTOR PRINCIPAL"] == f"2P-{p.resultados.tableros['T1'].interruptor_a.valor} A" and tabla["LONGITUD (m)"] == cuadros.REVISAR
+    assert tabla["INTERRUPTOR PRINCIPAL"] == f"2P-{p.resultados.tableros['T1'].interruptor_a.valor} A" and tabla["LONGITUD (m)"] == "40,0"
+    notas = " ".join(cuadros.notas(p, condiciones, supuestos))
+    assert "A UNA DISTANCIA DE 40 m" in notas and cuadros.REVISAR not in notas
+    assert "10 000 A (SUPUESTO)" in textos and cuadros.REVISAR not in textos, "todo tiene un valor"
     unifilar = " ".join(t.dxf.text for t in plano.modelspace().query("TEXT[layer=='E-UNIFILAR']"))
     assert all(f"{c.id}  {c.descripcion.upper()}" in unifilar for c in p.circuitos)
 

@@ -72,8 +72,8 @@ def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict
         arriba, derecha = PAPEL[1] - MARGEN, PAPEL[0] - MARGEN - cajetin.ANCHO
         dice = "INDICADA" if indicada else f"1:{escala}"
 
-        def texto(s: str, x: float, y: float, h: float, capa: str, al: TA = TA.MIDDLE_LEFT, rojo: bool = False) -> None:
-            hoja.add_text(s, height=h, dxfattribs={"layer": capas[capa], "style": estilo, "color": 1 if rojo else 256}).set_placement((x, y), align=al)
+        def texto(s: str, x: float, y: float, h: float, capa: str, al: TA = TA.MIDDLE_LEFT) -> None:
+            hoja.add_text(s, height=h, dxfattribs={"layer": capas[capa], "style": estilo}).set_placement((x, y), align=al)
         texto(f"E{numero}  {dice_arriba or titulo}", MARGEN + 6, arriba - 9, 6, "cuadros")
         texto(f"ESCALA {dice}", MARGEN + 6, arriba - 19, 4, "cuadros")
         texto(MARCA, derecha - 6, arriba - 9, 6, "borrador", TA.MIDDLE_RIGHT)

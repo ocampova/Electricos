@@ -95,8 +95,8 @@ def test_memoria_y_json_coinciden(casa):  # noqa: F811
         if r.caida_pct and r.caida_pct.valor is not None:
             assert cables[c.id][7] == f"{r.caida_pct.valor:.2f}".replace(".", ",")
     portada = {f[0]: f[1] for f in tablas[0]}
-    assert portada["Provincia"] == "San José" and portada["Distrito"] == "REVISAR" and portada["Este, CRTM05"].startswith("490 866")
-    assert "REVISAR. Falta la corriente de cortocircuito" in texto and "ninguna" in texto.lower()
+    assert portada["Provincia"] == "San José" and portada["Distrito"].strip() == "" and portada["Este, CRTM05"].startswith("490 866")
+    assert "Mientras tanto se suponen 10 000 A" in texto and "ninguna" in texto.lower()
     assert " None" not in texto and not any("None" in x for t in tablas for f in t for x in f)
     todo = texto + " ".join(x for t in tablas for f in t for x in f)
     assert "Acometida a TA" in todo and "tablero TA" in todo and not re.search(r"\bT\d", todo)
@@ -243,8 +243,7 @@ def test_cajetin(casa, tmp_path):  # noqa: F811
     for h in hojas:
         textos = [t.dxf.text for t in h.query("TEXT")]
         assert {"CASA DE PRUEBA", "PERSONA DE PRUEBA", "0-0000-0000", "0-000000-000", "INGENIERA DE PRUEBA", "IE-0000"} <= {*textos}
-        assert textos.count(REVISAR) == 2, "faltan el catastro y la dirección"
-        assert all(t.dxf.color == 1 for t in h.query("TEXT") if t.dxf.text == REVISAR)
+        assert REVISAR not in textos, "el catastro y la dirección quedan en blanco"
         assert all(15 < t.dxf.insert.y < 579 and t.dxf.insert.x > 15 for t in h.query("TEXT"))
     assert not any("PERSONA DE PRUEBA" in t.dxf.text for t in doc.modelspace().query("TEXT"))
 

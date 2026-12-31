@@ -6,7 +6,6 @@ from zoneinfo import ZoneInfo
 
 from ezdxf.enums import TextEntityAlignment as TA
 
-from electricos.diseno.cuadros import REVISAR
 from electricos.ubicacion import Ubicacion
 
 ANCHO = 88  # mm
@@ -23,16 +22,16 @@ class Cajetin:
 
 
 def cajas(c: Cajetin) -> list[tuple[str, str]]:
-    """Título y contenido, de arriba hacia abajo. Un dato del registro que falta dice REVISAR; el profesional queda en blanco para llenarlo a mano."""
+    """Título y contenido, de arriba hacia abajo. Lo que falta queda en blanco para llenarlo a mano."""
     u = c.u
     lugar = ", ".join(x.strip() for x in (u.senas, u.distrito, u.canton, u.provincia) if x)
-    return [("PROYECTO", u.obra or REVISAR), ("PROPIETARIO", u.propietario or REVISAR), ("CÉDULA", u.cedula or REVISAR),
-            ("PLANO CATASTRADO", u.catastro or REVISAR), ("FOLIO REAL", u.finca or REVISAR), ("DIRECCIÓN", lugar or REVISAR),
+    return [("PROYECTO", u.obra or ""), ("PROPIETARIO", u.propietario or ""), ("CÉDULA", u.cedula or ""),
+            ("PLANO CATASTRADO", u.catastro or ""), ("FOLIO REAL", u.finca or ""), ("DIRECCIÓN", lugar),
             ("PROFESIONAL RESPONSABLE", u.profesional or ""), ("CARNÉ DEL CFIA", u.carne or "")]
 
 
 def dibujar(hoja, texto, capa: str, c: Cajetin, x: float, abajo: float, arriba: float, titulo: str, escala: str, numero: int) -> None:
-    """`texto(s, x, y, alto, capa, alineado, rojo)` escribe en la lámina."""
+    """`texto(s, x, y, alto, capa, alineado)` escribe en la lámina."""
     def raya(y: float) -> None:
         hoja.add_line((x, y), (x + ANCHO, y), dxfattribs={"layer": capa})
 
@@ -44,7 +43,7 @@ def dibujar(hoja, texto, capa: str, c: Cajetin, x: float, abajo: float, arriba: 
         texto(nombre, x + 4, y - 5, 2.5, CAPA)
         filas = renglones(valor, 3.5)
         for i, s in enumerate(filas):
-            texto(s, x + 4, y - 11.5 - 5.5 * i, 3.5, CAPA, rojo=valor == REVISAR)
+            texto(s, x + 4, y - 11.5 - 5.5 * i, 3.5, CAPA)
         y -= 11.5 + 5.5 * len(filas)
         raya(y)
     texto("FIRMA", x + 4, y - 5, 2.5, CAPA)

@@ -290,7 +290,7 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
             <label>
               Corriente de cortocircuito disponible
               <Numero valor={d.corriente_cortocircuito_a} cambiar={(v) => poner({ corriente_cortocircuito_a: v })} unidad="A" min={100} max={200000} />
-              <span className="menor">La indica la compañía eléctrica.</span>
+              <span className="menor">La indica la compañía eléctrica. Mientras tanto se suponen 10 000 A.</span>
             </label>
           </div>
         </details>

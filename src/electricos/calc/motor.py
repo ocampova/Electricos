@@ -18,6 +18,7 @@ GENERALES = ("general", "iluminacion", "tomas-cocina", "lavanderia")
 SIN_CARGA = ("bano", "incluida")  # su carga ya está contada en los generales
 PLACA = ("motor", "climatizacion")
 FIJOS = ("fijo", "calentador")
+BIEN = ("El programa no encontró problemas", "Están todos los circuitos mínimos")  # lo que dice una comprobación sin nada que corregir
 AISLAMIENTO = {"TW": 60, "THW": 75, "THWN": 75, "THWN-2": 90, "THHN": 90, "THHN/THWN-2": 90, "XHHW-2": 90, "RHW-2": 90}
 
 
@@ -46,6 +47,12 @@ class Motor:
 
     def protege(self, amperios: float) -> int | None:
         return next((v for v in self.r.valor("protecciones-normalizadas", "valores") if v >= amperios - 1e-9), None)
+
+    def protege_motor(self, amperios: float) -> int | None:
+        """La mayor sin pasar del tope, para que arranque. Los equipos pequeños llevan la usual."""
+        m = self.r.por_id["motores"].parametros
+        menor = self.protege(max(amperios * m["factor"], m["proteccion_min_a"]))
+        return menor and max([menor, *(v for v in self.r.valor("protecciones-normalizadas", "valores") if v <= amperios * m["proteccion_factor"])])
 
     def calibres(self, x: Cable) -> list[str]:
         return list(self.r.valor(f"ampacidad-{x.tabla}", "calibres"))
@@ -150,15 +157,18 @@ class Motor:
         if minimo_a:
             reglas_i.append(regla_minimo)
         base_a = max(diseno or 0, minimo_a or 0) if diseno or (minimo_a and w is None) else None
-        interruptor = None if placa or base_a is None else self.protege(base_a)
+        if c.uso == "calentador" and c.equipo_id is None and base_a:
+            base_a = max(base_a, r.valor("criterio-calentador", "interruptor_a"))
+            reglas_i.append("criterio-calentador")
+        interruptor = None if base_a is None else self.protege_motor(amperios) if placa else self.protege(base_a)
         res_i = r.resultado(interruptor, reglas_i, () if w is None else entradas,
-                            "La protección se toma de la placa del equipo" if placa and base_a else falta or "Mayor que las protecciones de la tabla")
+                            falta or "Mayor que las protecciones de la tabla")
         # Fases
-        necesita = interruptor or (base_a if placa else None)
+        necesita = interruptor
         ampacidad, caida = f"ampacidad-{x.tabla}", ["caida-tension", f"resistencia-{x.tabla}"]
         reglas_f = [ampacidad, "temperatura-ambiente", "temperatura-terminales", "conductores-pequenos"] + (["motores"] if placa else [])
         reglas_f += ["criterio-ramales"] if criterio else []
-        previos = [x.material, x.aislamiento, cond.temperatura_ambiente_c, *([] if placa else [res_i]), *(entradas if placa else [])]
+        previos = [x.material, x.aislamiento, cond.temperatura_ambiente_c, res_i]
         problema = self._sin_tabla(x) or (None if necesita else res_i.motivo)
         minimo = None if problema else self.calibre(x, necesita, interruptor)
         if minimo and criterio:
@@ -181,7 +191,7 @@ class Motor:
         neutro = None if lleva is None else SIN_NEUTRO if not lleva else fase
         res_n = r.resultado(neutro, reglas_f, [res_f, c.con_neutro], "Falta saber si usa neutro" if lleva is None else problema)
         tierra = self.tierra(x, interruptor, minimo, fase) if interruptor and fase else None
-        res_t = r.resultado(tierra, ["tierra-equipos"], [res_i, res_f], problema or ("Depende de la protección de la placa" if placa else None))
+        res_t = r.resultado(tierra, ["tierra-equipos"], [res_i, res_f], problema)
         total = None if lleva is None else len(c.fases) + lleva + 1
         tubo, sin_tubo = None, problema or ("Falta saber si usa neutro" if lleva is None else res_t.motivo)
         if fase and tierra and lleva is not None:
@@ -353,7 +363,7 @@ class Motor:
             calibre_tierra=r.resultado(tierra, ["electrodo-tierra" if principal else "tierra-equipos"], [res_f, res_i], problema),
             caida_pct=r.resultado(pct, caida, [res_f, *por_caida],
                                   "La longitud de la acometida la define la compañía eléctrica" if metros is None and panel else "Falta la longitud del alimentador, que se conoce al ubicar el tablero" if metros is None else "Falta la caída máxima" if tope is None else problema),
-            capacidad_interruptiva_a=r.resultado(icc.valor, ["poder-corte"], [icc], "Falta la corriente de cortocircuito de la compañía eléctrica"),
+            capacidad_interruptiva_a=r.resultado(icc.valor or r.valor("poder-corte", "supuesta_a"), ["poder-corte"], [icc]),
             supresor_sobretensiones=r.resultado(True, ["supresor"]) if del_panel or principal and not panel else None,
             tubo=r.resultado(tubo, ["llenado-tubo"], [res_f, t.con_neutro, cond.canalizacion], sin_tubo))
 
@@ -402,7 +412,7 @@ def _validar(m: Motor, tableros: list[Tablero], circuitos: list[Circuito], res: 
             hay = sum(c.uso == uso and c.volts == volts and (c.carga_w.valor or 0) >= carga for c in propios)
             if hay < cuantos:
                 faltan.append(f"{uso} ({hay} de {cuantos})")
-        yield r.validar("circuitos-minimos", t.id, not faltan, f"Faltan circuitos: {', '.join(faltan)}" if faltan else "Están todos los circuitos mínimos")
+        yield r.validar("circuitos-minimos", t.id, not faltan, f"Faltan circuitos: {', '.join(faltan)}" if faltan else BIEN[1])
         yield r.validar("falla-tierra", t.id, None, "Se decide al ubicar los tomacorrientes")
         yield r.validar("falla-arco", t.id, None, "Se decide al ubicar las salidas")
     tope = m.cond.caida_maxima_pct

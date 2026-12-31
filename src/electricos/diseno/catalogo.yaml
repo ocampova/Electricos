@@ -37,7 +37,7 @@ tipos:
     volts: 120
     muro: true
     capa: tomas
-    altura_m: 1.1
+    altura_m: 1.2
     simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24]], rellenos: [[-0.03, 0.025, 0.03, 0.025, 0.03, 0.195, -0.03, 0.195]]}
   toma-exterior:
     nombre: Tomacorriente para intemperie
@@ -61,7 +61,7 @@ tipos:
     volts: 240
     muro: true
     capa: tomas
-    altura_m: 0.4
+    altura_m: 0.6
     simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[0, 0, 0, 0.02]], rellenos: [[-0.078, 0.065, 0.078, 0.065, 0, 0.2]]}
   luz:
     nombre: Luz de cielo
@@ -77,7 +77,7 @@ tipos:
     volts: 120
     muro: true
     capa: luces
-    altura_m: 2.0
+    altura_m: 2.25
     simbolo: {circulos: [[0, 0.19, 0.075]], lineas: [[-0.06, 0, -0.06, 0.03, 0.06, 0.03, 0.06, 0], [0, 0.03, 0, 0.3], [-0.11, 0.19, 0.11, 0.19]], rellenos: [[-0.028, 0.19, -0.02, 0.21, 0, 0.218, 0.02, 0.21, 0.028, 0.19, 0.02, 0.17, 0, 0.162, -0.02, 0.17]]}
   luz-emergencia:
     nombre: Lámpara de emergencia, 90 minutos

@@ -56,6 +56,10 @@ class Proponente:
                 if r.nivel_id == n.id:
                     self.paredes[r.id] = Pared(Polygon(r.poligono), suyas)
             self.fachadas[n.id] = fachada([r for r in p.recintos if r.nivel_id == n.id and not r.exterior.valor], suyas)
+        # Una cocina abierta a la sala es también la cocina.
+        self.cocinas = {r.id for r in p.recintos if r.tipo.valor == "cocina"} or {
+            r.id for r in p.recintos if r.tipo.valor in ("sala-comedor", "comedor", "sala", "desayunador") and self.mueble(r, "cocina", "fregadero")} or {
+            r.id for r in self.recintos("sala-comedor")[:1]}
         self.lados: dict[str, list[Recinto]] = {a.id: [] for a in p.aberturas}  # recintos que une cada abertura
         for r in p.recintos:
             for h in self.paredes[r.id].huecos:
@@ -142,7 +146,7 @@ class Proponente:
         lugares = self.r.por_id["tomas-lugares"].parametros
         for r in self.p.recintos:
             w, tipo = self.paredes[r.id], r.tipo.valor
-            if tipo == "cocina":
+            if r.id in self.cocinas:
                 self._cocina(r)
             elif tipo in self.r.valor("tomas-paredes", "recintos"):
                 self._seguidas(r, w.tramos())
@@ -168,6 +172,7 @@ class Proponente:
         fijos = [q for t in ("cocina", "fregadero") if (q := self.mueble(r, t))]
         lugares = [w.lugar(q) for q in fijos] or [self.mayor_tramo(r)]
         lados = {next(x[:2] for x in reversed(w.lados) if x[0] <= s) for s in lugares}
+        antes = len(self.salida)
         estorbos = [(s - 0.4, s + 0.4) for t in ("cocina", "refrigeradora") if (q := self.mueble(r, t)) for s in [w.lugar(q)]]
         for a, b in sorted((s, s + largo) for s, largo in lados):
             fuera = [(-1, a), (b, w.largo + 1)]
@@ -176,6 +181,9 @@ class Proponente:
                     for s in w.repartir(t, reg["cada_m"] / 2):
                         punto, giro = w.punto(s)
                         self.poner("toma-alta", r.nivel_id, punto, giro, r, "tomas-encimera")
+        # Una encimera muy corta igual lleva sus tomacorrientes, uno a cada lado de la cocina.
+        for lado in (0.6, -0.6)[len(self.salida) - antes:]:
+            self.en_pared("toma-alta", r, lugares[0] + lado, "tomas-encimera")
         if q := self.mueble(r, "refrigeradora"):
             self.en_pared("toma", r, w.lugar(q), "refrigeradora")
         if self.unidad and not self.recintos("cuarto-pilas"):  # un apartamento no tiene patio: la lavadora va donde hay agua
@@ -314,7 +322,7 @@ class Proponente:
         tipo = e.tipo if e else c.uso
         tipos, mueble = LUGARES.get(tipo, ((), None))
         propio = next((r for r in self.p.recintos if e and r.id == e.recinto_id), None)
-        opciones = [propio] if propio else self.recintos(*tipos)
+        opciones = [propio] if propio else self.recintos(*tipos) or [r for r in self.p.recintos if "cocina" in tipos and r.id in self.cocinas]
         if self.unidad == unidades.COMUN:
             opciones = opciones or self.p.recintos[:1]
         if not opciones:
@@ -463,7 +471,7 @@ def _circuitos(pr: Proponente, circuitos: list[Circuito]) -> None:
         tipo = tipos.get(d.recinto_id)
         if d.procedencia.metodo == "lavanderia" and por_uso["lavanderia"]:
             asignado[d.id] = por_uso["lavanderia"][0]
-        elif tipo in de_cocina and por_uso["tomas-cocina"]:
+        elif (tipo in de_cocina or d.recinto_id in pr.cocinas and d.procedencia.metodo in ("tomas-encimera", "refrigeradora")) and por_uso["tomas-cocina"]:
             asignado[d.id] = por_uso["tomas-cocina"][k % len(por_uso["tomas-cocina"])]
             k += 1
         elif tipo == "bano" and por_uso["bano"]:
