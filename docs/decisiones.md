@@ -144,6 +144,8 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 133 | Sin dato de la compañía se suponen 10 000 A de cortocircuito, dicho así en el plano y en la memoria | La memoria sale completa, y es lo que soportan los interruptores de vivienda más comunes |
 | 134 | Lo que falta en el cajetín queda en blanco | Se llena a mano, como el profesional |
 | 135 | Si no hay un cuarto que sea solo la cocina, vale el ambiente donde está su mueble | En las casas pequeñas la cocina está abierta a la sala |
+| 136 | En el baño, el tomacorriente y una luz van en el lavamanos y nunca en la ducha. Si el plano no deja ver el lavamanos, van junto a la puerta y se avisa | Lo pidió la oficina |
+| 137 | El lavamanos y la ducha se reconocen por su forma solo si hay un inodoro cerca | Sueltos se confunden con sillas y tapas de registro |
 
 ## Verificado en documentación o código oficial
 

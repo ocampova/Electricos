@@ -73,7 +73,15 @@ def revisar(p) -> list[dict]:
             if not tomas:
                 nota("sin-toma", f"Falta un tomacorriente en {donde}", r.id, nivel=r.nivel_id, regla="tomas-lugares")
             elif lavatorio and min(math.dist(d.posicion, lavatorio) for d in tomas) > lugares["lavatorio_a_m"] + 0.25:  # medio lavatorio
-                nota("lejos-lavatorio", f"En {donde} el tomacorriente está lejos del lavatorio", r.id, nivel=r.nivel_id, regla="tomas-lugares")
+                nota("lejos-lavatorio", f"En {donde} el tomacorriente está lejos del lavamanos", r.id, nivel=r.nivel_id, regla="tomas-lugares")
+            elif lavatorio is None:
+                nota("sin-lavatorio", f"En {donde} el plano no deja ver el lavamanos: compruebe que el tomacorriente y la luz queden junto a él", r.id, nivel=r.nivel_id)
+            duchas = [m.posicion for m in p.muebles if m.recinto_id == r.id and m.tipo == "ducha"]
+            for d in tomas:
+                if any(math.dist(d.posicion, q) < lugares["ducha_a_m"] - 0.01 for q in duchas):
+                    nota("toma-en-ducha", f"En {donde} hay un tomacorriente en la ducha: páselo junto al lavamanos", d.id, nivel=r.nivel_id, regla="tomas-lugares")
+            if lavatorio and luces and min(math.dist(d.posicion, lavatorio) for d in luces) > 1:
+                nota("sin-luz-lavatorio", f"En {donde} falta una luz sobre el lavamanos", r.id, nivel=r.nivel_id, regla="iluminacion-minima")
         elif tipo in ("cuarto-pilas", "cochera") and not tomas:
             nota("sin-toma", f"Falta un tomacorriente en {donde}", r.id, nivel=r.nivel_id, regla="tomas-lugares")
         elif tipo == "pasillo" and not tomas:

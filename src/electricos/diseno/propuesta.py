@@ -38,6 +38,13 @@ LUGARES = {"cocina": (("cocina",), "cocina"), "horno": (("cocina",), "cocina"), 
 CON_ENCHUFE = ("cocina", "horno", "secadora", "refrigeradora", "congelador", "microondas", "lavadora")
 
 
+def _sigue(a: tuple, b: tuple) -> bool:
+    """Si dos lados del contorno son la misma pared: igual dirección, sin escalón y uno seguido del otro."""
+    (_, la, (ax, ay), (ux, uy)), (_, lb, (bx, by), (vx, vy)) = a, b
+    lo_largo, aparte = (bx - ax) * ux + (by - ay) * uy, (bx - ax) * -uy + (by - ay) * ux
+    return ux * vx + uy * vy > 0.99 and abs(aparte) <= 0.15 and -0.3 <= lo_largo + lb and lo_largo <= la + 0.3
+
+
 class Proponente:
     def __init__(self, p, usados: set[str] = frozenset(), criterios: Criterios | None = None):
         """`p` tiene los campos de un proyecto. `usados` son ids que no se pueden repetir."""
@@ -94,12 +101,23 @@ class Proponente:
         for k in range(24):
             t = w.lejos_de_esquinas(s + (k + 1) // 2 * 0.25 * (-1) ** k)
             punto, giro = w.punto(t)
-            if w.libre(t) and self._desocupado(nivel, punto):
+            if w.libre(t) and self._desocupado(nivel, punto) and not (tipo.startswith("toma") and r and self._en_ducha(r, punto)):
                 break
         return self.poner(tipo, nivel, punto, giro, r, metodo, circuito, controla, altura)
 
     def mueble(self, r: Recinto, *tipos: str | None) -> Punto | None:
         return next((m.posicion for t in tipos for m in self.p.muebles if m.recinto_id == r.id and m.tipo == t), None)
+
+    def _en_ducha(self, r: Recinto, q: Punto) -> bool:
+        ducha = self.mueble(r, "ducha")
+        return ducha is not None and math.dist(ducha, q) < self.r.valor("tomas-lugares", "ducha_a_m")
+
+    def lavatorio(self, r: Recinto) -> float:
+        """El lugar de la pared del lavatorio. Si el plano no lo muestra, junto a la puerta: lo más lejos de la ducha."""
+        w = self.paredes[r.id]
+        if q := self.mueble(r, "lavatorio"):
+            return w.lugar(q)
+        return self.junto_a(r, puertas[0]) if (puertas := self.entrada(r)) else self.mayor_tramo(r)
 
     def mayor_tramo(self, r: Recinto) -> float:
         a, b = max(self.paredes[r.id].tramos(ventanas=True) or [(0, 0)], key=lambda t: t[1] - t[0])
@@ -151,8 +169,9 @@ class Proponente:
             elif tipo in self.r.valor("tomas-paredes", "recintos"):
                 self._seguidas(r, w.tramos())
             elif tipo == "bano":
-                q = self.mueble(r, "lavatorio")
-                self.en_pared("toma-alta", r, w.lugar(q) + 0.4 if q else self.mayor_tramo(r), "tomas-lugares")
+                s, otros = self.lavatorio(r), [q for t in ("ducha", "inodoro") if (q := self.mueble(r, t))]
+                lados = sorted((s + 0.4, s - 0.4), key=lambda x: (not w.libre(x), -min((math.dist(w.punto(x)[0], q) for q in otros), default=0)))
+                self.en_pared("toma-alta", r, lados[0], "tomas-lugares")
             elif tipo == "cuarto-pilas":
                 q = self.mueble(r, "lavadora", "pila")
                 self.en_pared("toma-alta", r, w.lugar(q) if q else self.mayor_tramo(r), "tomas-lugares")
@@ -171,7 +190,9 @@ class Proponente:
         w, reg = self.paredes[r.id], self.r.por_id["tomas-encimera"].parametros
         fijos = [q for t in ("cocina", "fregadero") if (q := self.mueble(r, t))]
         lugares = [w.lugar(q) for q in fijos] or [self.mayor_tramo(r)]
-        lados = {next(x[:2] for x in reversed(w.lados) if x[0] <= s) for s in lugares}
+        fondos = [next(x for x in reversed(w.lados) if x[0] <= s % w.largo) for s in lugares]
+        # Una orilla del mostrador puede partir la misma pared en dos.
+        lados = {x[:2] for f in fondos for x in w.lados if x is f or x[1] >= reg["tramo_min_m"] and _sigue(f, x)}
         antes = len(self.salida)
         estorbos = [(s - 0.4, s + 0.4) for t in ("cocina", "refrigeradora") if (q := self.mueble(r, t)) for s in [w.lugar(q)]]
         for a, b in sorted((s, s + largo) for s, largo in lados):
@@ -181,9 +202,18 @@ class Proponente:
                     for s in w.repartir(t, reg["cada_m"] / 2):
                         punto, giro = w.punto(s)
                         self.poner("toma-alta", r.nivel_id, punto, giro, r, "tomas-encimera")
-        # Una encimera muy corta igual lleva sus tomacorrientes, uno a cada lado de la cocina.
-        for lado in (0.6, -0.6)[len(self.salida) - antes:]:
-            self.en_pared("toma-alta", r, lugares[0] + lado, "tomas-encimera")
+        # Una encimera muy corta igual lleva dos tomacorrientes, uno por circuito y nunca encima de la cocina.
+        cocina = self.mueble(r, "cocina")
+        lejos = [s for s, largo, *_ in w.lados if largo >= reg["tramo_min_m"] for s in (s + 0.15 + 0.1 * i for i in range(int((largo - 0.2) / 0.1)))
+                 if w.libre(s) and (cocina is None or math.dist(w.punto(s)[0], cocina) >= 0.5)]
+        while len(self.salida) - antes < 2 and (libres := [s for s in lejos if self._desocupado(r.nivel_id, w.punto(s)[0])]):
+            puestos = [d.posicion for d in self.salida[antes:]]
+
+            def nota(s: float) -> tuple:
+                q = w.punto(s)[0]
+                return (not any(a <= s <= a + largo for a, largo in lados), -min([0.6, *(math.dist(q, x) for x in puestos)]), math.dist(q, w.punto(lugares[0])[0]), s)
+            punto, giro = w.punto(min(libres, key=nota))
+            self.poner("toma-alta", r.nivel_id, punto, giro, r, "tomas-encimera")
         if q := self.mueble(r, "refrigeradora"):
             self.en_pared("toma", r, w.lugar(q), "refrigeradora")
         if self.unidad and not self.recintos("cuarto-pilas"):  # un apartamento no tiene patio: la lavadora va donde hay agua
@@ -240,8 +270,8 @@ class Proponente:
                       if forma.buffer(-0.3).contains(q := Point(x0 + (x1 - x0) * (i + 0.5) / nx, y0 + (y1 - y0) * (j + 0.5) / ny))]
             for q in puntos or [Point(shapely.maximum_inscribed_circle(forma, 0.05).coords[0])]:
                 self.poner("luz", r.nivel_id, (round(q.x, 3), round(q.y, 3)), 0, r, "iluminacion-minima")
-            if r.tipo.valor == "bano" and (q := self.mueble(r, "lavatorio")):
-                self.en_pared("luz-pared", r, self.paredes[r.id].lugar(q), "iluminacion-minima")
+            if r.tipo.valor == "bano":  # siempre una sobre el lavatorio
+                self.en_pared("luz-pared", r, self.lavatorio(r), "iluminacion-minima")
 
     def entrada(self, r: Recinto) -> list[Abertura]:
         """Las puertas de un cuarto, primero por donde se entra."""
@@ -335,7 +365,9 @@ class Proponente:
                     self.salida[i] = d.model_copy(update={"circuito_id": c.id})
                     return self.salida[i]
         q = self.mueble(r, mueble)
-        return self.en_pared(toma, r, self.paredes[r.id].lugar(q) if q else self.mayor_tramo(r), "equipo", c.id)
+        w = self.paredes[r.id]
+        s = w.lugar(q) if q else w.lugar(f) + 0.9 if tipo == "cocina" and (f := self.mueble(r, "fregadero")) else self.mayor_tramo(r)
+        return self.en_pared(toma, r, s, "equipo", c.id)
 
     def detectores(self) -> None:
         """Uno en cada dormitorio y otro afuera, cerca de ellos. Lejos de la cocina y de la puerta del baño."""

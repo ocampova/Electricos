@@ -130,11 +130,18 @@ def _contrato(v: Vista, nivel: str) -> Extraccion:
         en = next((i for i, f in formas if f.buffer(0.05).contains(punto)), None)
         if en is None and m.zona is not None:  # el mostrador o el clóset puede no ser parte del contorno del cuarto
             en = max(((f.buffer(0.1).intersection(m.zona).area, i) for i, f in formas if f.buffer(0.1).intersects(m.zona)), default=(0, None))[1]
+        if en is None and m.zona is not None and m.tipo == "lavatorio":  # el borde de los muebles puede recortar un baño chico
+            en = min(((f.distance(m.zona), i) for i, f in formas if f.distance(m.zona) < 0.3), default=(0, None))[1]
         if en:  # los de una tabla de símbolos quedan fuera de la casa
             e.muebles.append(Mueble(
                 id=f"{nivel}-m{len(e.muebles) + 1}", nivel_id=nivel, recinto_id=en, tipo=m.tipo, posicion=_punto((m.x, m.y)),
                 rotacion_grados=m.giro,
                 procedencia=Procedencia(origen="detectado", confianza=0.9 if m.zona is None else 0.7, metodo=m.metodo, handles=[m.handle])))
+    # Lo reconocido por su forma cerca de un inodoro vale solo si está en su cuarto. Ahí, un mueble con pila es el lavatorio.
+    banos = {m.recinto_id for m in e.muebles if m.tipo == "inodoro"}
+    e.muebles = [m for m in e.muebles if m.tipo not in ("lavatorio", "ducha") or m.procedencia.metodo != "forma dibujada" or m.recinto_id in banos]
+    sin = banos - {m.recinto_id for m in e.muebles if m.tipo == "lavatorio"}
+    e.muebles = [m.model_copy(update={"tipo": "lavatorio"}) if m.recinto_id in sin and m.tipo in ("pila", "fregadero") else m for m in e.muebles]
     e.avisos += [Aviso(nivel_id=nivel, codigo="nombre_sin_recinto", tipo=r.tipo, punto=_punto((r.x, r.y)))
                  for r in v.sin_contorno]
     if v.recintos and not v.muros_por_capa:

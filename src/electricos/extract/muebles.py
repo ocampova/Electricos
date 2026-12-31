@@ -16,6 +16,7 @@ MAYOR = 2.4  # una pieza más larga es un muro, un mostrador o una cota
 MAX_PIEZAS = 40_000
 TOCA = 0.012
 MAYOR_GRUPO = 8  # m
+JUNTO_AL_INODORO = 2.5  # m: hasta dónde se busca lo demás del baño
 MAX_GRUPO = 6000  # piezas: más es un achurado
 
 
@@ -126,6 +127,23 @@ def _inodoro(caras: list[_Cara]) -> Polygon | None:
                 if forma and _es(forma, (0.55, 0.9), (0.33, 0.62), (0.7, 1.01)):
                     return junto.convex_hull
     return None
+
+
+def _del_bano(piezas, lineas, lado, circulos, inodoro: Polygon) -> list[tuple[str, Polygon]]:
+    """Lo que acompaña a un inodoro: un mueble chico con curvas es el lavatorio, y un desagüe con las líneas del desnivel, la ducha."""
+    c, salida = inodoro.centroid, []
+    cerca = np.flatnonzero((lado <= 1.7) & (lado > 0.005) & (shapely.distance(lineas, c) < JUNTO_AL_INODORO))
+    fuera = np.array([k for k in cerca if lado[k] <= 0.8 and not inodoro.buffer(0.02).contains(lineas[k])], int)
+    for g in _grupos(lineas, fuera) if len(fuera) else ():
+        silueta = _cara(shapely.geometrycollections(list(lineas[g])).convex_hull) if len(g) >= 4 else None
+        if silueta and _es(silueta, (0.38, 0.65), (0.28, 0.5), (0.75, 0.99)) and any(len(piezas[k][0]) > 2 for k in g) and not silueta.p.intersects(inodoro):
+            salida.append(("lavatorio", silueta.p))
+    for _, q, r in circulos:
+        if 0.02 <= r <= 0.1 and q.distance(c) < JUNTO_AL_INODORO:
+            rayos = [k for k in cerca if len(v := piezas[k][0]) == 2 and lado[k] >= 0.3 and min(q.distance(Point(x)) for x in v) < r + 0.03]
+            if len(rayos) >= 3 and (z := shapely.union_all(lineas[rayos]).convex_hull).area > 0.4:
+                salida.append(("ducha", z))
+    return salida
 
 
 def _sofas(rectos: list[_Cara]) -> list[Polygon]:
@@ -273,6 +291,9 @@ def buscar(piezas: list[tuple[list[tuple[float, float]], bool]]) -> list[Suelto]
         if silueta and _es(silueta, (0.38, 0.62), (0.36, 0.58), (0.8, 1.01)):
             sillas.append(silueta)
         mesas += [c for c in (silueta, *caras) if c and _es(c, (0.75, 2.6), (0.7, 1.3), (0.75, 1.01))]
+    for i in [s.zona for s in salida if s.tipo == "inodoro"]:
+        for tipo, z in _del_bano(piezas, lineas, lado, circulos, i):
+            agregar(tipo, z)
     for z in _camas(rectos):
         agregar("cama", z)
     for z in _sofas(rectos):

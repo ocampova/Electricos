@@ -42,6 +42,20 @@ def test_cada_mueble_por_su_forma(dibujo, tipo, giro):
     assert tipo not in {m.tipo for m in buscar([([(x * 2, y * 2) for x, y in v], r) for v, r in girado])}
 
 
+LAVATORIO = [([(0.8, 0.45), (0.8, 0), (1.25, 0), (1.25, 0.4)], False)] + ovalo(1.02, 0.2, 0.17, 0.13) + [([(1.02, 0), (1.02, 0.07)], False),
+             ([(1.25 - 0.45 * i / 8, 0.4 + 0.05 * i / 8) for i in range(9)], False)]
+DUCHA = ovalo(-0.9, 0.5, 0.05, 0.05) + [([(-0.9 + 0.05 * a, 0.5 + 0.05 * b), (-0.9 + 0.5 * a, 0.5 + 0.6 * b)], False) for a in (-1, 1) for b in (-1, 1)]
+
+
+@pytest.mark.parametrize("giro", [0, 90, 37])
+def test_lo_que_acompana_al_inodoro(giro):
+    c, s = math.cos(math.radians(giro)), math.sin(math.radians(giro))
+    def girar(d):
+        return [([(x * c - y * s, x * s + y * c) for x, y in v], r) for v, r in d]
+    assert {m.tipo for m in buscar(girar(INODORO + LAVATORIO + DUCHA))} == {"inodoro", "lavatorio", "ducha"}
+    assert not buscar(girar(LAVATORIO + DUCHA)), "sin inodoro cerca pueden ser cualquier cosa"
+
+
 def test_lo_que_no_es_mueble():
     assert buscar([]) == []
     assert buscar(caja(0, 0, 1.6, 2)) == [], "un rectángulo del tamaño de una cama, sin almohadas"

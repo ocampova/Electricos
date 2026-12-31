@@ -269,8 +269,8 @@
 
 - id: tomas-lugares
   articulo: 210.52(D) a (H)
-  descripcion: Tomacorrientes obligatorios junto al lavatorio, afuera al frente y atrás, en la lavandería, en la cochera y en pasillos largos.
-  parametros: {lavatorio_a_m: 0.9, exteriores: 2, pasillo_desde_m: 3.0}
+  descripcion: Tomacorrientes obligatorios junto al lavatorio y nunca en la ducha, afuera al frente y atrás, en la lavandería, en la cochera y en pasillos largos.
+  parametros: {lavatorio_a_m: 0.9, ducha_a_m: 0.9, exteriores: 2, pasillo_desde_m: 3.0}
 
 - id: iluminacion-minima
   articulo: 210.70(A)

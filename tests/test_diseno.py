@@ -31,7 +31,7 @@ from electricos.diseno.revisar import revisar
 from electricos.extract.control import MARCA
 from electricos.extract.extraccion import reconocer
 from electricos.flujo import base, revisiones
-from electricos.modelo import Abertura, Archivo, Dato, Equipo, Positivo, Procedencia, Proyecto, Tension
+from electricos.modelo import Abertura, Archivo, Dato, Equipo, Mueble, Positivo, Procedencia, Proyecto, Tension
 
 
 def campos_de_plano(ruta):
@@ -240,6 +240,41 @@ def test_cocina_abierta_a_la_sala(casa):
         if c.uso in ("tomas-cocina", "cocina"):
             assert cocina in {d.recinto_id for d in p.dispositivos if d.circuito_id == c.id}, c.descripcion
     assert not [h for h in revisar(p) if h["bloquea"]]
+
+
+@pytest.mark.parametrize("visto", [True, False])
+def test_el_bano_se_sirve_en_el_lavatorio(casa, visto):
+    """El tomacorriente y una luz van en el lavatorio y nunca en la ducha, se vea o no el lavatorio en el plano."""
+    campos = revisiones.campos_de(casa[1])
+    bano = next(r for r in campos["recintos"] if r.tipo.valor == "bano")
+    w = paredes.Pared(Polygon(bano.poligono), [a for a in campos["aberturas"] if a.nivel_id == bano.nivel_id])
+    puerta = next(h for h in w.huecos if h.abertura.tipo != "ventana")
+    lejos = max((w.punto(s / 10)[0] for s in range(int(w.largo * 10))), key=lambda q: math.dist(q, puerta.abertura.extremos[0]))
+    base = next(iter(campos["muebles"]), None) or Mueble(id="m0", nivel_id=bano.nivel_id, recinto_id=bano.id, tipo="ducha", posicion=lejos, rotacion_grados=0,
+                                                         procedencia=Procedencia(origen="detectado", confianza=0.7, metodo="forma dibujada", handles=["0"]))
+    lavatorio = w.punto(puerta.hasta + 0.5)[0]
+    otros = [m for m in campos["muebles"] if m.recinto_id != bano.id]
+    otros += [base.model_copy(update={"id": f"m-{t}", "nivel_id": bano.nivel_id, "recinto_id": bano.id, "tipo": t, "posicion": q})
+              for t, q in (("ducha", lejos), ("lavatorio", lavatorio))[:1 + visto]]
+    p = Proyecto(**proponer({**campos, "muebles": otros}))
+    suyos = [d for d in p.dispositivos if d.recinto_id == bano.id]
+    tomas, luces = ([d.posicion for d in suyos if clase(d.tipo) == k] for k in ("toma", "luz"))
+    assert tomas and all(math.dist(q, lejos) >= 0.9 for q in tomas)
+    assert any(d.tipo == "luz-pared" for d in suyos)
+    codigos = {h["codigo"] for h in revisar(p)}
+    assert ("sin-lavatorio" in codigos) != visto or any(r.tipo.valor == "bano" and r.id != bano.id for r in p.recintos)
+    if visto:
+        assert min(math.dist(q, lavatorio) for q in tomas) <= 0.9 and min(math.dist(q, lavatorio) for q in luces) <= 0.5
+    d = next(d for d in suyos if clase(d.tipo) == "toma")
+    mal = p.model_copy(update={"dispositivos": [x.model_copy(update={"posicion": lejos}) if x.id == d.id else x for x in p.dispositivos]})
+    assert "toma-en-ducha" in {h["codigo"] for h in revisar(mal)}
+
+
+def test_la_cocina_lleva_su_salida_detras(casa):
+    _, p = casa
+    for m in (m for m in p.muebles if m.tipo == "cocina"):
+        assert any(d.tipo == "toma-240" and math.dist(d.posicion, m.posicion) < 0.8 for d in p.dispositivos)
+        assert all(math.dist(d.posicion, m.posicion) >= 0.4 for d in p.dispositivos if d.procedencia.metodo == "tomas-encimera"), "nunca encima de la cocina"
 
 
 def test_equipos_que_se_agregan_despues(casa):
