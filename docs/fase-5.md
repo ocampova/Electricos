@@ -19,7 +19,11 @@ El plano trae tres láminas A1 listas para imprimir (con dos plantas, son más):
 Todas llevan a la derecha el cajetín con proyecto, propietario, cédula, catastro, folio real, dirección, profesional, contenido, escala,
 fecha y número de lámina. Se llena en «Cajetín y ubicación».
 
-Son vistas del mismo modelo. La planta sigue los patrones de los planos de la oficina:
+En el modelo, las luces y los tomacorrientes son **dos dibujos separados**, como en los planos de la oficina: las luces sobre la planta
+original y los tomacorrientes sobre una copia a la derecha, cada una con su título. Con dos plantas van primero las de luces. La original no
+se toca (`diseno/copia.py`). El plano retocado en AutoCAD se vuelve a leer como una sola casa.
+
+Las láminas son vistas de esos dibujos. La planta sigue los patrones de los planos de la oficina:
 
 - Luz de dos círculos, tomacorriente con dos rayas (relleno si va alto), `WP`, `TV`, `GFCI` y la sigla del equipo: `CAL`, `SEC`, `COC`.
 - El apagador es una `S` con las letras de sus luces (`B,C`), y un `3` delante si es de tres vías. Las luces llevan la misma letra.
@@ -41,7 +45,7 @@ Todo va en capas `E-*` nuevas y con la marca de borrador.
 | Símbolos, capas y alturas | `diseno/catalogo.yaml` |
 | Letras, retornos y viajeros de los apagadores | `diseno/control.py` |
 | Dónde va cada rótulo | `diseno/rotulos.py` |
-| Plano, láminas, cuadros y unifilar | `diseno/plano.py`, `diseno/laminas.py`, `diseno/cajetin.py`, `diseno/detalles.py`, `diseno/telecom.py`, `diseno/cuadros.py`, `diseno/unifilar.py` |
+| Plano, láminas, cuadros y unifilar | `diseno/plano.py`, `diseno/copia.py`, `diseno/laminas.py`, `diseno/cajetin.py`, `diseno/detalles.py`, `diseno/telecom.py`, `diseno/cuadros.py`, `diseno/unifilar.py` |
 | Editor | `web/src/Diseno.tsx` |
 
 Por consola: `electricos proponer` y `electricos electrico`.

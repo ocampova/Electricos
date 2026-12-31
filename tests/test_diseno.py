@@ -24,6 +24,7 @@ from electricos.diseno.catalogo import catalogo, clase
 from electricos.diseno.criterios import Casa, Criterios, _votos
 from electricos.diseno.cuadros import REVISAR
 from electricos.diseno.lienzo import espacio_libre
+from electricos.diseno.copia import copiar, piezas_de
 from electricos.diseno.plano import agregar_electrico, escribir_electrico
 from electricos.diseno.propuesta import comparar, proponer
 from electricos.diseno.revisar import revisar
@@ -292,6 +293,70 @@ def dibujado(casa, tmp_path_factory):
     return ezdxf.readfile(ruta), ezdxf.readfile(salida), p
 
 
+def es_titulo(x) -> bool:
+    return x.dxftype() == "TEXT" and x.dxf.text.startswith("PLANTA DE DISTRIBUCIÓN")
+
+
+def corrimiento(plano) -> float:
+    """Cuánto a la derecha está la planta de tomacorrientes, según los títulos."""
+    a, b = (next(x.dxf.insert.x for x in plano.modelspace() if es_titulo(x) and cual in x.dxf.text) for cual in ("ILUMINACIÓN", "TOMACORRIENTES"))
+    return b - a
+
+
+def test_luces_y_tomacorrientes_en_plantas_separadas(dibujado):
+    """Cada una sobre su propia copia de la casa, sin nada de la otra."""
+    original, plano, _ = dibujado
+    dx, antes = corrimiento(plano), {x.dxf.handle for x in original.modelspace()}
+    ancho = bbox.extents(original.modelspace(), fast=True).size.x
+    limite = bbox.extents(original.modelspace(), fast=True).extmin.x + dx
+    assert dx > ancho
+    de = lambda *capas: [x for x in plano.modelspace() if x.dxf.layer in capas]  # noqa: E731
+    simbologia = min(x.dxf.insert.x for x in plano.modelspace().query("TEXT") if x.dxf.text == "SIMBOLOGÍA")
+    donde = lambda e: bbox.extents([e], fast=True).center.x  # noqa: E731
+    luces = [x for x in de("E-LUCES", "E-APAGADORES", "E-CIRCUITOS-LUCES", "E-TEXTOS-LUCES") if donde(x) < simbologia]
+    tomas = [x for x in de("E-TOMAS", "E-EQUIPOS", "E-TELECOM", "E-CIRCUITOS-TOMAS", "E-TEXTOS-TOMAS") if donde(x) < simbologia]
+    assert luces and tomas and all(donde(x) < limite for x in luces) and all(donde(x) > limite for x in tomas)
+    muros = [x for x in original.modelspace() if x.dxf.layer == "A-MUROS"]
+    copias = [x for x in plano.modelspace() if x.dxf.layer == "A-MUROS" and x.dxf.handle not in antes]
+    assert len(muros) == len(copias) > 0
+    a, b = bbox.extents(muros, fast=True), bbox.extents(copias, fast=True)
+    assert b.extmin.x - a.extmin.x == pytest.approx(dx) and b.extmin.y == pytest.approx(a.extmin.y) and b.size.isclose(a.size)
+
+
+def test_cada_planta_de_tomacorrientes_junto_a_la_suya(casa, tmp_path):
+    """Dos plantas lado a lado: luces, luces, tomacorrientes, tomacorrientes. Si están lejos, cada una junto a la suya."""
+    ruta, p = casa
+    n = p.niveles[0]
+    for corrida in (40, 2000):
+        doc = ezdxf.readfile(ruta)
+        for e in list(doc.modelspace()):
+            doc.modelspace().add_entity(otra := e.copy())
+            otra.translate(corrida, 0, 0)
+        alta = n.model_copy(update={"id": "alta", "nombre": "Planta alta", "origen_archivo": (n.origen_archivo[0] + corrida, n.origen_archivo[1])})
+        dos = p.model_copy(update={"niveles": [n, alta], "recintos": [*p.recintos, *(r.model_copy(update={"id": f"{r.id}-a", "nivel_id": "alta"}) for r in p.recintos)]})
+        agregar_electrico(doc, dos, "arq")
+        x = {t.dxf.text.split(", ", 1)[1]: t.dxf.insert.x for t in doc.modelspace().query("TEXT") if t.dxf.text.startswith("PLANTA DE DISTRIBUCIÓN")}
+        nombres = [f"{v.nombre.upper()} ({cual})" for cual in ("ILUMINACIÓN", "TOMACORRIENTES") for v in (n, alta)]
+        orden = nombres if corrida == 40 else [nombres[0], nombres[2], nombres[1], nombres[3]]
+        assert sorted(x, key=x.get) == orden
+
+
+def test_copia_una_planta_metida_en_un_bloque():
+    """La casa y otros dibujos en un solo bloque, dentro del marco de la hoja: se copia solo la casa."""
+    doc = ezdxf.new("R2018")
+    b = doc.blocks.new("TODO")
+    b.add_lwpolyline([(0, 0), (8, 0), (8, 6), (0, 6)], close=True, dxfattribs={"layer": "0"})
+    b.add_lwpolyline([(40, 0), (48, 0), (48, 6), (40, 6)], close=True)
+    b.add_lwpolyline([(-5, -5), (90, -5), (90, 60), (-5, 60)], close=True)
+    doc.modelspace().add_blockref("TODO", (100, 100), dxfattribs={"layer": "MUROS"})
+    piezas, caja = piezas_de(list(doc.modelspace()), (98, 98, 110, 108))
+    assert caja == (98, 98, 110, 108)
+    copiar(doc, piezas, 200)
+    [_, x] = doc.modelspace()
+    c = bbox.extents([x], fast=True)
+    assert x.dxf.layer == "MUROS" and (c.extmin.x, c.extmin.y, c.extmax.x, c.extmax.y) == (300, 100, 308, 106) and not doc.audit().errors
+
+
 def test_arquitectura_intacta(dibujado):
     original, plano, _ = dibujado
     assert not plano.audit().errors and not plano.audit().fixes
@@ -299,7 +364,8 @@ def test_arquitectura_intacta(dibujado):
     for x in original.modelspace():
         copia = nuevos.pop(x.dxf.handle)
         assert (copia.dxftype(), copia.dxfattribs()) == (x.dxftype(), x.dxfattribs())
-    assert {x.dxf.layer for x in nuevos.values()} == {c.nombre for k, c in catalogo().capas.items() if k not in ("detectores", "ubicacion")}, "una casa no lleva detectores"
+    assert {x.dxf.layer for x in nuevos.values()} - {x.dxf.layer for x in original.modelspace()} == {
+        c.nombre for k, c in catalogo().capas.items() if k not in ("detectores", "ubicacion")}, "una casa no lleva detectores"
     assert {b.name for b in original.blocks} <= {b.name for b in plano.blocks}
     assert {c.dxf.name for c in original.layers} <= {c.dxf.name for c in plano.layers}
 
@@ -345,18 +411,18 @@ def test_plano_y_json_coinciden(dibujado):
     _, plano, p = dibujado
     msp, [n] = plano.modelspace(), p.niveles
     escala = n.metros_por_unidad.valor
-    puestos = {}
+    puestos, dx = {}, corrimiento(plano)
     for x in msp.query("INSERT"):
         if x.dxf.name.startswith("E_") and x.attribs:
-            puestos[x.get_attrib_text("ID")] = x
+            puestos.setdefault(x.get_attrib_text("ID"), x)
     assert puestos.keys() == {d.id for d in p.dispositivos} | {"TA"}
     for d in p.dispositivos:
         x = puestos[d.id]
         assert x.get_attrib_text("CIRCUITO") == (d.circuito_id or "") and x.dxf.name == f"E_{d.tipo.upper().replace('-', '_')}"
         esperado = [n.origen_archivo[i] + d.posicion[i] / escala for i in (0, 1)]
-        assert math.dist((x.dxf.insert.x, x.dxf.insert.y), esperado) < 1e-6
+        assert math.dist((x.dxf.insert.x - (0 if clase(d.tipo) in ("luz", "apagador", "medidor") else dx), x.dxf.insert.y), esperado) < 1e-6
     textos = [t.dxf.text for t in msp.query("TEXT")]
-    assert textos.count(MARCA) == 2, "en la planta y en los cuadros"
+    assert textos.count(MARCA) == 3, "en cada planta y en los cuadros"
 
 
 def test_cuadros_y_json_coinciden(dibujado):
@@ -380,6 +446,8 @@ def test_cuadros_no_tapan_nada(dibujado):
     planta = bbox.extents(original.modelspace(), fast=True)
     lado = bbox.extents(plano.modelspace().query("*[layer=='E-CUADROS'|layer=='E-UNIFILAR']"), fast=True)
     assert not planta.has_overlap(lado)
+    copia = bbox.BoundingBox([(v.x + corrimiento(plano), v.y) for v in (planta.extmin, planta.extmax)])
+    assert not copia.has_overlap(lado) and not copia.has_overlap(planta)
     assert espacio_libre([(0, 0, 10, 10), (12, 0, 13, 5), (30, 20, 40, 30), (900, 0, 901, 1)], 5, 0, 10, 20, 1) == 14
 
 

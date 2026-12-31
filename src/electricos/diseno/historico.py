@@ -5,6 +5,7 @@ que una casa corregida aquí: lo que difiere es lo que la oficina hace de otra m
 """
 import math
 from collections import Counter, defaultdict
+from statistics import median
 
 from shapely import Point, Polygon
 from shapely.affinity import translate
@@ -225,11 +226,52 @@ def _tableros(p: Proyecto, puestos: list) -> list[Tablero]:
             *(otro_tablero(f"T{i}", x[1].id, x[3], x[4], p.tableros[0].id) for i, x in enumerate(otros, 2))]
 
 
+def _centro(d: Dispositivo) -> Punto:
+    """El centro de lo que dibuja el símbolo, que es lo que da el lector; el de uno de pared no es su punto."""
+    s, g = catalogo().tipos[d.tipo].simbolo, math.radians(d.rotacion_grados)
+    puntos = [q for x in (*s.lineas, *s.rellenos) for q in zip(x[::2], x[1::2])]
+    puntos += [(x + a * r, y + b * r) for x, y, r in s.circulos for a, b in ((-1, -1), (1, 1))]
+    a, b, c, e = _union([(*q, *q) for q in puntos])
+    x, y = (a + c) / 2, (b + e) / 2
+    return d.posicion[0] + x * math.cos(g) - y * math.sin(g), d.posicion[1] + x * math.sin(g) + y * math.cos(g)
+
+
+def _aparte(p: Proyecto, lectura: LecturaElectrica) -> tuple[list[Nivel], list[Recinto], dict[str, tuple[str, Punto]]]:
+    """Las plantas de tomacorrientes, que el programa dibuja al lado de las de luces: se conocen porque sus símbolos están todos corridos lo mismo."""
+    donde, niveles, recintos, copias = {s.id: s for s in lectura.simbolos if s.id}, [], [], {}
+    for n in p.niveles:
+        f, suyos = n.metros_por_unidad.valor, [r for r in p.recintos if r.nivel_id == n.id]
+        if not f or not suyos:
+            continue
+        x0, y0, x1, y1 = _union([Polygon(r.poligono).bounds for r in suyos])
+        corridos = [((s.x - n.origen_archivo[0]) * f - c[0], (s.y - n.origen_archivo[1]) * f - c[1])
+                    for d in p.dispositivos if d.nivel_id == n.id and (s := donde.get(d.id)) and (c := _centro(d))]
+        lejos = [q for q in corridos if abs(q[0]) > x1 - x0 or abs(q[1]) > y1 - y0]
+        juntos = max(([o for o in lejos if math.dist(o, q) < 0.05] for q in lejos), key=len, default=[])
+        if len(juntos) < 3:
+            continue
+        dx, dy = (median(v) for v in zip(*juntos))
+        otro = n.model_copy(update={"id": f"{n.id}-aparte", "origen_archivo": (n.origen_archivo[0] + dx / f, n.origen_archivo[1] + dy / f)})
+        niveles.append(otro)
+        recintos += [r.model_copy(update={"id": f"{r.id}-aparte", "nivel_id": otro.id}) for r in suyos]
+        copias[otro.id] = n.id, (0.0, 0.0)
+    return niveles, recintos, copias
+
+
 def con_retoques(propuesto: Proyecto, aprobado: Proyecto, lectura: LecturaElectrica, dichos: dict[str, str]) -> Proyecto | None:
     """La instalación aprobada con lo que se cambió después en AutoCAD. None si el archivo no se puede comparar."""
     if len({n.archivo_id for n in aprobado.niveles}) != 1:
         return None
-    puestos = _ubicar(lectura, tipos_de(lectura, dichos), aprobado.niveles, aprobado.recintos, _paredes(aprobado.recintos, aprobado.aberturas), {})
+    niveles, recintos, copias = _aparte(aprobado, lectura)
+    puestos = _ubicar(lectura, tipos_de(lectura, dichos), [*aprobado.niveles, *niveles], [*aprobado.recintos, *recintos],
+                      _paredes([*aprobado.recintos, *recintos], aprobado.aberturas), copias)
+    if copias:  # el tablero y el medidor están en las dos plantas: vale el que movieron
+        era = {unidades.rotulo(t.id): t.posicion for t in aprobado.tableros if t.posicion} | {d.id: d.posicion for d in aprobado.dispositivos if d.tipo == "medidor"}
+        vale = {}
+        for x in puestos:
+            if x[0] in ("tablero", "medidor") and x[6] in era and (x[6] not in vale or math.dist(x[3], era[x[6]]) > math.dist(vale[x[6]][3], era[x[6]])):
+                vale[x[6]] = x
+        puestos = [x for x in puestos if vale.get(x[6], x) is x or x[0] not in ("tablero", "medidor")]
     tableros = _tableros(aprobado, puestos) if any(x[0] == "tablero" for x in puestos) else aprobado.tableros
     puestos = [x for x in puestos if x[0] != "tablero"]
     if len(puestos) * 2 < len(aprobado.dispositivos):

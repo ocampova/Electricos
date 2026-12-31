@@ -1,9 +1,11 @@
 """La base de conocimiento: leer planos eléctricos ya hechos, entregar proyectos y aprender solo de eso."""
 import io
+import math
 from collections import Counter
 
 import ezdxf
 import pytest
+from shapely import Polygon
 from sinteticos import dwg, lamina_en_bloque
 from test_aprender import aprobar_casa
 from test_diseno import campos_de_plano, casa  # noqa: F401
@@ -76,6 +78,31 @@ def test_lee_lo_que_dibuja(electrico):
     assert all(a[1] == a[2] for f in cuentas([c]) for a in [(0, *f["toma"])] if f["toma"])
     assert {d.id for d in con_retoques(p, p, lectura, {}).dispositivos} == {d.id for d in p.dispositivos}
     assert diferencia(p, con_retoques(p, p, lectura, {})) == 0
+
+
+def test_retoques_en_la_planta_de_tomacorrientes(electrico, tmp_path):
+    """Lo movido y lo copiado en la planta de la derecha, y el tablero movido en una sola de las dos, quedan en su cuarto."""
+    p, doc = electrico[1], ezdxf.readfile(electrico[0])
+    f, msp = p.niveles[0].metros_por_unidad.valor, doc.modelspace()
+    # Una con pared a los lados.
+    solas = {d.id for d in p.dispositivos if d.recinto_id and d.tipo == "toma" and all(math.dist(d.posicion, x.posicion) > 1.2 for x in p.dispositivos if x.id != d.id)}
+    toma = next(e for e in msp.query("INSERT[layer=='E-TOMAS']") if e.has_attrib("ID") and e.get_attrib_text("ID") in solas)
+    d = next(d for d in p.dispositivos if d.id == toma.get_attrib_text("ID"))
+    msp.add_entity(otra := toma.copy())
+    g, r = math.radians(d.rotacion_grados), next(r for r in p.recintos if r.id == d.recinto_id)
+    medio = Polygon(r.poligono).centroid  # hacia el lado donde sigue la pared
+    m = math.copysign(0.4, (medio.x - d.posicion[0]) * math.cos(g) + (medio.y - d.posicion[1]) * math.sin(g))
+    otra.translate(m * math.cos(g) / f, m * math.sin(g) / f, 0)
+    [uno, dos] = [e for e in msp.query("INSERT[layer=='E-TABLERO']") if e.has_attrib("ID")]
+    t = p.tableros[0]
+    g = math.radians(t.rotacion_grados)
+    dos.translate(0.2 * math.cos(g) / f, 0.2 * math.sin(g) / f, 0)
+    doc.saveas(tmp_path / "r.dxf")
+    q = con_retoques(p, p, leer_archivo(tmp_path / "r.dxf", "archivo-1"), {})
+    [nueva] = [x for x in q.dispositivos if x.id not in {d.id for d in p.dispositivos}]
+    assert nueva.nivel_id == d.nivel_id and nueva.recinto_id == d.recinto_id and math.dist(nueva.posicion, d.posicion) == pytest.approx(0.4, abs=0.05)
+    assert len(q.dispositivos) == len(p.dispositivos) + 1 and len(q.tableros) == 1
+    assert math.dist(q.tableros[0].posicion, t.posicion) == pytest.approx(0.2, abs=0.05)
 
 
 @pytest.mark.parametrize("laminas", [False, True], ids=["una-lamina", "luces-y-tomas"])

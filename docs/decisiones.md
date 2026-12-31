@@ -137,6 +137,7 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 126 | Un tramo que sigue un muro es muro aunque tenga muebles pegados, y un «paso» muy ancho sin otra punta enfrente no separa cuartos | Un fregadero abría la cocina y dos mesas de noche partían el dormitorio |
 | 127 | Eliminar un proyecto lo oculta y se puede recuperar; uno entregado hay que reabrirlo antes | Las revisiones y la auditoría no admiten borrados, y un error no debe costar un proyecto |
 | 128 | Cambiar un plano o reiniciar quita sus cuartos y la instalación, y conserva el cajetín, la ubicación y los datos eléctricos | Los cuartos salen del plano; lo demás es de la casa. La instalación es de toda la casa, así que se propone otra vez |
+| 129 | Las luces y los tomacorrientes van en dos plantas separadas dentro del modelo, la segunda sobre una copia de la arquitectura (cambia la 56) | Encimados no se leen al abrir el archivo, y la oficina los dibuja uno al lado del otro. Los dos salen de la misma revisión, así que no se contradicen |
 
 ## Verificado en documentación o código oficial
 

@@ -15,7 +15,8 @@ from electricos.diseno import croquis, detalles, telecom
 from electricos.diseno.cajetin import Cajetin
 from electricos.diseno.control import Control, control
 from electricos.diseno.edificio import es_edificio, recortar
-from electricos.diseno.laminas import OCULTAS, Zona, agregar_laminas
+from electricos.diseno.copia import copiar, piezas_de
+from electricos.diseno.laminas import OCULTAS, Zona, agregar_laminas, de_planta, titulo_de
 from electricos.diseno.lienzo import (Lienzo, al_archivo, cajas, crear_bloques, crear_capas, crear_estilo, del_archivo, espacio_libre, rotulo_de, textos)
 from electricos.diseno.rotulos import RAYAS, ROTULO, SIMBOLO, TEXTO, Ocupado, alrededor, ancho, arco
 from electricos.diseno.unifilar import ANCHO as ANCHO_UNIFILAR
@@ -48,6 +49,11 @@ def _de_luces(d: Dispositivo) -> bool:
     return clase(d.tipo) in ("luz", "apagador")
 
 
+def _capa_de(d: Dispositivo) -> str:
+    """La de la tubería que llega a esa salida."""
+    return "circuitos-luces" if _de_luces(d) else "circuitos-tomas"
+
+
 def _marcas(z: Lienzo, a: Punto, b: Punto, cuantos: int | None, capa: str, curva: float = 0.1) -> bool:
     """Una raya por conductor sobre el tramo de tubería: fases, neutro, retornos y, con su símbolo en la punta, la tierra. Dice si cupieron."""
     largo = math.dist(a, b)
@@ -76,10 +82,12 @@ class _Planta:
     """Lo eléctrico de un nivel, como en los planos de la oficina: la tubería en arcos de salida a salida y hasta los apagadores, con una raya por
     conductor; en la punta de la flecha de cada circuito, su tablero y sus espacios; y una letra que une cada apagador con sus luces."""
 
-    def __init__(self, z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: dict, mando: Control, textos: list):
+    def __init__(self, z: Lienzo, p: Proyecto, n: Nivel, bloques: dict[str, str], tramos: dict, mando: Control, textos: list, ocultas: tuple[str, ...] = ()):
+        """`ocultas`: las capas que van en el otro plano, el de luces o el de tomacorrientes."""
         self.z, self.p, self.n, self.bloques, self.tramos, self.mando = z, p, n, bloques, tramos, mando
         self.todos = {d.id: d for d in p.dispositivos}
-        self.suyos = {i: d for i, d in self.todos.items() if d.nivel_id == n.id}
+        self.ocultas, self.aqui = ocultas, {i: d for i, d in self.todos.items() if d.nivel_id == n.id}
+        self.suyos = {i: d for i, d in self.aqui.items() if catalogo().tipos[d.tipo].capa not in ocultas}
         self.piso = {x.id: i for i, x in enumerate(p.niveles)}
         self.circuitos, self.tableros, self.ocupado = {c.id: c for c in p.circuitos}, {t.id: t for t in p.tableros}, Ocupado()
         condiciones = con_supuestos(p.requisitos.condiciones)[0]
@@ -181,12 +189,14 @@ class _Planta:
     def tubos(self) -> None:
         for c, lista in self.tramos.items():
             for desde, hasta, _ in lista:
-                a, b = self.suyos.get(desde), self.suyos.get(hasta)
-                if a and b:
-                    self.tubo(*self.llega(a, b), "circuitos-luces" if _de_luces(b) else "circuitos-tomas", self.cuantos(c, desde, hasta), c)
+                a, b = self.aqui.get(desde), self.aqui.get(hasta)
+                if a and b and (capa := _capa_de(b)) not in self.ocultas:
+                    self.tubo(*self.llega(a, b), capa, self.cuantos(c, desde, hasta), c)
 
     def de_apagadores(self) -> None:
         """El tubo de cada apagador, con la fase, los retornos o viajeros y la tierra."""
+        if "circuitos-luces" in self.ocultas:
+            return
         for i, (luz, cuantos) in self.mando.bajadas.items():
             s, x = self.todos[i], self.todos[luz]
             if s.nivel_id == x.nivel_id == self.n.id:
@@ -209,12 +219,14 @@ class _Planta:
             t, dice = self.tableros[self.circuitos[c].tablero_id], cuadros.llegada(self.circuitos[c])
             for desde, hasta, _ in lista:
                 b, a = self.todos[hasta], self.todos.get(desde)
-                capa, cuantos = "circuitos-luces" if _de_luces(b) else "circuitos-tomas", self.cuantos(c, desde, hasta)
-                if desde == TABLERO and hasta in self.suyos and t.posicion:
+                capa, cuantos = _capa_de(b), self.cuantos(c, desde, hasta)
+                if capa in self.ocultas:
+                    continue
+                if desde == TABLERO and hasta in self.aqui and t.posicion:
                     self.flecha(_cuerpo(b), t.posicion, dice, capa, _borde(b), cuantos, c, caja=True)
                 elif a and a.nivel_id != b.nivel_id:
                     for x, y in ((a, b), (b, a)):
-                        if x.id in self.suyos:
+                        if x.id in self.aqui:
                             self.salto(x, y, dice, capa, cuantos, c)
 
     def flecha(self, a: Punto, hacia: Punto, texto: str, capa: str, borde: float, cuantos: int | None = None, circuito: str | None = None, caja: bool = False) -> None:
@@ -457,8 +469,45 @@ def _cajetin(p: Proyecto, archivo_id: str, u: Ubicacion) -> Cajetin:
     return Cajetin(u, sum(propias[a] for a in lista[:lista.index(archivo_id)]), sum(propias.values()))
 
 
+def _debajo(ocupado: list, zona: Zona, ancho: float, alto: float) -> float:
+    """Dónde poner el título de una planta sin tapar lo que haya debajo."""
+    y = zona.y0 - 0.3 / zona.f
+    for _, a, _, b in sorted((c for c in ocupado if c[0] < zona.x0 + ancho and c[2] > zona.x0 and c[1] < zona.y0), key=lambda c: -c[3]):
+        if b > y - alto and a < y:
+            y = a - 0.2 / zona.f
+    return y if zona.y0 - y < 6 / zona.f else zona.y0 - 0.3 / zona.f
+
+
+def _plantas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict[str, str], estilo: str, bloques: dict[str, str], ocupado: list) -> dict[tuple[str, str], Zona]:
+    """Las luces van sobre la planta original y los tomacorrientes en una copia a la derecha, como en los planos de la oficina."""
+    tramos, originales, msp = rutas(p), list(doc.modelspace()), doc.modelspace()
+    mando, propios, zonas = control(p, tramos), textos(doc), {n.id: de_planta(p, n) for n in niveles}
+    partes = {k: piezas_de(originales, (z.x0, z.y0, z.x1, z.y1)) for k, z in zonas.items()}
+    salida = {}
+    for cual, ocultas in OCULTAS.items():
+        for n in niveles:
+            z, f, t, dx = zonas[n.id], n.metros_por_unidad.valor, al_archivo(n), 0.0
+            if salida.keys() >= {(n.id, x) for x in OCULTAS if x != cual}:  # la original ya se usó
+                piezas, (x0, y0, x1, y1) = partes[n.id]
+                # Después de las plantas que estén cerca, para que queden las de luces y luego las de tomacorrientes.
+                libre = max(c[2] for _, c in partes.values() if c[0] - x1 < 2 * (x1 - x0))
+                x = espacio_libre(ocupado, libre + 1.5 / f, y0 - 1.5 / f, y1, x1 - x0, 1.5 / f)
+                dx = x - x0
+                copiar(doc, piezas, dx)
+                ocupado.append((x, y0, x + x1 - x0, y1))
+            zona = salida[n.id, cual] = z.corrida(dx)
+            _Planta(Lienzo(doc, capas, estilo, lambda q, t=t, dx=dx: (t(q)[0] + dx, t(q)[1]), f, math.radians(n.rotacion_grados)),
+                    p, n, bloques, tramos, mando, propios, ocultas).dibujar()
+            ancho_titulo = 0.95 * 0.25 / f * len(titulo_de(n, cual))
+            y = _debajo(ocupado, zona, ancho_titulo, 0.9 / f)
+            for s, alto, baja, capa in ((titulo_de(n, cual), 0.25, 0.25, "textos-tomas" if "textos-luces" in ocultas else "textos-luces"), (MARCA, 0.2, 0.65, "borrador")):
+                msp.add_text(s, height=alto / f, dxfattribs={"layer": capas[capa], "style": estilo}).set_placement((zona.x0, y - baja / f))
+            ocupado.append((zona.x0, y - 0.9 / f, max(zona.x1, zona.x0 + ancho_titulo), zona.y1))
+    return salida
+
+
 def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str, u: Ubicacion | None = None) -> None:
-    """Solo agrega: capas, bloques y entidades nuevas. Lo que ya estaba no se toca."""
+    """Solo agrega: capas, bloques, la copia de la planta y entidades nuevas. Lo que ya estaba no se toca."""
     niveles = [n for n in p.niveles if n.archivo_id == archivo_id and n.metros_por_unidad.valor]
     if not niveles or not p.tableros:
         raise ValueError("La revisión no tiene un diseño para este archivo")
@@ -467,16 +516,10 @@ def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str, u: Ubicacion |
     if not doc.linetypes.has_entry("DASHED"):
         doc.linetypes.add("DASHED", [0.75, 0.5, -0.25])
     estilo, capas = crear_estilo(doc), crear_capas(doc)
-    bloques, tramos = crear_bloques(doc, estilo), rutas(p)
-    mando, propios = control(p, tramos), textos(doc)
-    for n in niveles:
-        f = n.metros_por_unidad.valor
-        _Planta(Lienzo(doc, capas, estilo, al_archivo(n), f, math.radians(n.rotacion_grados)), p, n, bloques, tramos, mando, propios).dibujar()
-        if n.region:
-            (x0, _), (_, y1) = n.region
-            doc.modelspace().add_text(MARCA, height=0.25 / f, dxfattribs={"layer": capas["borrador"], "style": estilo}).set_placement((x0, y1 + 0.4 / f))
+    bloques = crear_bloques(doc, estilo)
+    plantas = _plantas(doc, p, niveles, capas, estilo, bloques, ocupado)
     if p.niveles[0].archivo_id != archivo_id:
-        agregar_laminas(doc, p, niveles, capas, estilo, datos)
+        agregar_laminas(doc, p, niveles, capas, estilo, datos, plantas)
         return  # los cuadros van una sola vez, con la primera planta
     n, f = niveles[0], niveles[0].metros_por_unidad.valor
     (_, _), (x1, y1) = n.region or ((0, 0), (max(c[2] for c in ocupado), max(c[3] for c in ocupado)))
@@ -510,7 +553,7 @@ def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str, u: Ubicacion |
         abajo = _tabla(z, croquis.LADO + 1.6, -0.5, "LOCALIZACIÓN", croquis.cuadro(u), [2.2, 5.2])
         _notas(z, croquis.LADO + 1.6, abajo - 0.4, croquis.notas(u), 7.4)
         propias.append(("UBICACIÓN", Zona(ux - 0.2 / f, y1 - croquis.ALTO / f, ux + croquis.ANCHO / f, y1, f), True))
-    agregar_laminas(doc, p, niveles, capas, estilo, datos,
+    agregar_laminas(doc, p, niveles, capas, estilo, datos, plantas,
                     Zona(x + (ANCHO - 6.1) / f, arriba - (0.5 + 14 * FILA) / f, x + (ANCHO + 0.1) / f, arriba, f), propias)
 
 

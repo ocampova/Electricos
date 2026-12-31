@@ -1,7 +1,7 @@
-"""Láminas para imprimir: iluminación, tomacorrientes y cuadros. Son vistas del mismo modelo, así que no repiten nada."""
+"""Láminas para imprimir: iluminación, tomacorrientes y cuadros. Cada una es una vista de una parte del modelo."""
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ezdxf.document import Drawing
 from ezdxf.enums import TextEntityAlignment as TA
@@ -29,11 +29,14 @@ class Zona:
     y1: float
     f: float
 
+    def corrida(self, dx: float) -> "Zona":
+        return replace(self, x0=self.x0 + dx, x1=self.x1 + dx)
+
     def en_papel(self, escala: int) -> tuple[float, float]:
         return (self.x1 - self.x0) * self.f * 1000 / escala, (self.y1 - self.y0) * self.f * 1000 / escala
 
 
-def _de_planta(p: Proyecto, n: Nivel) -> Zona:
+def de_planta(p: Proyecto, n: Nivel) -> Zona:
     """Los cuartos, los dispositivos y un margen donde suelen ir los ejes y las cotas."""
     t, f = al_archivo(n), n.metros_por_unidad.valor
     puntos = [t(q) for r in p.recintos if r.nivel_id == n.id for q in r.poligono] + [t(d.posicion) for d in p.dispositivos if d.nivel_id == n.id]
@@ -41,9 +44,14 @@ def _de_planta(p: Proyecto, n: Nivel) -> Zona:
     return Zona(min(xs) - 2 / f, min(ys) - 2 / f, max(xs) + 2 / f, max(ys) + 2 / f, f)
 
 
-def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict[str, str], estilo: str, datos: Cajetin, resumen: Zona | None = None,
+def titulo_de(n: Nivel, cual: str) -> str:
+    return f"PLANTA DE DISTRIBUCIÓN ELÉCTRICA, {n.nombre.upper()} ({cual})"
+
+
+def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict[str, str], estilo: str, datos: Cajetin, plantas: dict[tuple[str, str], Zona],
+                    resumen: Zona | None = None,
                     propias: Sequence[tuple[str, Zona, bool]] = ()) -> None:
-    """`propias` son las que no son de una planta: título, zona y si llevan su escala dentro."""
+    """`plantas` dice dónde está cada una, por nivel y título. `propias` son las que no son de una planta: título, zona y si llevan su escala dentro."""
     if doc.dxfversion <= "AC1009":  # el formato R12 no admite varias láminas
         return
     ventanas = _libre(doc.layers.has_entry, "E-VENTANAS")
@@ -84,7 +92,7 @@ def agregar_laminas(doc: Drawing, p: Proyecto, niveles: list[Nivel], capas: dict
     for i, n in enumerate(niveles):
         for titulo, ocultas in OCULTAS.items():
             nombre = f"{titulo}{f' {n.nombre.upper()}' if len(p.niveles) > 1 else ''}"
-            lamina(nombre, _de_planta(p, n), ocultas, resumen if i == 0 and numero == datos.desde else None,
-                   dice_arriba=f"PLANTA DE DISTRIBUCIÓN ELÉCTRICA, {n.nombre.upper()} ({titulo})")
+            lamina(nombre, plantas[n.id, titulo], ocultas, resumen if i == 0 and numero == datos.desde else None,
+                   dice_arriba=titulo_de(n, titulo))
     for titulo, zona, indicada in propias:
         lamina(titulo, zona, indicada=indicada)
