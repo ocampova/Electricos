@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pytest
 from shapely import Point
-from sinteticos import casa_con_muebles
+from sinteticos import casa_con_muebles, casa_de_bloques
 
 from electricos.extract.electrico import son_conductores
 from electricos.extract.extraccion import _por_lo_que_tiene, reconocer
@@ -74,6 +74,21 @@ def test_una_casa_sin_nombres(k):
     from shapely import Polygon
     camas = [m for m in e.muebles if m.tipo == "cama"]
     assert len(camas) == 2 and all(any(Polygon(r.poligono).contains(Point(m.posicion)) and r.tipo.valor == "dormitorio" for r in e.recintos) for m in camas)
+
+
+def test_en_metros_aunque_el_archivo_diga_pulgadas():
+    for doc in (casa_con_muebles(unidad=1), casa_de_bloques()):
+        escala = reconocer(doc, "a" * 16).niveles[0].metros_por_unidad
+        assert (escala.valor, escala.estado, escala.origen) == (1, "revisar", "el tamaño de los muebles dibujados")
+
+
+def test_los_muebles_pegados_no_abren_ni_parten_los_cuartos():
+    from shapely import Polygon
+    e = reconocer(casa_de_bloques(), "a" * 16)
+    cuartos = {r.tipo.valor: round(Polygon(r.poligono).area) for r in e.recintos}
+    assert cuartos == {"dormitorio": 14, "cocina": 12, "cuarto-pilas": 5} and len(e.recintos) == 3, "dos camas en un mismo dormitorio"
+    assert sum(a.tipo == "puerta" for a in e.aberturas) == 2, "arcos de 84 y 95 grados"
+    assert any(a.tipo == "ventana" and 5 < a.extremos[0][0] < 7 for a in e.aberturas), "la que está sobre el fregadero"
 
 
 TIERRA = "M30 80L70 80M37 86L63 86M43 92L57 92M48 98L52 98"

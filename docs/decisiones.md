@@ -133,6 +133,8 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 122 | Un circuito llega al tablero por una sola salida | Así lo dibuja la oficina; las longitudes y la caída salen de esa ruta |
 | 123 | Al leer un plano, la caja que encierra «TA/ 5» no es el tablero | Quedaba más cerca del nombre que el tablero de verdad |
 | 124 | Los tableros de una casa se escriben TA, TB… en todo lo que se ve; por dentro siguen siendo T1, T2… | Así los llama la oficina. El id no cambia porque TA es el del apartamento A y hay revisiones guardadas |
+| 125 | Sin puertas que confirmen la unidad del archivo, se prueban todas con el tamaño de los muebles | AutoCAD deja «pulgadas» puesto aunque se dibuje en metros |
+| 126 | Un tramo que sigue un muro es muro aunque tenga muebles pegados, y un «paso» muy ancho sin otra punta enfrente no separa cuartos | Un fregadero abría la cocina y dos mesas de noche partían el dormitorio |
 
 ## Verificado en documentación o código oficial
 

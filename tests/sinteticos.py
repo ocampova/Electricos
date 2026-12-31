@@ -150,3 +150,53 @@ def casa_con_muebles(k=1.0, unidad=6):
     caja(5.2, 0.2, 0.45, 0.2)
     ovalo(5.425, 0.66, 0.19, 0.25)
     return doc
+
+
+def casa_de_bloques():
+    """Dormitorio con dos camas, cocina con ventana sobre el fregadero, y pilas. En metros, pero el archivo dice pulgadas."""
+    doc = ezdxf.new("R2018")
+    doc.units = 1
+    msp = doc.modelspace()
+
+    def linea(*p):
+        for a, b in zip(p, p[1:], strict=False):
+            msp.add_line(a, b)
+
+    def caja(x, y, w, h):
+        linea((x, y), (x + w, y), (x + w, y + h), (x, y + h), (x, y))
+
+    def puerta(cierre, abierta, bisagra, grados):
+        linea(bisagra, abierta)
+        a, b = Vec2(cierre), Vec2(abierta)
+        if (a - Vec2(bisagra)).det(b - Vec2(bisagra)) < 0:
+            a, b = b, a
+        arco = ConstructionArc.from_2p_angle(a, b, grados)
+        msp.add_arc(arco.center, arco.radius, arco.start_angle, arco.end_angle)
+    e = 0.12
+    caja(0, 0, 9, e)
+    caja(0, e, e, 3.76)
+    caja(9 - e, e, e, 3.76)
+    caja(0, 3.88, 5.2, e)
+    caja(6.6, 3.88, 2.4, e)
+    for y in (3.88, 3.93, 3.95, 4.0):  # la ventana sobre el fregadero
+        linea((5.2, y), (6.6, y))
+    caja(4, e, e, 1.0)
+    caja(4, 2.0, e, 1.88)
+    caja(7.4, 2.6, e, 1.28)  # entre la cocina y las pilas; la refrigeradora queda pegada
+    caja(7.4, e, e, 1.6)
+    puerta((4.06, 2.0), (3.18, 1.12), (4.06, 1.12), 84)
+    puerta((7.46, 1.72), (8.34, 2.6), (7.46, 2.6), 95)
+    for x in (0.4, 2.5):  # las camas y, en medio, dos muebles iguales
+        caja(x, 1.9, 1.0, 1.95)
+        caja(x + 0.2, 3.4, 0.6, 0.35)
+    caja(1.42, 2.6, 0.47, 1.27)
+    caja(2.01, 2.6, 0.47, 1.27)
+    for y in (3.40, 3.52, 3.64, 3.76):  # el escurridor del fregadero
+        linea((5.3, y), (6.5, y))
+    for x in (7.04, 7.16, 7.28):
+        linea((x, 2.8), (x, 3.7))
+    caja(8.2, 0.3, 0.45, 0.2)
+    msp.add_ellipse((8.425, 0.76), (0, 0.25), 0.19 / 0.25)
+    for texto, x, y in (("DORMITORIO", 3.0, 0.9), ("COCINA", 5.6, 2.2), ("PILAS", 8.1, 3.2)):
+        msp.add_text(texto, height=0.12).set_placement((x, y))
+    return doc

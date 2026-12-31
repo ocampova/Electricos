@@ -84,7 +84,8 @@ def _escala(doc: Drawing, indicada: float | None) -> Dato[Positivo]:
     u = unidades(doc)
     if u.declarada and (u.estado == "contradice" or not u.estimada):  # una cama y un inodoro miden casi lo mismo en todas las casas
         base = geo.METROS_POR_UNIDAD[u.declarada]
-        otras = [geo.METROS_POR_UNIDAD[u.estimada]] if u.estimada else []
+        # Sin puertas que lo confirmen, la unidad del archivo puede ser la que AutoCAD trae puesta.
+        otras = [geo.METROS_POR_UNIDAD[u.estimada]] if u.estimada else list(geo.METROS_POR_UNIDAD.values())
         if f := _escala_por_muebles(doc, [base, *(base / k for k in geo.AMPLIACIONES), *otras]):
             return Dato[Positivo](valor=round(f, 9), estado="revisar", origen="el tamaño de los muebles dibujados")
     if u.estado == "contradice" and (k := geo.veces_ampliada(geo.radios_de_puerta(doc), u.declarada, u.estimada)):
