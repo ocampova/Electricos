@@ -32,7 +32,7 @@ from electricos import unidades
 from electricos.calc.base import con_supuestos
 from electricos.calc.reglas import cargar
 from electricos.diseno.asentar import espacios
-from electricos.diseno.cuadros import REVISAR, acometida, calibre, corto, cortocircuito, nombres, numero, tubo
+from electricos.diseno.cuadros import REVISAR, acometida, alimentacion, calibre, con_gfci, corto, especial, cortocircuito, nombres, numero, tubo
 from electricos.diseno.lienzo import Lienzo
 from electricos.modelo import Proyecto
 
@@ -91,13 +91,10 @@ class _Dibujo:
         r, edificio = self.p.resultados.tableros[t.id], t.id == unidades.PANEL
         txt("DIAGRAMA UNIFILAR GENERAL" if edificio else "DIAGRAMA UNIFILAR", (0, -0.12), L * 1.4)
         txt("ACOMETIDA 120/240 V, 1 FASE, 3 HILOS", (x, -0.6), al=TA.MIDDLE_CENTER)
+        if not edificio:
+            return self._del_pedestal(r, t)
         linea((x, -0.75), (x, -1.1), grosor=50)
-        if edificio:  # los medidores van después del principal, uno por apartamento
-            linea((x, -1.1), (x, -1.5), grosor=50)
-        else:
-            z.circulo((x, -1.3), 0.2, CAPA)
-            txt("M", (x, -1.3), L * 1.4, TA.MIDDLE_CENTER)
-            txt("MEDIDOR", (x - 0.35, -1.3), al=TA.MIDDLE_RIGHT)
+        linea((x, -1.1), (x, -1.5), grosor=50)  # los medidores van después del principal, uno por apartamento
         linea((x, -1.5), (x, -2.1), grosor=50)
         metros = t.longitud_alimentador_m.valor
         fases, neutro, tierra = (calibre(_v(getattr(r, k))) for k in ("calibre_fase", "calibre_neutro", "calibre_tierra"))
@@ -114,6 +111,37 @@ class _Dibujo:
         for k, m in enumerate((0.18, 0.12, 0.06)):
             linea((x - 1.8 - m, -2.5 - k * 0.06), (x - 1.8 + m, -2.5 - k * 0.06))
         txt(f"TIERRA {tierra}", (x - 1.8, -2.8), al=TA.MIDDLE_CENTER)
+
+    def _malla(self, q, dice: str) -> None:
+        for k, m in enumerate((0.18, 0.12, 0.06)):
+            self.linea((q[0] - m, q[1] - k * 0.06), (q[0] + m, q[1] - k * 0.06))
+        self.txt(dice, (q[0], q[1] - 0.28), 0.08, TA.MIDDLE_CENTER)
+
+    def _del_pedestal(self, r, t) -> None:
+        """En una casa el medidor y el principal van juntos en el pedestal. De ahí al tablero salen fases, neutro y tierra."""
+        z, x, txt, linea, c = self.z, self.x, self.txt, self.linea, cargar().por_id["criterio-tierra"].parametros
+        tierra, amperios, metros = calibre(_v(r.calibre_tierra)), _v(r.interruptor_a), t.longitud_alimentador_m.valor
+        linea((x, -0.7), (x, -0.85), grosor=50)
+        z.circulo((x, -1.05), 0.2, CAPA)
+        txt("M", (x, -1.05), L * 1.4, TA.MIDDLE_CENTER)
+        txt("MEDIDOR", (x - 0.3, -1.05), al=TA.MIDDLE_RIGHT)
+        linea((x, -1.25), (x, -1.4), grosor=50)
+        self.interruptor((x, -1.4), vertical=True)
+        linea((x, -1.9), (x, -3), grosor=50)
+        linea((x - 1.25, -0.78), (x + 7, -0.78), (x + 7, -1.95), (x - 1.25, -1.95), cerrar=True, tipo="DASHED")
+        txt("PEDESTAL DE CONCRETO", (x + 6.9, -0.9), 0.08, TA.MIDDLE_RIGHT)
+        txt(f"PRINCIPAL 2P-{numero(amperios)}{' A' if amperios else ''}, NEMA 3R", (x + 0.35, -1.45))
+        txt(f"CORTOCIRCUITO DISPONIBLE {cortocircuito(self.p, _v(r.capacidad_interruptiva_a))}", (x + 0.35, -1.62), 0.08)
+        txt("EL NEUTRO SE UNE CON LA TIERRA SOLO AQUÍ", (x + 0.35, -1.78), 0.08)
+        linea((x, -1.4), (x - 1.8, -1.4), (x - 1.8, -2.1))
+        self._malla((x - 1.8, -2.1), f"TIERRA {tierra}, {c['pedestal']} VARILLA")
+        serie = f" ({cargar().valor('criterio-acometida', 'serie')})" if self.condiciones.material_acometida.valor == "aluminio" else ""
+        txt(alimentacion(r, self.condiciones, True) + serie, (x + 0.35, -2.2))
+        txt(f"SUBTERRÁNEA, LONGITUD {numero(metros, 1)}{' m' if metros else ''}", (x + 0.35, -2.4))
+        # La malla del tablero
+        linea((x - 1.3, -2.8), (x - 1.8, -2.8), (x - 1.8, -2.95))
+        self._malla((x - 1.8, -2.95), f"TIERRA {tierra},")
+        txt(f"{c['casa']} VARILLAS", (x - 1.8, -3.36), 0.08, TA.MIDDLE_CENTER)
 
     def barras_de(self, titulo: str, filas: int, arriba: float) -> tuple[dict, float]:
         """El recuadro de un tablero con sus barras."""
@@ -135,6 +163,7 @@ class _Dibujo:
         self.txt("SPD", (x - 0.85, y), al=TA.MIDDLE_CENTER)
         s = cargar().valor("criterio-espacios", "supresor")
         self.txt(f"2P-{s['interruptor_a']} A, {calibre(s['calibre'])}", (x - 1.2, y - 0.24), 0.08)
+        self.txt(f"TIPO {s['tipo']}, {s['ka']} kA", (x - 1.2, y - 0.38), 0.08)
 
     def salida(self, barras: dict, y: float, fases, proteccion: str, nombre: str, detalle: str, medidor: bool = False) -> None:
         z, x, linea = self.z, self.x, self.linea
@@ -166,15 +195,15 @@ class _Dibujo:
 
     def salidas(self, t, barras: dict, arriba: float, tipico: bool = False) -> None:
         p, nombre = self.p, corto if tipico else unidades.rotulo
-        lineas = []
+        lineas, gfci = [], con_gfci(p)
         for id_ in espacios(p, t):
             proteccion, detalle = self.alimentador(id_)
             lineas.append(("AB", proteccion, f"{nombre(id_)}  TABLERO {nombre(id_)}", detalle))
         for c in sorted((c for c in p.circuitos if c.tablero_id == t.id), key=lambda c: c.posiciones):
             q = p.resultados.circuitos[c.id]
             a = _v(q.interruptor_a)
-            carga = "" if c.uso == "bano" and not c.carga_w.valor else f"{numero(c.carga_w.valor)} W, "
-            lineas.append((c.fases, f"{len(c.fases)}P-{numero(a)}{' A' if a else ''}{' AFCI' if _v(q.falla_arco) else ''}",
+            carga = "" if c.uso == "bano" and not c.carga_w.valor else "PREVISTA, " if c.uso == "prevista" else f"{numero(c.carga_w.valor)} W, "
+            lineas.append((c.fases, f"{len(c.fases)}P-{numero(a)}{' A' if a else ''}{(' ' + especial(p, c, gfci)).rstrip()}",
                            f"{nombre(c.id)}  {c.descripcion.upper()}", f"{carga}{self.conductores(q, c.fases)}, TUBO {tubo(q, self.condiciones)}"))
         for k, x in enumerate(lineas):
             self.salida(barras, arriba - 0.35 - (k + 0.5) * PASO, *x)

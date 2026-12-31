@@ -278,14 +278,14 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
             <label>
               Material de la acometida
               <select value={c.material_acometida ?? ""} onChange={(e) => condicion({ material_acometida: e.target.value || null })}>
-                <option value="">Igual que los circuitos</option>
+                <option value="">Aluminio (habitual)</option>
                 <option value="cobre">Cobre</option>
                 <option value="aluminio">Aluminio</option>
               </select>
             </label>
             <label>
               Aislamiento de la acometida
-              <input list="aislamientos" maxLength={40} placeholder="Igual que los circuitos" value={c.aislamiento_acometida ?? ""} onChange={(e) => condicion({ aislamiento_acometida: texto(e.target.value) })} />
+              <input list="aislamientos" maxLength={40} placeholder={c.material_acometida === "cobre" ? "Igual que los circuitos" : "XHHW-2 (habitual)"} value={c.aislamiento_acometida ?? ""} onChange={(e) => condicion({ aislamiento_acometida: texto(e.target.value) })} />
             </label>
             <label>
               Corriente de cortocircuito disponible

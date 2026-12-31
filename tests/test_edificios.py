@@ -164,7 +164,7 @@ def dibujado(edificio):
 def test_laminas(dibujado):
     doc, p = dibujado
     nombres = [n for n in doc.layouts.names() if n[0] == "E"]
-    assert len(nombres) == 7 and any("MEDIDORES" in n for n in nombres) and any("TABLEROS TA" in n for n in nombres)
+    assert len(nombres) == 8 and any("MEDIDORES" in n for n in nombres) and any("TABLEROS TA" in n for n in nombres)
     textos = [t.dxf.text for t in doc.modelspace().query("TEXT")]
     assert sum(t.startswith("TABLEROS TA, TB, TC Y TD, 120") for t in textos) == 1, "un solo cuadro para los iguales"
     assert "DIAGRAMA UNIFILAR GENERAL" in textos and sum(t == "M" for t in textos) == 6, "cinco medidores en el unifilar y el detalle"

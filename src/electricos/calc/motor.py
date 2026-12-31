@@ -15,7 +15,8 @@ from electricos.modelo import (Circuito, Condiciones, Dato, Resultado, Resultado
 PIES_POR_KM = 3280.84
 SIN_NEUTRO = "no lleva"
 GENERALES = ("general", "iluminacion", "tomas-cocina", "lavanderia")
-SIN_CARGA = ("bano", "incluida")  # su carga ya está contada en los generales
+SIN_CARGA = ("bano", "incluida", "exteriores", "prevista")  # su carga ya está contada en los generales, o todavía no existe
+APARTE = ("bano", "exteriores", "prevista")  # no salen en la suma de lo conectado
 PLACA = ("motor", "climatizacion")
 FIJOS = ("fijo", "calentador")
 BIEN = ("El programa no encontró problemas", "Están todos los circuitos mínimos")  # lo que dice una comprobación sin nada que corregir
@@ -136,7 +137,7 @@ class Motor:
         minimo_a, regla_minimo = r.valor("circuitos-minimos", "interruptor_min_a").get(c.uso), "circuitos-minimos"
         if criterio and c.uso not in PLACA:
             minimo_a, regla_minimo = criterio["interruptor_a"], "criterio-ramales"
-        sin_carga = "No se le calcula carga propia" if c.uso == "bano" else "Falta la carga"
+        sin_carga = "No se le calcula carga propia" if c.uso == "bano" else "Es una prevista: su carga se conoce al comprar el equipo" if c.uso == "prevista" else "Falta la carga"
         amperios = w / fp / c.volts if w and fp else None
         corriente = r.resultado(None if amperios is None else round(amperios, 2), ["corriente"], [c.carga_w, cond.factor_potencia],
                                 "Falta el factor de potencia" if w else sin_carga)
@@ -160,6 +161,12 @@ class Motor:
         if c.uso == "calentador" and c.equipo_id is None and base_a:
             base_a = max(base_a, r.valor("criterio-calentador", "interruptor_a"))
             reglas_i.append("criterio-calentador")
+        if c.uso == "secadora" and c.equipo_id is None and base_a:
+            base_a = max(base_a, r.valor("criterio-casa", "secadora_a"))
+            reglas_i.append("criterio-casa")
+        if c.uso == "prevista":
+            base_a = r.valor("criterio-previstas", c.equipo_id.split("-")[1])["interruptor_a"]
+            reglas_i.append("criterio-previstas")
         interruptor = None if base_a is None else self.protege_motor(amperios) if placa else self.protege(base_a)
         res_i = r.resultado(interruptor, reglas_i, () if w is None else entradas,
                             falta or "Mayor que las protecciones de la tabla")
@@ -191,7 +198,11 @@ class Motor:
         neutro = None if lleva is None else SIN_NEUTRO if not lleva else fase
         res_n = r.resultado(neutro, reglas_f, [res_f, c.con_neutro], "Falta saber si usa neutro" if lleva is None else problema)
         tierra = self.tierra(x, interruptor, minimo, fase) if interruptor and fase else None
-        res_t = r.resultado(tierra, ["tierra-equipos"], [res_i, res_f], problema)
+        reglas_t = ["tierra-equipos"]
+        if tierra and c.uso == "calentador" and interruptor >= r.valor("criterio-calentador", "interruptor_a"):
+            tierra = max(tierra, r.valor("criterio-calentador", "tierra"), key=self.calibres(x).index)
+            reglas_t.append("criterio-calentador")
+        res_t = r.resultado(tierra, reglas_t, [res_i, res_f], problema)
         total = None if lleva is None else len(c.fases) + lleva + 1
         tubo, sin_tubo = None, problema or ("Falta saber si usa neutro" if lleva is None else res_t.motivo)
         if fase and tierra and lleva is not None:
@@ -352,9 +363,12 @@ class Motor:
             tierra = next((e for hasta, e in r.valor("electrodo-tierra", x.tabla) if orden(fase) <= orden(hasta)), None)
         else:
             tierra = self.tierra(x, interruptor, minimo, fase)
+        # El interruptor principal está junto al medidor: de ahí al tablero va además una tierra de equipos. La del electrodo va por fuera.
+        medida = principal and not panel
+        con_ella = self.tierra(x, interruptor, minimo, fase) if fase and medida else None
         tubo, sin_tubo = None, problema or ("Falta saber si lleva neutro" if lleva is None else "Falta la tierra")
-        if fase and lleva is not None and (principal or tierra):  # la tierra de la acometida va al electrodo, por fuera
-            tubo, sin_tubo = self.tubo(x, [fase] * (2 + lleva) + ([] if principal else [tierra]))
+        if fase and lleva is not None and (principal or tierra):
+            tubo, sin_tubo = self.tubo(x, [fase] * (2 + lleva) + ([con_ella] if con_ella else [] if principal else [tierra]))
         icc = self.servicio.corriente_cortocircuito_a
         return ResultadosTablero(
             demanda_w=res_d, corriente_a=res_a, interruptor_a=res_i, calibre_fase=res_f,
@@ -365,7 +379,8 @@ class Motor:
                                   "La longitud de la acometida la define la compañía eléctrica" if metros is None and panel else "Falta la longitud del alimentador, que se conoce al ubicar el tablero" if metros is None else "Falta la caída máxima" if tope is None else problema),
             capacidad_interruptiva_a=r.resultado(icc.valor or r.valor("poder-corte", "supuesta_a"), ["poder-corte"], [icc]),
             supresor_sobretensiones=r.resultado(True, ["supresor"]) if del_panel or principal and not panel else None,
-            tubo=r.resultado(tubo, ["llenado-tubo"], [res_f, t.con_neutro, cond.canalizacion], sin_tubo))
+            tubo=r.resultado(tubo, ["llenado-tubo"], [res_f, t.con_neutro, cond.canalizacion], sin_tubo),
+            calibre_tierra_equipos=r.resultado(con_ella, ["tierra-equipos"], [res_f, res_i], problema) if medida else None)
 
 
 def es_vivienda(t: Tablero) -> bool:
@@ -415,8 +430,8 @@ def _validar(m: Motor, tableros: list[Tablero], circuitos: list[Circuito], res: 
         yield r.validar("circuitos-minimos", t.id, not faltan, f"Faltan circuitos: {', '.join(faltan)}" if faltan else BIEN[1])
         yield r.validar("falla-tierra", t.id, None, "Se decide al ubicar los tomacorrientes")
         yield r.validar("falla-arco", t.id, None, "Se decide al ubicar las salidas")
-    tope = m.cond.caida_maxima_pct
-    for id_, x in (*res.tableros.items(), *res.circuitos.items()):
+    tope, de_espera = m.cond.caida_maxima_pct, {c.id for c in circuitos if c.uso == "prevista"}
+    for id_, x in (*res.tableros.items(), *((k, v) for k, v in res.circuitos.items() if k not in de_espera)):
         if x.caida_pct.valor is None:
             yield r.validar("caida-tension", id_, None, x.caida_pct.motivo)
         else:

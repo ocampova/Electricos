@@ -25,11 +25,18 @@ def con_diseno(campos: dict) -> bool:
     return bool(campos["dispositivos"] or any(t.posicion for t in campos["tableros"]))
 
 
+def _es_opcional(c: Circuito) -> bool:
+    """Los que la oficina agrega por costumbre: si la persona quita sus salidas, sobran."""
+    return c.uso in ("exteriores", "prevista") or c.uso == "secadora" and c.equipo_id is None
+
+
 def circuitos_de(campos: dict, de_luz: int | None = None) -> tuple[list[Tablero], list[Circuito], list[Circuito]]:
     """Los circuitos que tocan con los datos actuales. Uno que ya existía conserva su id. El tercero son los nuevos.
     `de_luz` pide cuántos son de iluminación; el cálculo puede exigir más."""
     calcula = circuitos_comunes if campos.get("unidad") == unidades.COMUN else circuitos_base
-    base = calcula(SimpleNamespace(**campos), hay=Counter(c.uso for c in campos["circuitos"]) | ({"iluminacion": de_luz} if de_luz else {}))
+    con_salida = {d.circuito_id for d in campos["dispositivos"]}
+    hay = Counter(c.equipo_id if c.uso == "prevista" else c.uso for c in campos["circuitos"] if c.id in con_salida or not _es_opcional(c))
+    base = calcula(SimpleNamespace(**campos), hay=hay | Counter({"iluminacion": de_luz} if de_luz else {}))
 
     def con_clave(cs: list[Circuito]) -> dict[tuple, Circuito]:
         cuenta, mapa = {}, {}
@@ -183,7 +190,8 @@ def necesita_gfci(p, d: Dispositivo, reglas: Reglas) -> bool:
     r = next((r for r in p.recintos if r.id == d.recinto_id), None)
     if r is None or r.exterior.valor or r.tipo.valor in reg["recintos"]:
         return True
-    if r.tipo.valor == "cocina" and (d.altura_m.valor or 0) >= reg["altura_encimera_m"]:
+    # En una planta abierta la cocina es parte de la sala o del comedor.
+    if (r.tipo.valor == "cocina" or d.tipo == "toma-alta" and r.tipo.valor in reg["con_cocina"]) and reg["altura_encimera_m"] <= (d.altura_m.valor or 0) <= reg["altura_maxima_m"]:
         return True
     return any(m.recinto_id == r.id and m.tipo in reg["agua"] and math.dist(m.posicion, d.posicion) <= reg["cerca_del_agua_m"] for m in p.muebles)
 

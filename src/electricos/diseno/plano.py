@@ -8,6 +8,7 @@ from ezdxf.enums import TextEntityAlignment as TA
 from electricos import unidades
 from electricos.calc.base import con_supuestos
 from electricos.calc.motor import Motor
+from electricos.calc.reglas import cargar
 from electricos.diseno import cuadros
 from electricos.diseno.asentar import TABLERO, espacios, rutas
 from electricos.diseno.catalogo import catalogo, clase
@@ -29,7 +30,7 @@ from electricos.ubicacion import Ubicacion
 LETRA = 0.1  # m: 2 mm en papel a escala 1:50
 FILA = 0.24
 ROJO = 1
-ALTURA_A_LA_VISTA = ("luz-pared", "toma-tv")  # se rotula siempre
+ALTURA_A_LA_VISTA = ("luz-pared", "toma-tv", "toma-extractor", "evaporadora", "proyector")  # se rotula siempre
 
 
 def _hacia(d: Dispositivo, metros: float) -> Punto:
@@ -300,6 +301,26 @@ class _Planta:
             a, b = _cuerpo(medidor), t.posicion
             z.linea(a, (b[0], a[1]), b, capa="tablero", grosor=50, tipo="DASHED")
             z.texto("ACOMETIDA", ((a[0] + b[0]) / 2, a[1] + 0.12), LETRA, "tablero", TA.MIDDLE_CENTER)
+        elif not medidor and t.nivel_id == self.n.id and "tomas" not in self.ocultas and not es_edificio(self.p) and not getattr(self.p, "unidad", None):
+            self.pedestal(t)
+
+    def pedestal(self, t) -> None:
+        """No se sabe dónde está la calle: el pedestal va al pie de la planta y el texto dice dónde se construye.
+        A más de 1 m, para que al volver a leer el plano no parezca un medidor ya ubicado."""
+        z, amperios = self.z, self.p.resultados.tableros[t.id].interruptor_a.valor
+        c = cargar().por_id["criterio-acometida"].parametros
+        dice = ("PEDESTAL DE CONCRETO CON EL MEDIDOR Y EL INTERRUPTOR", f"PRINCIPAL 2P-{cuadros.numero(amperios)}{' A' if amperios else ''}. SE UBICA FRENTE A LA CALLE,", f"A NO MÁS DE {c['propiedad_m']} m DE LA LÍNEA DE PROPIEDAD.")
+        puntos = [q for r in self.p.recintos if r.nivel_id == self.n.id for q in r.poligono]
+        x0, x1, y0 = min(q[0] for q in puntos), max(q[0] for q in puntos), min(q[1] for q in puntos)
+        w, h = 0.6 + max(ancho(s, LETRA) for s in dice), 0.55
+        x, y = self.ocupado.mejor([(x0 + w / 2 + k * 0.5, y0 - 1.4 - 0.25 * j) for j in range(2) for k in range(max(1, int((x1 - x0 - w) / 0.5) + 1))], w, h)
+        x -= w / 2
+        z.linea((x, y - 0.25), (x + 0.5, y - 0.25), (x + 0.5, y + 0.25), (x, y + 0.25), capa="tablero", cerrar=True, grosor=50)
+        z.circulo((x + 0.25, y), 0.16, "tablero")
+        z.texto("M", (x + 0.25, y), 0.14, "tablero", TA.MIDDLE_CENTER)
+        for i, s in enumerate(dice):
+            z.texto(s, (x + 0.6, y + 0.17 - 0.17 * i), LETRA, "tablero")
+        self.ocupado.poner((x + w / 2, y), w, h, ROTULO)
 
 
 # --- Cuadros ---
@@ -336,8 +357,10 @@ def _tabla(z: Lienzo, x: float, y: float, titulo: str, filas: list[list[str]], a
             if bloques and k == 0 and s in cuadros.TRAZOS:
                 _trazo(z, bloques, s, cx + anchos[0] / 2, cy)
                 continue
+            if not s:
+                continue
             # Un texto largo se estrecha para no salir de su columna.
-            cabe = (anchos[k] - 0.1) / (len(s) * LETRA * 0.95) if s else 1
+            cabe = (anchos[k] - 0.1) / (len(s) * LETRA * 0.95)
             z.texto(s, (cx + 0.05, cy), LETRA, "cuadros", color=ROJO if cuadros.REVISAR in s else 256, ancho=round(min(1, cabe), 2))
     return y - len(filas) * alto
 
@@ -355,7 +378,7 @@ def _trazo(z: Lienzo, bloques: dict, cual: str, x: float, y: float) -> None:
         z.texto("A", (x + 0.05, y), 0.12, "textos-luces")
 
 
-ANCHOS = [0.55, 0.55, 3.2, 1.2, 0.45, 0.55, 0.65, 0.95, 1.05, 1.25, 1.05, 1.5, 1.05, 0.65, 0.85, 1.35]
+ANCHOS = [0.55, 0.55, 3.2, 1.05, 1.05, 0.45, 0.65, 0.95, 1.05, 1.25, 1.05, 1.5, 1.05, 0.65, 0.85, 1.35]
 ANCHO = sum(ANCHOS)
 ANCHOS_MEDIDORES = [0.9, 2.1, 1.0, 1.4, 1.3, 1.1, 1.2, 1.1, 1.8, 1.2, 0.7, 0.9, 1.6]
 ANCHO_TABLEROS = ANCHO + 1.5 + 13.2  # el diagrama de telecomunicaciones es más ancho que el unifilar
@@ -450,8 +473,8 @@ def _alto_notas(notas: list[str], ancho: float) -> float:
     return 0.42 + sum(FILA + FILA * 0.8 * (len(x) - 1) for x in _renglones(notas, ancho))
 
 
-def _notas(z: Lienzo, x: float, y: float, notas: list[str], ancho: float) -> float:
-    z.texto("NOTAS", (x, y - 0.12), LETRA * 1.4, "cuadros")
+def _notas(z: Lienzo, x: float, y: float, notas: list[str], ancho: float, titulo: str = "NOTAS") -> float:
+    z.texto(titulo, (x, y - 0.12), LETRA * 1.4, "cuadros")
     y -= 0.42
     for lineas in _renglones(notas, ancho):
         for k, linea in enumerate(lineas):
@@ -464,7 +487,7 @@ def _notas(z: Lienzo, x: float, y: float, notas: list[str], ancho: float) -> flo
 def _cajetin(p: Proyecto, archivo_id: str, u: Ubicacion) -> Cajetin:
     """Las láminas se numeran seguidas aunque cada planta venga en su archivo. La primera planta lleva además las que no son de una planta."""
     propias = {a: len(OCULTAS) * sum(n.archivo_id == a and bool(n.metros_por_unidad.valor) for n in p.niveles) for a in dict.fromkeys(n.archivo_id for n in p.niveles)}
-    propias[p.niveles[0].archivo_id] += 2 + len(_hojas(p, con_supuestos(p.requisitos.condiciones)[0])) + (not u.vacia)
+    propias[p.niveles[0].archivo_id] += 3 + len(_hojas(p, con_supuestos(p.requisitos.condiciones)[0])) + (not u.vacia)
     lista = list(propias)
     return Cajetin(u, sum(propias[a] for a in lista[:lista.index(archivo_id)]), sum(propias.values()))
 
@@ -541,13 +564,22 @@ def agregar_electrico(doc: Drawing, p: Proyecto, archivo_id: str, u: Ubicacion |
     # Los detalles van en dos columnas: la acometida y la tierra a la izquierda, telecomunicaciones y la zanja a la derecha.
     a_un_lado = 0.0 if edificio else telecom.alto(p) + 0.4  # las telecomunicaciones de un edificio van con cada tablero
     fondo = max(2 * detalles.ALTO, a_un_lado + detalles.ALTO - 0.4)
-    ex = espacio_libre(ocupado, libre, y1 - (fondo + detalles.ALTO_CONEXION + 0.4) / f, y1, ANCHO_DETALLES / f, 1 / f)
+    fin = fondo + 0.4 + detalles.ALTO_CONEXION
+    ex = espacio_libre(ocupado, libre, y1 - fin / f, y1, ANCHO_DETALLES / f, 1 / f)
     for dibujo, qx, qy in ((detalles.acometida, 0, 0), (detalles.puesta_a_tierra, 0, detalles.ALTO + 0.4), *([] if edificio else [(telecom.dibujar, 14.2, 0)]),
                             (detalles.zanja, 14.2, a_un_lado), (detalles.conexion_apagador, 0, fondo + 0.4), (detalles.conexion_toma, 14.2, fondo + 0.4)):
         dibujo(Lienzo(doc, capas, estilo, lambda q, qx=qx, qy=qy: (ex + (q[0] + qx) / f, y1 + (q[1] - qy) / f), f), p)
-    propias.append(("DETALLES" if edificio else "DETALLES Y TELECOMUNICACIONES", Zona(ex - 0.2 / f, y1 - (fondo + detalles.ALTO_CONEXION + 0.6) / f, ex + ANCHO_DETALLES / f, y1 + 0.2 / f, f), True))
+    propias.append(("DETALLES" if edificio else "DETALLES Y TELECOMUNICACIONES", Zona(ex - 0.2 / f, y1 - (fin + 0.2) / f, ex + ANCHO_DETALLES / f, y1 + 0.2 / f, f), True))
+    patrones, notas = detalles.de_patron(p), cuadros.notas_de_obra(p)
+    medio = detalles.ALTO_PATRON * math.ceil(len(patrones) / 2)
+    fin = medio + _alto_notas(notas, ANCHO_DETALLES)
+    ox = espacio_libre(ocupado, ex + (ANCHO_DETALLES + 2) / f, y1 - fin / f, y1, ANCHO_DETALLES / f, 1 / f)
+    for i, dibujo in enumerate(patrones):
+        dibujo(Lienzo(doc, capas, estilo, lambda q, qx=14.2 * (i % 2), qy=detalles.ALTO_PATRON * (i // 2): (ox + (q[0] + qx) / f, y1 + (q[1] - qy) / f), f), p)
+    _notas(Lienzo(doc, capas, estilo, lambda q: (ox + q[0] / f, y1 + q[1] / f), f), 0, -medio, notas, ANCHO_DETALLES, "PUNTOS OBLIGATORIOS EN LA OBRA")
+    propias.append(("DETALLES Y NOTAS DE OBRA", Zona(ox - 0.2 / f, y1 - (fin + 0.2) / f, ox + ANCHO_DETALLES / f, y1 + 0.2 / f, f), True))
     if not u.vacia:
-        ux = espacio_libre(ocupado, ex + (ANCHO_DETALLES + 2) / f, y1 - croquis.ALTO / f, y1, croquis.ANCHO / f, 1 / f)
+        ux = espacio_libre(ocupado, ox + (ANCHO_DETALLES + 2) / f, y1 - croquis.ALTO / f, y1, croquis.ANCHO / f, 1 / f)
         z = Lienzo(doc, capas, estilo, lambda q: (ux + q[0] / f, y1 + q[1] / f), f)
         croquis.dibujar(z, u)
         abajo = _tabla(z, croquis.LADO + 1.6, -0.5, "LOCALIZACIÓN", croquis.cuadro(u), [2.2, 5.2])

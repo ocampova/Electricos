@@ -3,6 +3,7 @@ import io
 import json
 import math
 import re
+from collections import Counter
 from types import SimpleNamespace
 
 import ezdxf
@@ -144,7 +145,7 @@ def test_dos_tableros_en_el_plano(con_dos, tmp_path):
     assert not [t for t in textos if re.search(r"\bT\d", t)], "por dentro son T1 y T2, pero así no se escriben"
     condiciones, _ = con_supuestos(p.requisitos.condiciones)
     filas = [f for t in p.tableros for f in cuadros.de_circuitos(p, condiciones, t)]
-    assert len(filas) == len(p.circuitos) + 1 and all(set(f) <= set(textos) for f in filas)
+    assert len(filas) == len(p.circuitos) + 1 and all(set(f) - {""} <= set(textos) for f in filas)
     for c in p.circuitos:
         assert sum(s.startswith(f"{c.id}  ") for s in textos) == 1, "una vez en el unifilar"
 
@@ -223,7 +224,7 @@ def test_longitudes_y_posiciones(casa):
         if c.volts == 240:
             a, b = c.posiciones
             assert b == a + 2
-        if c.uso != "bano":
+        if c.uso not in ("bano", "prevista"):
             assert p.resultados.circuitos[c.id].caida_pct.valor <= 3
     assert len(usados) == len(set(usados))
     assert t.longitud_alimentador_m.valor == 40 and "supuesta" in t.longitud_alimentador_m.origen, "sin medidor se dice que es un supuesto"
@@ -290,12 +291,16 @@ def test_equipos_que_se_agregan_despues(casa):
     nuevo = Proyecto(**asentar({**campos, "requisitos": p.requisitos.model_copy(update={"equipos": [
         eq("e1", "aire-acondicionado", 2000.0, 240, cuarto), eq("e2", "tanque-agua-caliente", 4500.0, 240)]})}))
     antes, ahora = {c.id: c.uso for c in p.circuitos}, {c.id: c for c in nuevo.circuitos}
-    assert {k: ahora[k].uso for k in antes} == antes
+    [fuera] = antes.keys() - ahora.keys()
+    assert next(c for c in p.circuitos if c.id == fuera).equipo_id.startswith("prevista-aire"), "el aire que se compró toma el lugar de su prevista"
+    assert {k: c.uso for k, c in ahora.items() if k in antes} == {k: v for k, v in antes.items() if k != fuera}
     [aire] = [c for c in nuevo.circuitos if c.equipo_id == "e1"]
-    [salida] = [d for d in nuevo.dispositivos if d.circuito_id == aire.id]
-    assert salida.recinto_id == cuarto and nuevo.dispositivos[:len(p.dispositivos)] == p.dispositivos
+    adentro, afuera = [d for d in nuevo.dispositivos if d.circuito_id == aire.id]
+    assert (adentro.tipo, afuera.tipo, adentro.recinto_id) == ("evaporadora", "condensadora", cuarto)
+    quedan = [d for d in p.dispositivos if d.circuito_id != fuera]
+    assert nuevo.dispositivos[:len(quedan)] == quedan
     sin = Proyecto(**asentar(revisiones.campos_de(nuevo) | {"requisitos": p.requisitos}))
-    assert [d.id for d in sin.dispositivos] == [d.id for d in p.dispositivos], "al quitar el equipo se va su salida"
+    assert [d.id for d in sin.dispositivos] == [d.id for d in quedan], "al quitar el equipo se va su salida"
 
 
 def test_avisos_de_lo_que_se_rompe(casa):
@@ -422,8 +427,8 @@ def test_laminas(dibujado):
     """Una de luces, una de tomacorrientes y una de cuadros, a escala, con la marca y sin lo de la otra."""
     _, plano, p = dibujado
     hojas = [plano.layout(n) for n in plano.layouts.names() if n.startswith("E")]
-    assert [h.name for h in hojas] == ["E1 ILUMINACIÓN", "E2 TOMACORRIENTES", "E3 CUADROS Y UNIFILAR", "E4 DETALLES Y TELECOMUNICACIONES"]
-    assert [next(t.dxf.text for t in h.query("TEXT") if " DE " in t.dxf.text and t.dxf.text[0].isdigit()) for h in hojas] == [f"{i} DE 4" for i in range(1, 5)]
+    assert [h.name for h in hojas] == ["E1 ILUMINACIÓN", "E2 TOMACORRIENTES", "E3 CUADROS Y UNIFILAR", "E4 DETALLES Y TELECOMUNICACIONES", "E5 DETALLES Y NOTAS DE OBRA"]
+    assert [next(t.dxf.text for t in h.query("TEXT") if " DE " in t.dxf.text and t.dxf.text[0].isdigit()) for h in hojas] == [f"{i} DE 5" for i in range(1, 6)]
     f = p.niveles[0].metros_por_unidad.valor
     for h, oculta, muestra in zip(hojas, ("E-TOMAS", "E-LUCES", None), ("E-LUCES", "E-TOMAS", "E-CUADROS")):
         textos = [t.dxf.text for t in h.query("TEXT")]
@@ -482,7 +487,7 @@ def test_cuadros_y_json_coinciden(dibujado):
     for f in filas:
         c, r = next(c for c in p.circuitos if c.id == f[1]), p.resultados.circuitos[f[1]]
         assert f[7] == str(r.interruptor_a.valor) and f[8].split()[0] == r.calibre_fase.valor and f[13] == f"{c.longitud_m.valor:.1f}".replace(".", ",")
-        assert set(f) <= textos
+        assert set(f) - {""} <= textos
     tabla = dict(cuadros.resumen(p, condiciones))
     assert tabla["INTERRUPTOR PRINCIPAL"] == f"2P-{p.resultados.tableros['T1'].interruptor_a.valor} A" and tabla["LONGITUD (m)"] == "40,0"
     notas = " ".join(cuadros.notas(p, condiciones, supuestos))
@@ -693,10 +698,11 @@ def test_tablero_que_no_cabe(casa):
 
 
 def test_tubo_de_la_acometida(casa, dibujado):
-    """Los tres conductores caben al 40 %, y no cabrían en el tubo anterior. La tierra del electrodo va por fuera."""
+    """Los cuatro conductores, con la tierra de equipos, caben al 40 %, y no cabrían en el tubo anterior. La del electrodo va por fuera."""
     _, p = casa
     r, tabla = p.resultados.tableros[p.tableros[0].id], cargar().por_id["llenado-tubo"].parametros
-    area, tubos = 3 * tabla["conductores"]["THHN"][r.calibre_fase.valor], tabla["tubos"]["PVC"]
+    con, tubos = tabla["conductores"]["XHHW"], tabla["tubos"]["PVC"]
+    area = 3 * con[r.calibre_fase.valor] + con[r.calibre_tierra_equipos.valor]
     assert r.calibre_neutro.valor == r.calibre_fase.valor and r.tubo.reglas == ["llenado-tubo"]
     assert r.tubo.valor == next(k for k, total in tubos.items() if area <= total * tabla["maximo"]["3"])
     textos = [t.dxf.text for t in dibujado[1].modelspace().query("TEXT[layer=='E-UNIFILAR']")]
@@ -707,7 +713,7 @@ def test_bajante_metalico(casa):
     """El tubo expuesto es EMT, que por dentro no mide lo mismo que el PVC."""
     _, p = casa
     r, tabla = p.resultados.tableros[p.tableros[0].id], cargar().por_id["llenado-tubo"].parametros
-    area = 3 * tabla["conductores"]["THHN"][r.calibre_fase.valor]
+    area = 3 * tabla["conductores"]["XHHW"][r.calibre_fase.valor]
     assert detalles.tubo_de(p, "EMT") == next(k for k, total in tabla["tubos"]["EMT"].items() if area <= total * tabla["maximo"]["3"]) + " EMT"
     sin = p.resultados.model_copy(update={"tableros": {k: t.model_copy(update={"calibre_fase": None}) for k, t in p.resultados.tableros.items()}})
     assert detalles.tubo_de(p.model_copy(update={"resultados": sin}), "EMT") == REVISAR
@@ -730,7 +736,7 @@ def test_altura_del_medidor(casa, tmp_path, altura, revisar):
     m = p.dispositivos[0].model_copy(update={"id": "M99", "tipo": "medidor", "altura_m": p.dispositivos[0].altura_m.model_copy(update={"valor": altura, "estado": "propuesto"})})
     p = p.model_copy(update={"dispositivos": [*(d for d in p.dispositivos if d.tipo != "medidor"), m]})
     escribir_electrico(ruta, p, "arq", salida := tmp_path / "e.dxf")
-    [t] = [t.dxf.text for t in ezdxf.readfile(salida).modelspace().query("TEXT[layer=='E-DETALLES']") if t.dxf.text.startswith("DE 1,75 A 2,00 m")]
+    [t] = [t.dxf.text for t in ezdxf.readfile(salida).modelspace().query("TEXT[layer=='E-DETALLES']") if t.dxf.text.startswith("MEDIDOR, A ")]
     assert (REVISAR in t) == revisar
 
 
@@ -740,17 +746,17 @@ def test_simbologia(casa):
     a, filas = cargar().por_id["criterio-aparatos"].parametros, cuadros.simbologia(p)
     por = {f[0]: f for f in filas}
     assert {*por} == {d.tipo for d in p.dispositivos} | {"tablero"} and all(len(f) == len(cuadros.SIMBOLOGIA) for f in filas)
-    assert por["luz"][2:5] == ["120", f"{a['luces_w']['luz']} W", "0,10 A"] and por["toma"][4] == "15 A" and por["apagador"][4] == "15 A"
+    assert por["luz"][2:5] == ["120", f"{a['luces_w']['luz']} W", "0,12 A"] and por["toma"][4] == "15 A" and por["apagador"][4] == "15 A"
     for tipo in ("toma-240", "salida-equipo"):
         suyos = {d.circuito_id for d in p.dispositivos if d.tipo == tipo}
         assert len([f for f in filas if f[0] == tipo]) == len(suyos)
         for id_ in suyos:
             c, r = next(c for c in p.circuitos if c.id == id_), p.resultados.circuitos[id_]
             [f] = [f for f in filas if f[1].endswith(f", {id_}")]
-            assert f[2] == str(c.volts) and f[3] == f"{cuadros.numero(c.carga_w.valor)} W"
+            assert f[2] == str(c.volts) and f[3] == ("PREVISTA" if c.uso == "prevista" else f"{cuadros.numero(c.carga_w.valor)} W")
             assert int(f[4].split()[0]) >= r.interruptor_a.valor
     sin = p.model_copy(update={"circuitos": [c.model_copy(update={"carga_w": c.carga_w.model_copy(update={"valor": None})}) for c in p.circuitos]})
-    assert all(f[3] == REVISAR for f in cuadros.simbologia(sin) if f[0] in ("toma-240", "salida-equipo")), "sin placa no se inventa"
+    assert all(f[3] in (REVISAR, "PREVISTA") for f in cuadros.simbologia(sin) if f[0] in ("toma-240", "salida-equipo")), "sin placa no se inventa"
 
 
 def test_zanja(casa, dibujado):
@@ -770,12 +776,19 @@ def test_zanja(casa, dibujado):
 def test_cuadros_y_detalles_caben(dibujado):
     """Nada de lo dibujado queda fuera de las ventanas de su lámina."""
     plano = dibujado[1]
-    for hoja, capa in (("E3 CUADROS Y UNIFILAR", "E-CUADROS"), ("E4 DETALLES Y TELECOMUNICACIONES", "E-DETALLES")):
+    ventanas = []
+    for hoja in ("E3 CUADROS Y UNIFILAR", "E4 DETALLES Y TELECOMUNICACIONES", "E5 DETALLES Y NOTAS DE OBRA"):
         [v] = [x for x in plano.layout(hoja).query("VIEWPORT") if x.dxf.id != 1]
-        alto, k = v.dxf.view_height, v.dxf.width / v.dxf.height
-        c = bbox.extents(plano.modelspace().query(f"*[layer=='{capa}']"), fast=True)
-        assert c.extmin.y >= v.dxf.view_center_point.y - alto / 2 and c.extmax.y <= v.dxf.view_center_point.y + alto / 2
-        assert c.extmin.x >= v.dxf.view_center_point.x - alto * k / 2 and c.extmax.x <= v.dxf.view_center_point.x + alto * k / 2
+        (x, y), alto = v.dxf.view_center_point.vec2, v.dxf.view_height
+        ancho = alto * v.dxf.width / v.dxf.height
+        ventanas.append((x - ancho / 2, y - alto / 2, x + ancho / 2, y + alto / 2))
+    llenas = set()
+    for e in plano.modelspace().query("*[layer=='E-CUADROS' | layer=='E-DETALLES' | layer=='E-UNIFILAR']"):
+        c = bbox.extents([e], fast=True)
+        dentro = [i for i, (x0, y0, x1, y1) in enumerate(ventanas) if x0 <= c.extmin.x and y0 <= c.extmin.y and c.extmax.x <= x1 and c.extmax.y <= y1]
+        assert dentro, e.dxf.get("text", e)
+        llenas |= {*dentro}
+    assert llenas == {0, 1, 2}
 
 
 def test_cada_tuberia_lleva_sus_conductores():
@@ -825,10 +838,10 @@ def test_conductores_de_los_apagadores(casa):
     p = casa[1]
     m = _con_apagadores(p, ("s1", "apagador", 0, "a"), ("s2", "apagador", 6, "bc"))
     assert m.letras == {"a": "A", "b": "B", "c": "B"} and m.apagadores == {"s1": "A", "s2": "B"}
-    assert m.bajadas == {"s1": ("a", 3), "s2": ("c", 3)}, "fase, retorno y tierra"
+    assert m.bajadas == {"s1": ("a", 4), "s2": ("c", 4)}, "fase, retorno, neutro de previsión y tierra"
     assert m.retornos == {("b", "c"): 1}, "el retorno vuelve de c hasta b"
     m = _con_apagadores(p, ("s1", "apagador-3v", 0, "abc"), ("s2", "apagador-3v", 6, "abc"))
-    assert m.apagadores == {"s1": "3A", "s2": "3A"} and m.bajadas == {"s1": ("a", 4), "s2": ("c", 4)}, "dos viajeros"
+    assert m.apagadores == {"s1": "3A", "s2": "3A"} and m.bajadas == {"s1": ("a", 5), "s2": ("c", 5)}, "dos viajeros"
     assert m.retornos == {("a", "b"): 3, ("b", "c"): 3}, "dos viajeros y el retorno"
     m = _con_apagadores(p, ("s1", "apagador", 0, "ab"), ("s2", "apagador", 3, "ab"), ("s3", "apagador", 6, "c"))
     assert m.letras == {"a": "A", "b": "A", "c": "B"}
@@ -899,3 +912,99 @@ def test_los_rotulos_buscan_lugar():
     # Los puntos del arco pasan por donde lo dibuja el DXF.
     q = arco((0, 0), (2, 0), 0.5)
     assert q[0] == pytest.approx((0, 0)) and q[-1] == pytest.approx((2, 0)) and q[12] == pytest.approx((1, -0.5))
+
+
+# --- Lo que la oficina pone en todas sus casas ---
+
+def test_circuitos_de_la_oficina(casa):
+    _, p = casa
+    usos = Counter(c.uso for c in p.circuitos)
+    assert usos["tomas-cocina"] == 3 and usos["general"] >= 2 and usos["exteriores"] == 1
+    con_salida = {d.circuito_id for d in p.dispositivos}
+    assert all(c.id in con_salida for c in p.circuitos if c.uso in ("exteriores", "prevista", "secadora")), "ninguno vacío"
+    assert {d.tipo for d in p.dispositivos if d.circuito_id == next(c.id for c in p.circuitos if c.uso == "exteriores")} == {"toma-exterior"}
+    amperios = {c.equipo_id: p.resultados.circuitos[c.id].interruptor_a.valor for c in p.circuitos if c.uso == "prevista"}
+    assert amperios["prevista-horno"] == 30 and amperios["prevista-aire-1"] == 20
+    assert ("prevista-cargador" in amperios) == any(r.tipo.valor == "cochera" for r in p.recintos)
+    calentador = next(c.id for c in p.circuitos if c.uso == "calentador")
+    assert (p.resultados.circuitos[calentador].interruptor_a.valor, p.resultados.circuitos[calentador].calibre_tierra.valor) == (50, "8")
+
+
+def test_las_previstas_y_los_exteriores_no_suman(casa):
+    from electricos.calc.motor import Motor
+    _, p = casa
+    m = Motor(p.requisitos.servicio, con_supuestos(p.requisitos.condiciones)[0])
+    todos, _ = m.demanda(p.circuitos)
+    sin, _ = m.demanda([c for c in p.circuitos if c.uso not in ("exteriores", "prevista")])
+    assert sum(todos.values()) == pytest.approx(sum(sin.values()))
+    filas = {f[1]: f for f in cuadros.de_circuitos(p, con_supuestos(p.requisitos.condiciones)[0])}
+    for c in p.circuitos:
+        if c.uso == "prevista":
+            assert filas[c.id][3:5] == ["PREVISTA", "PREVISTA"] and "-" in filas[c.id]
+        if c.volts == 240:
+            assert filas[c.id][-1] == "GFCI"
+
+
+def test_lo_ya_guardado_no_cambia_de_circuitos(casa):
+    """Una instalación anterior a estos criterios se queda como estaba al volver a guardarla."""
+    _, p = casa
+    campos = revisiones.campos_de(p)
+    fuera = {c.id for c in p.circuitos if c.uso in ("exteriores", "prevista", "secadora")} | {[c.id for c in p.circuitos if c.uso == "tomas-cocina"][-1]}
+    otro = next(c.id for c in p.circuitos if c.uso == "tomas-cocina")
+    campos["circuitos"] = [c for c in p.circuitos if c.id not in fuera]
+    campos["dispositivos"] = [d.model_copy(update={"circuito_id": otro}) if d.circuito_id in fuera and d.tipo.startswith("toma-") and d.tipo != "toma-240" else d
+                              for d in p.dispositivos if d.circuito_id not in fuera or d.tipo != "toma-240"]
+    n = asentar(campos)
+    assert {c.id for c in n["circuitos"]} == {c.id for c in campos["circuitos"]}
+
+
+def test_cambiar_los_cuartos_no_borra_las_previstas(casa):
+    _, p = casa
+    campos = revisiones.campos_de(p)
+    campos["recintos"] = [r for r in p.recintos if r.tipo.valor != "dormitorio"]
+    n = asentar(campos)
+    assert {c.equipo_id for c in p.circuitos if c.uso == "prevista"} == {c.equipo_id for c in n["circuitos"] if c.uso == "prevista"}
+
+
+def test_acometida_de_aluminio_con_tierra(casa):
+    _, p = casa
+    r, c = p.resultados.tableros["T1"], con_supuestos(p.requisitos.condiciones)[0]
+    assert (c.material_acometida.valor, c.aislamiento_acometida.valor, c.material_conductor.valor) == ("aluminio", "XHHW-2", "cobre")
+    assert r.calibre_tierra_equipos.valor and f"TIERRA {r.calibre_tierra_equipos.valor}" in cuadros.alimentacion(r, c, True)
+    cobre = p.requisitos.condiciones.model_copy(update={"material_acometida": c.material_acometida.model_copy(update={"valor": "cobre"})})
+    assert con_supuestos(cobre)[0].aislamiento_acometida.valor is None, "de cobre lleva el aislamiento de los circuitos"
+
+
+def test_el_pedestal_no_ubica_el_medidor(casa, dibujado, tmp_path):
+    from electricos.extract.electrico import leer_archivo
+    ruta, p = casa
+    textos = [t.dxf.text for t in dibujado[1].modelspace().query("TEXT[layer=='E-TABLERO']")]
+    assert sum(t.startswith("PEDESTAL DE CONCRETO") for t in textos) == 1
+    escribir_electrico(ruta, p, "arq", tmp_path / "e.dxf")
+    assert "medidor" not in {f.tipo for f in leer_archivo(tmp_path / "e.dxf", "archivo-1").formas}
+
+
+def test_apagadores_dobles_y_triples(casa):
+    """Dos apagadores nunca quedan uno al lado del otro, y ninguno pasa de tres teclas."""
+    _, p = casa
+    m, suyos = control(p, rutas(p)), [d for d in p.dispositivos if clase(d.tipo) == "apagador"]
+    assert all(len(m.apagadores[d.id].split(",")) <= 3 for d in suyos)
+    assert any("," in m.apagadores[d.id] for d in suyos), "el del baño enciende el cielo y el lavamanos por separado"
+
+
+def test_encimera_en_planta_abierta(casa):
+    """La cocina que es parte de la sala también lleva falla a tierra en la encimera."""
+    _, p = casa
+    d = next(d for d in p.dispositivos if d.procedencia.metodo == "tomas-encimera")
+    abierta = p.model_copy(update={"muebles": [], "recintos": [r.model_copy(update={"tipo": r.tipo.model_copy(update={"valor": "sala-comedor"})}) if r.id == d.recinto_id else r for r in p.recintos]})
+    from electricos.diseno.asentar import necesita_gfci
+    assert necesita_gfci(abierta, d, cargar())
+
+
+def test_notas_de_obra_y_detalles(dibujado):
+    msp = dibujado[1].modelspace()
+    textos = [t.dxf.text for t in msp.query("TEXT")]
+    for t in ("PUNTOS OBLIGATORIOS EN LA OBRA", "DETALLE DE TIERRA EN CAJAS DE PASO, SIN ESCALA", "DETALLE DE PREVISTAS PARA TELEVISOR DE PARED, SIN ESCALA",
+              "DETALLE DEL GABINETE DE TELECOMUNICACIONES, SIN ESCALA", "DETALLE DE CONEXIÓN DEL AIRE ACONDICIONADO, SIN ESCALA"):
+        assert t in textos
+    assert all(textos), "sin textos vacíos"

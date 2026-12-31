@@ -8,6 +8,7 @@ from test_diseno import campos_de_plano, casa, envio  # noqa: F401
 from test_recintos import aprobar, cambios, planta_dxf, procesar  # noqa: F401
 from test_servidor import CLAVE, anonimo, cfg, crear, filas, subir, web  # noqa: F401
 
+from electricos.diseno.catalogo import clase
 from electricos.diseno.criterios import LIBRES, Casa, Criterios, diferencia, sugerir
 from electricos.diseno.propuesta import proponer
 from electricos.flujo import base
@@ -78,7 +79,7 @@ def test_quitar_y_agregar(propuesta):
 def test_cuantas_luces_lleva_un_circuito(propuesta):
     from electricos.diseno.propuesta import NoAlcanza, repartir_luces
     campos = {k: getattr(propuesta, k) for k in Proyecto.model_fields}
-    de = lambda p: sorted(Counter(d.circuito_id for d in p.dispositivos if d.tipo.startswith("luz")).values())  # noqa: E731
+    de = lambda p: sorted(Counter(d.circuito_id for d in p.dispositivos if clase(d.tipo) == "luz").values())  # noqa: E731
     luces, nivel = sum(de(propuesta)), propuesta.niveles[0].id
     final = Proyecto(**repartir_luces(campos, nivel, 3))
     assert len(de(final)) == 3 and sum(de(final)) == luces and diferencia(propuesta, final) == 0, "solo cambia de qué circuito salen"

@@ -24,7 +24,7 @@ MIN_DISPOSITIVOS = 5
 POR_CIRCUITO = (3, 40)  # luces: fuera de esto, lo más probable es que el plano se leyó mal
 JUNTO = 0.5  # m: un símbolo dibujado sobre el muro, o por fuera de él, es de ese cuarto
 # El plano no siempre distingue estos tomacorrientes: si no dice la altura, se supone el que tocaba ahí.
-PARECIDOS = {"toma": ("toma-alta", "toma-tv", "toma-exterior", "toma-240")}
+PARECIDOS = {"toma": ("toma-alta", "toma-tv", "toma-exterior", "toma-240", "toma-extractor"), "luz": ("spot", "spot-pequeno", "colgante")}
 
 
 def tipos_de(lectura: LecturaElectrica, dichos: dict[str, str]) -> list[str | None]:

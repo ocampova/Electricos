@@ -7,6 +7,7 @@ from electricos import unidades
 from electricos.calc.base import con_supuestos
 from electricos.calc.motor import Motor
 from electricos.calc.reglas import cargar
+from electricos.diseno.catalogo import catalogo
 from electricos.diseno.cuadros import REVISAR, alimentacion, calibre, numero
 from electricos.diseno.edificio import es_apartamento, es_edificio
 from electricos.diseno.lienzo import Lienzo
@@ -21,6 +22,7 @@ def puesta_a_tierra(z: Lienzo, p: Proyecto) -> None:
     """Hacia abajo desde (0, 0): a la izquierda el corte, a la derecha la planta."""
     c, r = cargar().por_id["criterio-tierra"].parametros, p.resultados.tableros[p.tableros[0].id].calibre_tierra
     cable, n = calibre(r.valor if r else None), c["apartamento" if es_apartamento(p) else "casa"]
+    pedestal = not es_apartamento(p) and not es_edificio(p)
     largo, separa = numero(c["largo_m"], 2), numero(c["separacion_m"], 2)
 
     def txt(s: str, q, alto: float = L, al: TA = TA.MIDDLE_LEFT) -> None:
@@ -54,6 +56,9 @@ def puesta_a_tierra(z: Lienzo, p: Proyecto) -> None:
     txt("PLANTA", (x, -0.75), al=TA.MIDDLE_CENTER)
     txt(f"{separa} m ENTRE VARILLAS", (x, abajo - 0.3), al=TA.MIDDLE_CENTER)
     txt(f"{n} VARILLAS UNIDAS CON CABLE DESNUDO {cable}", (x, abajo - 0.5), al=TA.MIDDLE_CENTER)
+    if pedestal:
+        txt(f"ADEMÁS, {c['pedestal']} VARILLA IGUAL EN EL PEDESTAL DEL MEDIDOR, CON CABLE {cable}", (0, -5.1))
+        txt("EL NEUTRO SE UNE CON LA TIERRA EN EL INTERRUPTOR PRINCIPAL DEL PEDESTAL. EN EL TABLERO VAN SEPARADOS.", (0, -5.3), alto=0.08)
 
 
 def tubo_de(p: Proyecto, canal: str) -> str:
@@ -68,8 +73,67 @@ def tubo_de(p: Proyecto, canal: str) -> str:
     return f"{tubo} {canal}" if tubo else REVISAR
 
 
+def _pedestal(z: Lienzo, p: Proyecto) -> None:
+    """El de una casa: el medidor y el principal en un pedestal junto a la calle, y de ahí enterrado hasta el tablero."""
+    regla, c = cargar().por_id["acometida-aerea"].parametros, cargar().por_id["criterio-acometida"].parametros
+    condiciones, t = con_supuestos(p.requisitos.condiciones)[0], p.tableros[0]
+    r, (menor, mayor) = p.resultados.tableros[t.id], regla["medidor_m"]
+    puesta = next((d.altura_m.valor for d in p.dispositivos if d.tipo == "medidor"), None)
+    piso, k, x = -4.6, 1.3, 2.4
+
+    def y(m: float) -> float:
+        return piso + m * k
+
+    def txt(s: str, q, al: TA = TA.MIDDLE_LEFT, alto: float = L) -> None:
+        z.texto(s, q, alto, CAPA, al, color=1 if REVISAR in s else 256)
+
+    def linea(*q, **o) -> None:
+        z.linea(*q, capa=CAPA, **o)
+    m = puesta or (menor + mayor) / 2
+    txt("DETALLE DE LA ACOMETIDA EN PEDESTAL, SIN ESCALA", (0, -0.12), alto=L * 1.4)
+    linea((0, piso), (12, piso), grosor=50)
+    txt("NIVEL DEL TERRENO", (9.9, piso + 0.14), alto=0.08)
+    linea((0.7, piso + 0.5), (0.7, piso - 0.5), tipo="DASHED")
+    txt("LÍNEA DE", (0.7, piso + 0.78), TA.MIDDLE_CENTER, 0.08)
+    txt("PROPIEDAD", (0.7, piso + 0.63), TA.MIDDLE_CENTER, 0.08)
+    linea((0.7, piso - 0.62), (x - 0.7, piso - 0.62))
+    for q in (0.7, x - 0.7):
+        linea((q - 0.06, piso - 0.68), (q + 0.06, piso - 0.56))
+    txt(f"{numero(c['propiedad_m'], 2)} m MÁXIMO", (0, piso - 0.84), alto=0.08)
+    # El pedestal
+    linea((x - 0.7, piso - 0.35), (x + 0.7, piso - 0.35), (x + 0.7, y(2.2)), (x - 0.7, y(2.2)), cerrar=True, grosor=50)
+    linea((x - 0.85, y(2.2)), (x + 0.85, y(2.2)), (x + 0.85, y(2.2) + 0.12), (x - 0.85, y(2.2) + 0.12), cerrar=True)
+    linea((x - 0.4, y(m) - 0.4), (x + 0.4, y(m) - 0.4), (x + 0.4, y(m) + 0.4), (x - 0.4, y(m) + 0.4), cerrar=True)
+    z.circulo((x, y(m)), 0.26, CAPA)
+    txt("M", (x, y(m)), TA.MIDDLE_CENTER, L * 1.4)
+    linea((x - 0.3, y(m) - 0.65), (x + 0.3, y(m) - 0.65), (x + 0.3, y(m) - 1.2), (x - 0.3, y(m) - 1.2), cerrar=True)
+    amperios = r.interruptor_a.valor
+    txt(f"2P-{numero(amperios)}", (x, y(m) - 0.92), TA.MIDDLE_CENTER, 0.08)
+    linea((x, y(m) - 0.4), (x, y(m) - 0.65))
+    linea((x, y(2.2) + 0.12), (x, y(m) + 0.4), tipo="DASHED")
+    linea((x + 0.12, y(m) - 1.2), (x + 0.12, piso - 0.6), (12, piso - 0.6), grosor=50)
+    # La varilla
+    linea((x - 0.12, y(m) - 1.2), (x - 0.12, piso - 0.2), (x + 1.3, piso - 0.2))
+    linea((x + 1.27, piso - 0.1), (x + 1.33, piso - 0.1), (x + 1.33, piso - 1.15), (x + 1.3, piso - 1.25), (x + 1.27, piso - 1.15), cerrar=True)
+    txt(f"VARILLA DE TIERRA, CABLE {calibre(r.calibre_tierra.valor if r.calibre_tierra else None)}", (x + 1.5, piso - 0.95), alto=0.08)
+    txt(f"AL TABLERO {unidades.rotulo(t.id)}: {alimentacion(r, condiciones, True)}, ENTERRADO", (x + 1.5, piso - 0.46), alto=0.08)
+    rotulos = ((y(2.2) + 0.06, "PEDESTAL DE CONCRETO, FRENTE A LA CALLE, PROTEGIDO DE LA LLUVIA", ""),
+               (y(m), f"MEDIDOR, {f'A {numero(puesta, 2)} m' if puesta else f'AL CENTRO, DE {numero(menor, 2)} A {numero(mayor, 2)} m DE ALTO'}"
+                + (f". {REVISAR}" if puesta is not None and not menor <= puesta <= mayor else ""), "FÁCIL DE LEER DESDE LA CALLE"),
+               (y(m) - 0.92, f"INTERRUPTOR PRINCIPAL 2P-{numero(amperios)}{' A' if amperios else ''}, INCORPORADO, CAJA NEMA 3R", "AQUÍ SE UNEN EL NEUTRO Y LA TIERRA"))
+    for (h, s, otro), desde in zip(rotulos, (0.85, 0.4, 0.3)):
+        linea((x + desde, h), (x + 1.4, h))
+        txt(s, (x + 1.5, h + (0.08 if otro else 0)))
+        if otro:
+            txt(otro, (x + 1.5, h - 0.1), alto=0.08)
+    txt(f"SI LOS CABLES LLEGAN POR EL AIRE: CONDULETA A {numero(regla['conduleta_min_m'], 2)} m O MÁS, TUBO {tubo_de(p, regla['tubo_expuesto'])}", (x + 1.5, y(2.2) + 0.55), alto=0.08)
+    txt(f"DEJAR {regla['sobrante_cm']} cm DE CABLE PARA CONECTAR", (x + 1.5, y(2.2) + 0.38), alto=0.08)
+
+
 def acometida(z: Lienzo, p: Proyecto) -> None:
-    """La fachada donde llegan los cables, hacia abajo desde (0, 0)."""
+    """Dónde llegan los cables, hacia abajo desde (0, 0)."""
+    if not es_edificio(p) and not es_apartamento(p):
+        return _pedestal(z, p)
     regla, tele = cargar().por_id["acometida-aerea"].parametros, cargar().por_id["criterio-telecom"].parametros
     condiciones, t = con_supuestos(p.requisitos.condiciones)[0], p.tableros[0]
     r, canal = p.resultados.tableros[t.id], condiciones.canalizacion.valor or REVISAR
@@ -190,7 +254,8 @@ def zanja(z: Lienzo, p: Proyecto) -> None:
 
 
 ALTO_CONEXION = 5.2
-CABLES = {"fase": (1, "FASE: ROJO, NEGRO O AZUL"), "retorno": (30, "RETORNO: OTRO COLOR DE FASE"), "neutro": (8, "NEUTRO: BLANCO"), "tierra": (3, "TIERRA: VERDE")}
+PREVISION = "neutro de previsión"
+CABLES = {PREVISION: (8, "NEUTRO: BLANCO"), "fase": (1, "FASE: ROJO O AZUL"), "retorno": (30, "RETORNO: NEGRO"), "neutro": (8, "NEUTRO: BLANCO"), "tierra": (3, "TIERRA: VERDE")}
 
 
 def _conexion(z: Lienzo, p: Proyecto, titulo: str, aparato: str, bornes: dict[str, tuple[tuple[float, float], str]]) -> None:
@@ -245,8 +310,129 @@ def _conexion(z: Lienzo, p: Proyecto, titulo: str, aparato: str, bornes: dict[st
 
 
 def conexion_apagador(z: Lienzo, p: Proyecto) -> None:
-    _conexion(z, p, "DETALLE DE CONEXIÓN DE APAGADORES, SIN ESCALA", "APAGADOR", {"fase": ((4.9, -2.5), "LLEGA LA FASE"), "retorno": ((4.9, -3.3), "SALE EL RETORNO A LA LUZ")})
+    _conexion(z, p, "DETALLE DE CONEXIÓN DE APAGADORES, SIN ESCALA", "APAGADOR", {"fase": ((4.9, -2.5), "LLEGA LA FASE"), "retorno": ((4.9, -3.3), "SALE EL RETORNO A LA LUZ"), PREVISION: ((4.1, -2.7), "NEUTRO DE PREVISIÓN, CON TAPÓN")})
 
 
 def conexion_toma(z: Lienzo, p: Proyecto) -> None:
     _conexion(z, p, "DETALLE DE CONEXIÓN DE TOMACORRIENTES, SIN ESCALA", "TOMA", {"fase": ((4.9, -2.7), "FASE AL BORNE DORADO"), "neutro": ((4.1, -2.7), "NEUTRO AL BORNE PLATEADO")})
+
+
+ALTO_PATRON = 5.4
+
+
+def _trazos(z: Lienzo):
+    def txt(s: str, q, al: TA = TA.MIDDLE_LEFT, alto: float = L) -> None:
+        z.texto(s, q, alto, CAPA, al, color=1 if REVISAR in s else 256)
+
+    def linea(*q, **k) -> None:
+        z.linea(*q, capa=CAPA, **k)
+
+    def caja(x: float, y: float, w: float, h: float, **k) -> None:
+        linea((x, y), (x + w, y), (x + w, y - h), (x, y - h), cerrar=True, **k)
+    return txt, linea, caja
+
+
+def prevista_tv(z: Lienzo, p: Proyecto) -> None:
+    """Las salidas detrás de un televisor de pared, y el bajante que esconde los cables."""
+    txt, linea, caja = _trazos(z)
+    alta = next((d.altura_m.valor for d in p.dispositivos if d.tipo == "toma-tv"), None) or catalogo().tipos["toma-tv"].altura_m
+    baja, piso, k = catalogo().tipos["toma"].altura_m, -4.7, 1.9
+    txt("DETALLE DE PREVISTAS PARA TELEVISOR DE PARED, SIN ESCALA", (0, -0.12), alto=L * 1.4)
+    linea((0, piso), (6.4, piso), grosor=50)
+    txt("NIVEL DEL PISO", (0, piso - 0.14), alto=0.08)
+    arriba, abajo = piso + alta * k, piso + baja * k
+    caja(1.3, arriba + 0.65, 3.4, 1.7, tipo="DASHED")
+    txt("TELEVISOR", (3, arriba - 0.6), TA.MIDDLE_CENTER, 0.08)
+    for x, s in ((2, "T"), (3, "TV"), (4, "")):
+        for y in (arriba, abajo):
+            caja(x - 0.17, y + 0.17, 0.34, 0.34)
+            txt(s, (x, y), TA.MIDDLE_CENTER)
+    linea((4, arriba - 0.17), (4, abajo + 0.17), grosor=50)
+    linea((3.95, abajo + 0.17), (3.95, arriba - 0.17))
+    linea((2, arriba + 0.17), (2, -0.6)), linea((3, arriba + 0.17), (3, -0.6))
+    for y, s in ((-0.75, "LOS TUBOS SUBEN AL CIELO"), (arriba, f"T: TOMACORRIENTE. TV: DATOS Y COAXIAL. A {numero(alta, 2)} m"),
+                 ((arriba + abajo) / 2, "BAJANTE PVC DE 38 mm, VACÍO, PARA ESCONDER LOS CABLES"), (abajo, f"LAS MISMAS SALIDAS ABAJO, A {numero(baja, 2)} m, PARA LOS EQUIPOS")):
+        linea((4.3 if y != -0.75 else 3.2, y), (6.6, y))
+        txt(s, (6.7, y))
+
+
+def caja_de_paso(z: Lienzo, p: Proyecto) -> None:
+    """La tierra en las cajas de paso y octogonales."""
+    txt, linea, caja = _trazos(z)
+    canal = con_supuestos(p.requisitos.condiciones)[0].canalizacion.valor or REVISAR
+    txt("DETALLE DE TIERRA EN CAJAS DE PASO, SIN ESCALA", (0, -0.12), alto=L * 1.4)
+    caja(3, -1.2, 3, 2.8, grosor=50)
+    for x0, x1 in ((1.6, 3.1), (5.9, 7.4)):
+        linea((x0, -1.8), (x1, -1.8)), linea((x0, -2.4), (x1, -2.4))
+    for i, cual in enumerate(("fase", "neutro")):
+        y = -1.95 - 0.12 * i
+        linea((1.6, y), (3.7, y), (4.3, -1.5 - 0.2 * i), (4.7, -1.5 - 0.2 * i), (5.3, y), (7.4, y), color=CABLES[cual][0], grosor=50)
+        z.circulo((4.5, -1.5 - 0.2 * i), 0.07, CAPA)
+    verde = {"color": CABLES["tierra"][0], "grosor": 50}
+    linea((1.6, -2.28), (3.7, -2.28), (4.5, -2.8), (5.3, -2.28), (7.4, -2.28), **verde)
+    linea((4.5, -2.8), (3.5, -3.6), **verde)
+    for q in ((4.5, -2.8), (3.5, -3.6)):
+        z.circulo(q, 0.07, CAPA)
+    for y, a, s in ((-1.4, 6, "CAJA METÁLICA DE USO PESADO, CON SELLO UL Y TAPA"), (-2.1, 7.4, f"TUBO {canal}, CON CONECTOR EN CADA CAJA"),
+                    (-2.8, 4.6, "EMPALME DE LA TIERRA CON CONECTOR DE TORSIÓN"), (-3.6, 3.6, "LA TIERRA SE ATORNILLA A LA CAJA")):
+        linea((a, y), (7.7, y))
+        txt(s, (7.8, y))
+    txt("LA TIERRA ES CONTINUA: AL QUITAR UN APARATO NO SE INTERRUMPE LA DE LOS DEMÁS", (0, -4.4), alto=0.08)
+
+
+def aire_acondicionado(z: Lienzo, p: Proyecto) -> None:
+    """Cómo se conecta la condensadora, y de ella a la evaporadora."""
+    txt, linea, caja = _trazos(z)
+    txt("DETALLE DE CONEXIÓN DEL AIRE ACONDICIONADO, SIN ESCALA", (0, -0.12), alto=L * 1.4)
+    piso = -4.4
+    linea((0, piso), (8, piso), grosor=50)
+    linea((3, piso), (3, -0.7), grosor=50), linea((3.15, piso), (3.15, -0.7), grosor=50)
+    txt("ADENTRO", (0, -0.7), alto=0.08), txt("AFUERA", (3.4, -0.7), alto=0.08)
+    caja(1.5, -1.1, 1.5, 0.5)
+    txt("EVAPORADORA", (2.25, -1.35), TA.MIDDLE_CENTER, 0.08)
+    caja(4.6, piso + 0.2, 1.9, 0.2)
+    caja(4.8, piso + 1.4, 1.5, 1.2, grosor=50)
+    z.circulo((5.55, piso + 0.8), 0.42, CAPA)
+    txt("C", (5.55, piso + 0.8), TA.MIDDLE_CENTER, L * 1.4)
+    caja(3.15, -2.2, 0.45, 0.6)
+    txt("D", (3.37, -2.5), TA.MIDDLE_CENTER)
+    linea((0, -3.1), (2.85, -3.1), (2.85, -2.5), (3.15, -2.5), grosor=50)
+    txt("DEL TABLERO", (0, -2.96), alto=0.08)
+    z.arco((3.6, -2.6), (4.8, piso + 1.1), CAPA, curva=0.25)
+    linea((2.7, -1.6), (2.7, -1.85), (4.3, -1.85), (4.3, piso + 0.5), (4.8, piso + 0.5), tipo="DASHED")
+    for y, a, s in ((-1.85, 4.3, "CABLE Y TUBOS ENTRE LAS DOS UNIDADES, SEGÚN EL FABRICANTE"), (-2.35, 3.6, "D: DESCONECTADOR NEMA 3R, A LA VISTA Y A NO MÁS DE 1 m"),
+                    (-2.75, 3.95, "TUBO FLEXIBLE METÁLICO PARA INTEMPERIE, CON SUS CONECTORES"), (piso + 0.8, 6.3, "C: CONDENSADORA. SU TIERRA SE ATORNILLA AL CHASIS"),
+                    (piso + 0.1, 6.5, "PEDESTAL EXTERIOR DE CONCRETO")):
+        linea((a, y), (8.1, y))
+        txt(s, (8.2, y))
+    txt("ANTES DE CONECTARLO SE REVISAN EL CABLE Y LA PROTECCIÓN CON LA PLACA DEL EQUIPO", (0, piso - 0.3), alto=0.08)
+
+
+def gabinete_telecom(z: Lienzo, p: Proyecto) -> None:
+    """Lo que va adentro del gabinete de telecomunicaciones."""
+    txt, linea, caja = _trazos(z)
+    c, n = cargar().por_id["criterio-telecom"].parametros, sum(d.tipo == "telecom" for d in p.dispositivos)
+    televisores = sum(d.tipo == "toma-tv" for d in p.dispositivos)
+    txt("DETALLE DEL GABINETE DE TELECOMUNICACIONES, SIN ESCALA", (0, -0.12), alto=L * 1.4)
+    caja(1.5, -1, 3.4, 3.6, grosor=50)
+    linea((3.2, -0.55), (3.2, -1), grosor=50)
+    filas = (("FIBRA", f"LLEGA {c['entrada']}, TUBO {c['tubo_entrada']}"), ("RED", f"MÓDULO DE CONEXIÓN CATEGORÍA 6, PARA {n} {'SALIDA' if n == 1 else 'SALIDAS'} CON {c['red']}"),
+             ("TELÉFONO", "MÓDULO DE TELEFONÍA DE 4 ENTRADAS"), ("COAXIAL", f"DIVISOR DE 1 ENTRADA Y 8 SALIDAS, PARA {televisores} {'TELEVISOR' if televisores == 1 else 'TELEVISORES'}"),
+             ("120 V", "TOMACORRIENTE PARA EL MÓDEM Y EL ENRUTADOR"))
+    for i, (s, dice) in enumerate(filas):
+        y = -1.45 - 0.66 * i
+        caja(1.8, y + 0.22, 2.8, 0.44)
+        txt(s, (3.2, y), TA.MIDDLE_CENTER)
+        linea((4.6, y), (5.6, y))
+        txt(dice, (5.7, y))
+    linea((1.5, -4.3), (1, -4.3), (1, -4.7))
+    for k, m in enumerate((0.18, 0.12, 0.06)):
+        linea((1 - m, -4.7 - k * 0.06), (1 + m, -4.7 - k * 0.06))
+    txt(f"TIERRA {calibre(c['tierra'])}", (1.3, -4.8), alto=0.08)
+
+
+def de_patron(p: Proyecto) -> list:
+    """Los detalles que solo van si la instalación tiene eso."""
+    tipos = {d.tipo for d in p.dispositivos}
+    return [caja_de_paso, *([prevista_tv] if "toma-tv" in tipos else []), *([gabinete_telecom] if tipos & {"telecom", "caja-telecom"} else []),
+            *([aire_acondicionado] if tipos & {"evaporadora", "condensadora"} else [])]

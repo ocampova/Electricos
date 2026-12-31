@@ -256,7 +256,7 @@ def test_cuadro_inicial_sin_ningun_dato():
     b = base.circuitos_base(proyecto())
     # Por fuera de los muros: (4 + 0,15 + 4 + 0,30) x (9 + 0,30). La cochera y el patio no cuentan.
     assert b.area_m2 == pytest.approx(8.45 * 9.3, rel=0.001)
-    assert [c.uso for c in b.circuitos] == ["iluminacion"] * 2 + ["general"] + ["tomas-cocina"] * 2 + ["lavanderia", "bano", "cocina", "calentador"]
+    assert [c.uso for c in b.circuitos] == ["iluminacion"] * 2 + ["general"] * 2 + ["tomas-cocina"] * 3 + ["lavanderia", "bano", "cocina", "calentador", "exteriores"] + ["prevista"] * 2
     assert sum(c.carga_w.valor for c in b.circuitos if c.uso in ("general", "iluminacion")) == pytest.approx(33 * b.area_m2, abs=0.2)
     assert len(b.supuestos) == 6 and all(d.estado != "confirmado" for c in b.circuitos for d in (c.carga_w, c.longitud_m, c.continua))
     res, val = calcular(servicio(), b.condiciones, b.tableros, b.circuitos)

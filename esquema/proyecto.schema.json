@@ -224,7 +224,9 @@
                 "fijo",
                 "incluida",
                 "climatizacion",
-                "motor"
+                "motor",
+                "exteriores",
+                "prevista"
               ],
               "type": "string"
             },
@@ -233,7 +235,7 @@
             }
           ],
           "default": null,
-          "description": "Cómo cuenta en la demanda; null cuenta completo. 'incluida': ya está en los generales.",
+          "description": "Cómo cuenta en la demanda; null cuenta completo. 'incluida' y 'exteriores': ya están en los generales. 'prevista': para un equipo futuro, sin carga.",
           "title": "Uso"
         },
         "equipo_id": {
@@ -247,7 +249,7 @@
             }
           ],
           "default": null,
-          "description": "Equipo de los requisitos que alimenta.",
+          "description": "Equipo de los requisitos que alimenta, o cuál prevista es.",
           "title": "Equipo Id"
         },
         "posiciones": {
@@ -316,20 +318,20 @@
           "default": {
             "valor": null,
             "estado": "revisar",
-            "origen": "igual que los circuitos",
+            "origen": "lo habitual",
             "confianza": null
           },
-          "description": "null: el mismo material de los circuitos."
+          "description": "null: aluminio, lo habitual."
         },
         "aislamiento_acometida": {
           "$ref": "#/$defs/Dato_texto",
           "default": {
             "valor": null,
             "estado": "revisar",
-            "origen": "igual que los circuitos",
+            "origen": "lo habitual",
             "confianza": null
           },
-          "description": "null: el mismo aislamiento de los circuitos."
+          "description": "null: el habitual para su material."
         }
       },
       "required": [
@@ -1726,6 +1728,17 @@
           "default": null
         },
         "tubo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resultado"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "calibre_tierra_equipos": {
           "anyOf": [
             {
               "$ref": "#/$defs/Resultado"

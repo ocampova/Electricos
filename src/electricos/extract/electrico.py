@@ -23,7 +23,7 @@ from electricos.extract.sueltos import INTEMPERIE, abrir_laminas, juntar_simbolo
 from electricos.ingest.lectura import abrir
 from electricos.modelo import Modelo
 
-VERSION = 4  # sube cuando el lector reconoce más: los planos ya subidos se vuelven a leer
+VERSION = 5  # sube cuando el lector reconoce más: los planos ya subidos se vuelven a leer
 TAMANO_M = (0.04, 1.6)  # lo que puede medir un símbolo; lo mayor es un plano metido en un bloque
 PROFUNDIDAD = 3
 MAX_SIMBOLOS = 6000
@@ -252,7 +252,9 @@ def leer(doc: Drawing, archivo_id: str) -> LecturaElectrica:
         if dichos:
             descripcion = dichos[0]
             if not PROPIO.match(clave) and clave != normalizar(INTEMPERIE):  # la simbología del plano manda sobre un nombre de bloque
-                tipo, segun = m.simbolo(descripcion), "simbología"
+                # El medidor del pedestal que se dibuja al pie de la planta no dice en qué lugar de la casa va.
+                pedestal = any("pedestal" in normalizar(t) and m.simbolo(t) == "ninguno" for t in dichos)
+                tipo, segun = "ninguno" if pedestal else m.simbolo(descripcion), "simbología"
         if len(formas) >= MAX_FORMAS:
             break
         electrica = any(v[5] for v in vs)

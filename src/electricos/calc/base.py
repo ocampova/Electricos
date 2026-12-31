@@ -4,6 +4,7 @@ Sale de los recintos, los equipos y los circuitos mínimos del reglamento. Lo qu
 supuesto queda como "propuesto" y su resultado nunca es firme.
 """
 import math
+from collections import Counter
 from dataclasses import dataclass, field
 
 import shapely
@@ -21,6 +22,7 @@ USOS = {"cocina": "cocina", "horno": "cocina", "secadora": "secadora", "aire-aco
 NOMBRES = {"bomba-agua": "Bomba de agua", "porton": "Portón eléctrico", "calentador-paso": "Calentador de paso", "tanque-agua-caliente":
            "Tanque de agua caliente", "ducha-electrica": "Ducha eléctrica", "otro": "Otro equipo"}
 CONTINUOS = ("tanque-agua-caliente",)
+PREVISTA = "prevista-"  # equipo_id de un circuito que espera a su equipo
 
 
 @dataclass
@@ -35,8 +37,14 @@ class Base:
 
 def con_supuestos(c: Condiciones) -> tuple[Condiciones, list[str]]:
     vacios = [k for k in HABITUALES if getattr(c, k).valor is None]
-    return c.model_copy(update={k: Dato[t](valor=v, estado="propuesto", origen="supuesto habitual")
-                                for k, (t, v) in HABITUALES.items() if k in vacios}), vacios
+    puestos = {k: (t, v) for k, (t, v) in HABITUALES.items() if k in vacios}
+    # La acometida tiene su propio material habitual. Si la persona pidió cobre, el aislamiento es el de los circuitos.
+    a = cargar().por_id["criterio-acometida"].parametros
+    if c.material_acometida.valor is None:
+        puestos["material_acometida"] = str, a["material"]
+    if c.aislamiento_acometida.valor is None and c.material_acometida.valor in (None, a["material"]):
+        puestos["aislamiento_acometida"] = str, a["aislamiento"]
+    return c.model_copy(update={k: Dato[t](valor=v, estado="propuesto", origen="supuesto habitual") for k, (t, v) in puestos.items()}), vacios
 
 
 def area_construida(p: Proyecto, excluidos: list[str]) -> float:
@@ -60,7 +68,8 @@ def _prop[T](t: type[T], valor, origen: str) -> Dato:
 
 
 def circuitos_base(p: Proyecto, reglas: Reglas | None = None, hay: dict[str, int] | None = None) -> Base:
-    """`hay` son los circuitos que ya tiene la instalación, por uso: un criterio nuevo no le agrega circuitos vacíos."""
+    """`hay` son los circuitos que ya tiene la instalación, por uso (y cada prevista por su nombre): un criterio nuevo no le agrega
+    circuitos vacíos."""
     r = reglas or cargar()
     minimos, general = r.por_id["circuitos-minimos"].parametros, r.por_id["carga-general"].parametros
     condiciones, supuestos = con_supuestos(p.requisitos.condiciones)
@@ -77,21 +86,26 @@ def circuitos_base(p: Proyecto, reglas: Reglas | None = None, hay: dict[str, int
     va = area * general["va_por_m2"]
     cuantos = max(minimos["cantidad"]["iluminacion"] + minimos["cantidad"]["general"], math.ceil(va / general["va_por_circuito"] - 1e-9))
     plantas, hay = area_por_planta(p), hay or {}
+    casa, nuevo = r.por_id["criterio-casa"].parametros, not {*hay} - {"iluminacion"}
+    es_casa = p.requisitos.tipo_vivienda == "casa" and not getattr(p, "unidad", None)
     para_luz = min(max(minimos["cantidad"]["iluminacion"], cuantos // 4), cuantos - minimos["cantidad"]["general"])
     # Las luces se reparten en más circuitos por planta, pero entre todos llevan la misma carga.
     de_luz = max(para_luz, hay.get("iluminacion") or sum(math.ceil(a / r.valor("criterio-circuitos", "luces_cada_m2") - 1e-9) for a in plantas.values()))
-    de_toma = max(cuantos - para_luz, hay.get("general") or len(plantas))
+    de_toma = max(cuantos - para_luz, hay.get("general") or max(len(plantas), casa["generales"] if es_casa else 1))
     for uso, nombre, n, parte in (("iluminacion", "Iluminación", de_luz, para_luz), ("general", "Tomacorrientes generales", de_toma, cuantos - para_luz)):
         for i in range(n):
             agregar(f"{nombre} {i + 1}" if n > 1 else nombre, uso, _prop(Positivo, round(va * parte / cuantos / n, 1), "área construida"), 120, con_neutro)
     for uso, nombre in (("tomas-cocina", "Tomacorrientes de cocina"), ("lavanderia", "Lavandería"), ("bano", "Baños")):
         n = minimos["cantidad"][uso]
         if uso == "bano":  # uno por planta con baños
-            n = hay.get(uso) or max(n, len({x.nivel_id for x in p.recintos if x.tipo.valor == "bano"}))
+            por_planta = Counter(x.nivel_id for x in p.recintos if x.tipo.valor == "bano").values()
+            n = hay.get(uso) or max(n, sum(math.ceil(k / casa["banos_por_circuito"]) if es_casa else 1 for k in por_planta))
             cuantos_banos = max(1, sum(x.tipo.valor == "bano" for x in p.recintos))
             carga = _prop(Positivo, round(r.valor("criterio-bano", "va") * cuantos_banos / n, 1), "carga habitual")
         else:
             carga = _prop(Positivo, minimos["carga_va"][uso], reglamento)
+            if uso == "tomas-cocina":
+                n = max(n, hay.get(uso) or (casa["tomas_cocina"] if es_casa else 0))
         for i in range(n):
             agregar(f"{nombre} {i + 1}" if n > 1 else nombre, uso, carga, 120, con_neutro)
 
@@ -112,7 +126,39 @@ def circuitos_base(p: Proyecto, reglas: Reglas | None = None, hay: dict[str, int
                 propio is not None and propio.tipo in CONTINUOS, propio and propio.id)
     for e in equipos:
         _equipo(e, b, agregar)
+    # Lo que la oficina agrega en una casa. Lo que ya está instalado se queda aunque cambien los datos o los cuartos.
+    tipos, muebles, casa_nueva = {x.tipo.valor for x in p.recintos}, {m.tipo for m in getattr(p, "muebles", ())}, es_casa and nuevo
+    if hay.get("exteriores") or casa_nueva:
+        agregar("Tomacorrientes exteriores", "exteriores", _prop(Positivo, float(casa["exteriores_va"]), "carga habitual"), 120, con_neutro)
+    if not any(e.tipo == "secadora" for e in p.requisitos.equipos) and (
+            hay.get("secadora") or casa_nueva and ("cuarto-pilas" in tipos or muebles & {"lavadora", "secadora"})):
+        agregar("Secadora", "secadora", _prop(Positivo, float(casa["secadora_w"]), "carga habitual"), 240, _prop(bool, True, "uso habitual"))
+    for id_, cual in previstas(p, r, hay, casa_nueva):
+        agregar(cual["nombre"], "prevista", _prop(Positivo, None, "se conoce al comprar el equipo"), 240, _prop(bool, cual["neutro"], "uso habitual"), equipo=id_)
     return _terminar(b, nuevos)
+
+
+def dormitorios(p) -> list:
+    """Del más grande al más pequeño."""
+    return sorted((x for x in p.recintos if x.tipo.valor == "dormitorio"), key=lambda x: (-round(Polygon(x.poligono).area, 1), x.id))
+
+
+def previstas(p, r: Reglas, hay: dict[str, int], nuevo: bool) -> list[tuple[str, dict]]:
+    """Los circuitos que quedan listos para un equipo futuro. El equipo que ya se declaró toma el lugar de su prevista."""
+    c, lista = r.por_id["criterio-previstas"].parametros, []
+    equipos, cuartos = [e for e in p.requisitos.equipos], dormitorios(p)
+    if (nuevo or hay.get(f"{PREVISTA}horno")) and not any(e.tipo == "horno" for e in equipos):
+        lista.append((f"{PREVISTA}horno", c["horno"]))
+    con_aire = [e.recinto_id for e in equipos if e.tipo == "aire-acondicionado"]
+    aires = list(range(1, min(c["aire"]["cantidad"], len(cuartos)) + 1)) if nuevo else sorted(int(k.rsplit("-", 1)[1]) for k in hay if k.startswith(f"{PREVISTA}aire-"))
+    suyos = {i: cuartos[i - 1].id if i <= len(cuartos) else None for i in aires}
+    for id_ in con_aire:  # primero la de ese cuarto; si no tiene, la última
+        if aires:
+            aires.remove(next((i for i in aires if suyos[i] == id_), aires[0] if id_ is None else aires[-1]))
+    lista += [(f"{PREVISTA}aire-{i}", {**c["aire"], "nombre": f"{c['aire']['nombre']}, dormitorio {i}"}) for i in aires]
+    if hay.get(f"{PREVISTA}cargador") or nuevo and any(x.tipo.valor == "cochera" for x in p.recintos):
+        lista.append((f"{PREVISTA}cargador", c["cargador"]))
+    return lista
 
 
 CON_NEUTRO = _prop(bool, True, "120 V siempre usa neutro")

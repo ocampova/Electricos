@@ -250,7 +250,7 @@
 - id: falla-tierra
   articulo: 210.8(A)
   descripcion: Tomacorrientes de hasta 250 V que necesitan protección de falla a tierra según el lugar. Baños, cocheras, lavandería, exteriores, encimeras y cerca del agua.
-  parametros: {recintos: [bano, cochera, cuarto-pilas], altura_encimera_m: 0.9, cerca_del_agua_m: 1.8, agua: [fregadero, lavatorio, ducha, pila]}
+  parametros: {recintos: [bano, cochera, cuarto-pilas], con_cocina: [sala-comedor, comedor, sala, desayunador], altura_encimera_m: 0.9, altura_maxima_m: 1.7, cerca_del_agua_m: 1.8, agua: [fregadero, lavatorio, ducha, pila]}
 
 - id: falla-arco
   articulo: 210.12(A)
@@ -303,14 +303,14 @@
   edicion: "1"
   articulo: Costumbre local
   descripcion: Los circuitos de 120 V de uso general llevan al menos 20 A y calibre 12, aunque la norma permita menos.
-  parametros: {calibre: "12", interruptor_a: 20, usos: [iluminacion, general, humo, fijo, incluida, motor, climatizacion]}
+  parametros: {calibre: "12", interruptor_a: 20, usos: [iluminacion, general, humo, fijo, incluida, motor, climatizacion, exteriores]}
 
 - id: criterio-calentador
   norma: Criterio de diseño
   edicion: "1"
   articulo: Costumbre local
-  descripcion: Si no se dice cuál es el calentador, su circuito queda listo para uno instantáneo.
-  parametros: {interruptor_a: 50}
+  descripcion: Si no se dice cuál es el calentador, su circuito queda listo para uno instantáneo, con una tierra más gruesa que la mínima.
+  parametros: {interruptor_a: 50, tierra: "8"}
 
 - id: criterio-bano
   norma: Criterio de diseño
@@ -324,7 +324,38 @@
   edicion: "1"
   articulo: Costumbre local
   descripcion: Longitud de la acometida mientras no se ubique el medidor. Si la real es otra, hay que recalcular la caída de tensión.
-  parametros: {longitud_m: 40}
+  parametros: {longitud_m: 40, material: aluminio, aislamiento: XHHW-2, serie: SERIE 8000, propiedad_m: 1}
+
+- id: criterio-casa
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Una casa lleva más circuitos que los mínimos. Tres de cocina, dos de tomacorrientes generales, uno para lo de afuera, otro de baños si hay más de dos por planta, y la secadora.
+  parametros: {tomas_cocina: 3, generales: 2, banos_por_circuito: 2, exteriores_va: 1500, secadora_w: 5000, secadora_a: 30}
+
+- id: criterio-previstas
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Circuitos que quedan listos para equipos que se compran después. No suman carga. Al conectar el equipo hay que recalcular con su placa.
+  parametros:
+    horno: {nombre: Horno eléctrico, interruptor_a: 30, neutro: true}
+    aire: {nombre: Aire acondicionado, interruptor_a: 20, neutro: false, cantidad: 2, btu: 12000}
+    cargador: {nombre: Cargador de carro eléctrico, interruptor_a: 40, neutro: true, altura_m: 0.9}
+
+- id: criterio-gfci-240
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Los circuitos de 240 V de una vivienda llevan protección de falla a tierra en el tablero, aunque la norma no la pida en todos los lugares.
+  parametros: {}
+
+- id: criterio-demanda
+  norma: Criterio de diseño
+  edicion: "1"
+  articulo: Costumbre local
+  descripcion: Demanda aproximada, como parte de la carga total. Solo se muestra para comparar. El tamaño de los equipos sale del cálculo del código, que no permite quedarse corto.
+  parametros: {factor: 0.5}
 
 - id: criterio-circuitos
   norma: Criterio de diseño
@@ -364,7 +395,7 @@
   edicion: "1"
   articulo: Costumbre local
   descripcion: El tablero es el más pequeño donde caben los circuitos y el supresor, y deja una parte libre. Las barras soportan su protección.
-  parametros: {espacios: [12, 16, 20, 24, 30, 32, 40, 42], libre: 0.2, barras_a: [125, 200, 225, 400], supresor: {interruptor_a: 30, calibre: "8", tubo: '3/4"'}}
+  parametros: {espacios: [12, 16, 20, 24, 30, 32, 40, 42], casa_min: 24, marca: "CH, SQUARE-D O EQUIVALENTE", libre: 0.2, barras_a: [125, 200, 225, 400], supresor: {interruptor_a: 30, calibre: "8", tubo: '3/4"', tipo: 2, ka: 50}}
 
 - id: criterio-telecom
   norma: Criterio de diseño
@@ -385,7 +416,7 @@
   edicion: "1"
   articulo: Costumbre local
   descripcion: Potencia de cada luminaria LED y amperios de tomacorrientes y apagadores. El de 240 V es el menor de la lista que soporta su circuito.
-  parametros: {luces_w: {luz: 12, luz-pared: 15, luz-emergencia: 5}, amperios: {toma: 15, toma-alta: 15, toma-exterior: 15, toma-tv: 15, apagador: 15, apagador-3v: 15}, toma_240_a: [20, 30, 50, 60]}
+  parametros: {luces_w: {luz: 15, spot: 12, spot-pequeno: 6, colgante: 15, luz-pared: 15, proyector: 30, extractor: 50, luz-emergencia: 5}, amperios: {toma: 15, toma-alta: 15, toma-exterior: 15, toma-tv: 15, toma-extractor: 15, apagador: 15, apagador-3v: 15}, toma_240_a: [20, 30, 50, 60]}
 
 - id: enterrado-minimo
   articulo: "300.5"
@@ -403,12 +434,12 @@
   norma: Criterio de diseño
   edicion: "1"
   articulo: Costumbre local
-  descripcion: Las luces de cielo se reparten en filas. Afuera y en la cochera van más separadas.
+  descripcion: Las luces de cielo se reparten en filas. Afuera y en la cochera van más separadas. En la sala son spots, sobre la mesa una colgante, sobre la ducha un spot pequeño y en el alero de atrás un proyector.
   parametros: {cada_m: 2.0, afuera_cada_m: 3.0}
 
 - id: criterio-tierra
   norma: Criterio de diseño
   edicion: "1"
   articulo: Costumbre local
-  descripcion: Varillas de cobre unidas con cable desnudo. Dos en una casa y tres en triángulo en un edificio de apartamentos.
-  parametros: {casa: 2, apartamento: 3, largo_m: 3.0, separacion_m: 3.0, diametro_mm: 19}
+  descripcion: Tres varillas de cobre en triángulo unidas con cable desnudo, y en una casa otra varilla en el pedestal del medidor.
+  parametros: {casa: 3, apartamento: 3, pedestal: 1, largo_m: 3.0, separacion_m: 3.0, diametro_mm: 19}

@@ -64,7 +64,7 @@ def test_cortocircuito_nunca_queda_corto(casa):  # noqa: F811
     m = Motor(p.requisitos.servicio, c)
     assert m.cortocircuito(10_000, 0) == pytest.approx(10_000)
     r = m.ohmios_en_frio(m.acometida, "4", 20)
-    assert 0 < r < 2 * 20 * 1.05e-3, "menos que a 75 °C"
+    assert m.acometida.material.valor == "aluminio" and 0 < r < 2 * 20 * 1.72e-3, "menos que a 75 °C"
     for grados in range(0, 91, 5):
         z = 240 / 10_000 * complex(math.cos(math.radians(grados)), math.sin(math.radians(grados)))
         assert m.cortocircuito(10_000, r) >= 240 / abs(z + r) - 1e-6
@@ -136,7 +136,7 @@ def test_lamina_de_ubicacion(casa, tmp_path):  # noqa: F811
     doc = ezdxf.readfile(salida)
     assert not doc.audit().errors
     hoja = [doc.layout(n) for n in doc.layouts.names() if n.startswith("E")][-1]
-    assert hoja.name == "E5 UBICACIÓN" and MARCA in [t.dxf.text for t in hoja.query("TEXT")]
+    assert hoja.name == "E6 UBICACIÓN" and MARCA in [t.dxf.text for t in hoja.query("TEXT")]
     [v] = [x for x in hoja.query("VIEWPORT") if x.dxf.id != 1 and "E-UBICACION" not in x.frozen_layers]
     textos = {t.dxf.text for t in doc.modelspace().query("TEXT")}
     assert {"CALLE 5", "ESCUELA", "PROYECTO"} <= textos and any("490 866" in t for t in textos)
@@ -147,7 +147,7 @@ def test_lamina_de_ubicacion(casa, tmp_path):  # noqa: F811
     [calle] = [t for t in doc.modelspace().query("TEXT[layer=='E-UBICACION']") if t.dxf.text == "CALLE 5"]
     assert (calle.dxf.align_point - r.dxf.align_point).magnitude * p.niveles[0].metros_por_unidad.valor > 1
     escribir_electrico(ruta, p, "arq", salida, Ubicacion())
-    assert "E5 UBICACIÓN" not in ezdxf.readfile(salida).layouts.names(), "vacía no sale"
+    assert "E6 UBICACIÓN" not in ezdxf.readfile(salida).layouts.names(), "vacía no sale"
 
 
 # --- Servidor ---
@@ -174,11 +174,11 @@ def test_de_la_ubicacion_al_plano(web, cfg, listo):  # noqa: F811
     ruta, datos = f"/api/proyectos/{p}/ubicacion", LUGAR.model_dump(mode="json")
     assert web.get(ruta).json()["crtm05"] is None and web.get(f"/api/proyectos/{p}/memoria").status_code == 404
     p, a = aprobada(web, cfg, listo)
-    assert "E5 UBICACIÓN" not in laminas(web, a) and web.get(f"/api/proyectos/{p}").json()["ubicacion"] == {"cajetin": False, "lamina": False}
+    assert "E6 UBICACIÓN" not in laminas(web, a) and web.get(f"/api/proyectos/{p}").json()["ubicacion"] == {"cajetin": False, "lamina": False}
 
     assert web.put(ruta, json=datos).json()["crtm05"] == pytest.approx([490_866.10, 1_098_368.61], abs=0.02)
     procesar(cfg)
-    assert "E5 UBICACIÓN" in laminas(web, a), "el plano sale otra vez, sin aprobar de nuevo"
+    assert "E6 UBICACIÓN" in laminas(web, a), "el plano sale otra vez, sin aprobar de nuevo"
     d = web.get(f"/api/proyectos/{p}").json()
     assert d["ubicacion"] == {"cajetin": False, "lamina": True} and d["diseno"]["aprobacion"]
     cuantos = len(filas(cfg, "SELECT id FROM trabajos"))
@@ -239,7 +239,7 @@ def test_cajetin(casa, tmp_path):  # noqa: F811
     escribir_electrico(ruta, p, "arq", salida := tmp_path / "e.dxf", DUENO)
     doc = ezdxf.readfile(salida)
     hojas = [doc.layout(n) for n in doc.layouts.names() if n.startswith("E")]
-    assert len(hojas) == 4, "sin datos de lugar no hay lámina de ubicación"
+    assert len(hojas) == 5, "sin datos de lugar no hay lámina de ubicación"
     for h in hojas:
         textos = [t.dxf.text for t in h.query("TEXT")]
         assert {"CASA DE PRUEBA", "PERSONA DE PRUEBA", "0-0000-0000", "0-000000-000", "INGENIERA DE PRUEBA", "IE-0000"} <= {*textos}
@@ -296,6 +296,6 @@ def test_laminas_de_dos_archivos(casa, tmp_path):  # noqa: F811
         escribir_electrico(ruta, p, a, salida := tmp_path / f"{a}.dxf")
         doc = ezdxf.readfile(salida)
         suyas = [x for x in doc.layouts.names() if x.startswith("E")]
-        assert all(any(t.dxf.text.endswith(" DE 6") for t in doc.layout(x).query("TEXT")) for x in suyas)
+        assert all(any(t.dxf.text.endswith(" DE 7") for t in doc.layout(x).query("TEXT")) for x in suyas)
         nombres += suyas
-    assert [x.split()[0] for x in nombres] == [f"E{i}" for i in range(1, 7)]
+    assert [x.split()[0] for x in nombres] == [f"E{i}" for i in range(1, 8)]

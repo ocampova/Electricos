@@ -84,7 +84,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
   for (const v of Object.values(t)) if (v && v.valor === null) anotar(v.motivo, edificio ? "Panel de medidores" : "Tablero principal");
   for (const x of otros) for (const v of Object.values(x.resultados)) if (v && v.valor === null) anotar(v.motivo, `Tablero ${rotulo(x.id)}`);
   for (const x of c.circuitos)
-    for (const k of ["interruptor_a", "calibre_fase", "calibre_neutro", "tubo", "caida_pct"]) if (x.resultados[k].valor === null && x.uso !== "bano") anotar(x.resultados[k].motivo, x.descripcion);
+    for (const k of ["interruptor_a", "calibre_fase", "calibre_neutro", "tubo", "caida_pct"]) if (x.resultados[k].valor === null && x.uso !== "bano" && x.uso !== "prevista") anotar(x.resultados[k].motivo, x.descripcion);
   const supuestos = Object.entries(c.supuestos).map(([k, v]) => SUPUESTOS[k]?.(v) ?? k);
 
   const afuera = c.avisos.flatMap((a) => (a.equipo ? [(EQUIPOS[a.equipo] ?? a.equipo).toLowerCase()] : []));
@@ -157,7 +157,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
                 return (
                   <tr key={x.id}>
                     <th scope="row">{x.descripcion}</th>
-                    <td className="num">{x.uso === "bano" && x.carga_w.valor === null ? <span className="suave">Sin cálculo</span> : <Valor r={r.corriente_a} texto={x.carga_w.valor === null ? null : `${n(x.carga_w.valor)} W`} />}</td>
+                    <td className="num">{x.uso === "prevista" ? <span className="suave">Prevista</span> : x.uso === "bano" && x.carga_w.valor === null ? <span className="suave">Sin cálculo</span> : <Valor r={r.corriente_a} texto={x.carga_w.valor === null ? null : `${n(x.carga_w.valor)} W`} />}</td>
                     <td>{x.volts} V</td>
                     <td>{x.fases.join(" y ")}</td>
                     <td className="num"><Valor r={r.interruptor_a} texto={r.interruptor_a.valor === null ? null : `${r.interruptor_a.valor} A`} /></td>

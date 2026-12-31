@@ -201,10 +201,9 @@ def _bases(h: Hoja, p: Proyecto, c, supuestos: list[str]) -> None:
         v = getattr(c, k).valor
         v = numero(v, 2).rstrip("0").rstrip(",") if isinstance(v, float) else v[:1].upper() + v[1:]
         filas.append([titulo, forma.format(v), "Valor habitual, sin confirmar" if k in supuestos else "Dato del proyecto"])
-    propia = c.material_acometida.valor or c.aislamiento_acometida.valor
     material, aislamiento = c.material_acometida.valor or c.material_conductor.valor, c.aislamiento_acometida.valor or c.aislamiento.valor
     filas.append(["Conductor de acometida y alimentadores", f"{material[:1].upper()}{material[1:]} {aislamiento}",
-                  "Dato del proyecto" if propia else "El mismo de los circuitos"])
+                  "Dato del proyecto" if not {"material_acometida", "aislamiento_acometida"} & set(supuestos) else "Valor habitual, sin confirmar"])
     icc = p.requisitos.servicio.corriente_cortocircuito_a.valor
     filas.append(["Cortocircuito en el punto de entrega", f"{numero(icc or supuesto_icc())} A", "Dato de la compañía eléctrica" if icc else "Supuesto. Lo confirma la compañía eléctrica"])
     if p.tableros[0].longitud_alimentador_m.origen == SUPUESTA:
@@ -249,7 +248,7 @@ def _demanda(h: Hoja, p: Proyecto, m: Motor) -> None:
             w = c.carga_w.valor
             propia = c.uso not in SIN_CARGA
             filas.append([c.id, c.descripcion, numero(w) if propia and w else "", _pct(demandas[c.id] / w) if propia and w else "",
-                          numero(demandas[c.id]) if propia else "Ya contada", "".join(c.fases)])
+                          numero(demandas[c.id]) if propia else "Prevista" if c.uso == "prevista" else "Ya contada", "".join(c.fases)])
         total = sum(c.carga_w.valor for c in circuitos if c.uso not in SIN_CARGA)
         demanda = sum(demandas.values())
         filas.append(["", "Total", numero(total), _pct(demanda / total) if total else "", numero(demanda), ""])
@@ -348,8 +347,8 @@ def _circuitos(h: Hoja, p: Proyecto, m: Motor) -> None:
             s, w = p.resultados.circuitos[c.id], c.carga_w.valor
             factor = r.valor("motores", "factor") if c.uso in PLACA else r.valor("carga-continua", "factor") if c.continua.valor else 1
             i = w / fp / c.volts if w and fp else None
-            sin = c.uso == "bano" and not w
-            filas.append([c.id, c.descripcion, "Sin cálculo" if sin else numero(w), str(c.volts), "" if sin else numero(i, 2), "" if sin else _pct(factor),
+            sin = "Sin cálculo" if c.uso == "bano" and not w else "Prevista" if c.uso == "prevista" else ""
+            filas.append([c.id, c.descripcion, sin or numero(w), str(c.volts), "" if sin else numero(i, 2), "" if sin else _pct(factor),
                           "" if sin else numero(i and i * factor, 2), f"{len(c.fases)}P-{numero(_v(s.interruptor_a))} A" if _v(s.interruptor_a) else REVISAR])
             fase, a, x = _v(s.calibre_fase), _v(s.interruptor_a), m.ramal
             soporta = m.capacidad(x, fase, m.terminal(a)) if fase and a and not m._sin_tabla(x) else None
@@ -378,6 +377,9 @@ def _alimentadores(h: Hoja, p: Proyecto, m: Motor) -> None:
     if a and v.parametros["desde_a"] <= a <= v.parametros["hasta_a"]:
         h.parrafo(f"El conductor principal de una vivienda puede dimensionarse al {_pct(v.parametros['factor'])} de su protección (art. {v.articulo}): "
                   f"{a} A × {numero(v.parametros['factor'], 2)} = {numero(a * v.parametros['factor'], 1)} A.")
+    if (s := p.resultados.tableros[p.tableros[0].id]) and _v(s.calibre_tierra_equipos):
+        h.parrafo(f"El interruptor principal va junto al medidor. De ahí al tablero va además una tierra de equipos {calibre(_v(s.calibre_tierra_equipos))}, dentro del tubo. "
+                  "El neutro y la tierra se unen solo en ese interruptor.")
     h.parrafo("La tierra de la acometida es el conductor al electrodo y va fuera de su tubo. El tubo es el menor donde caben los conductores; "
               "la compañía eléctrica puede pedir uno mayor.")
 
@@ -454,7 +456,7 @@ def _pendientes(h: Hoja, p: Proyecto) -> None:
     for id_, r in (*p.resultados.tableros.items(), *((k, v) for k, v in p.resultados.circuitos.items() if k not in repetidos)):
         uso = next((c.uso for c in p.circuitos if c.id == id_), None)
         for _, x in r:
-            if x and x.valor is None and uso != "bano" and id_ not in faltas.setdefault(x.motivo, []):
+            if x and x.valor is None and uso not in ("bano", "prevista") and id_ not in faltas.setdefault(x.motivo, []):
                 faltas[x.motivo].append(id_)
     lista = [f"{motivo}: {', '.join(map(unidades.rotulo, ids))}." for motivo, ids in faltas.items() if ids]
     if p.requisitos.fuera_de_alcance:

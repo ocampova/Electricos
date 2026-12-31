@@ -146,6 +146,17 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 135 | Si no hay un cuarto que sea solo la cocina, vale el ambiente donde está su mueble | En las casas pequeñas la cocina está abierta a la sala |
 | 136 | En el baño, el tomacorriente y una luz van en el lavamanos y nunca en la ducha. Si el plano no deja ver el lavamanos, van junto a la puerta y se avisa | Lo pidió la oficina |
 | 137 | El lavamanos y la ducha se reconocen por su forma solo si hay un inodoro cerca | Sueltos se confunden con sillas y tapas de registro |
+| 138 | Una casa lleva tres circuitos de cocina, dos generales, uno de exteriores, otro de baños si hay más de dos en una planta, y la secadora de 5000 W en 2P-30 A | Es el patrón de los planos de ejemplo. A un diseño ya guardado no se le agregan |
+| 139 | Previstas para horno, dos aires y, si hay cochera, cargador: con cable, tubo y protección, sin carga. El equipo que se declara toma el lugar de su prevista | Así las dibuja la oficina. Al conectar el equipo se recalcula |
+| 140 | Los exteriores no suman a la demanda | Su carga ya está en los 33 VA/m² |
+| 141 | La acometida es de aluminio XHHW-2 si nadie dice otra cosa. Del interruptor del pedestal al tablero van cuatro hilos, con tierra de equipos | Es lo de los ejemplos. El neutro se une con la tierra solo en el pedestal |
+| 142 | La demanda al 50 % sale solo para comparar | El cálculo del código da más. Usarla para escoger el principal lo dejaría corto. Lo decide un ingeniero |
+| 143 | El pedestal se dibuja al pie de la planta si nadie ubicó el medidor | El programa no sabe dónde está la calle |
+| 144 | Los circuitos de 240 V de una vivienda llevan GFCI, y el calentador de 50 A una tierra del 8 | Criterio de la oficina, más exigente que el mínimo |
+| 145 | A cada apagador baja un neutro de previsión. Los que quedan juntos se vuelven uno doble o triple, y las letras dicen las teclas | Patrón de los ejemplos |
+| 146 | Spots en la sala, colgante sobre la mesa, spot en la ducha, proyector en el alero de atrás y extractor en los baños sin pared a la calle. Alarma e intercomunicador solo se colocan a mano | En los ejemplos esos dos están en la simbología, pero no en la planta |
+| 147 | Una lámina más con los detalles de obra y los puntos obligatorios, escritos de nuevo | No caben en la de detalles a una escala legible |
+| 148 | En una planta abierta, los tomacorrientes de la encimera llevan GFCI aunque el cuarto se llame sala | Antes solo se marcaban si el cuarto era una cocina |
 
 ## Verificado en documentación o código oficial
 

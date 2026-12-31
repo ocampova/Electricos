@@ -13,6 +13,7 @@ from test_recintos import planta_dxf, procesar  # noqa: F401
 from test_servidor import CLAVE, anonimo, cfg, crear, filas, web  # noqa: F401
 
 from ezdxf.enums import TextEntityAlignment
+from electricos.diseno.catalogo import clase
 from electricos.diseno.criterios import Criterios, diferencia, sugerir
 from electricos.diseno.historico import con_retoques, cuentas, de_plano
 from electricos.diseno.plano import escribir_electrico
@@ -130,9 +131,9 @@ def con_circuitos(origen, salida, p, cuantos, cuadro=None, rotulo="TA/ {}"):
     for e in list(msp.query("TEXT")):  # los que ya trae el plano generado también dicen TA
         if e.dxf.layer.startswith("E-CIRCUITOS"):
             msp.delete_entity(e)
-    luces, tomas = ([d for d in p.dispositivos if d.tipo == t] for t in ("luz", "toma"))
+    luces, tomas = [d for d in p.dispositivos if clase(d.tipo) == "luz"], [d for d in p.dispositivos if d.tipo == "toma"]
     for i, d in enumerate(luces + tomas):
-        n = i % cuantos + 1 if d.tipo == "luz" else cuantos + 1 + i % 2
+        n = i % cuantos + 1 if i < len(luces) else cuantos + 1 + i % 2
         msp.add_text(rotulo.format(n), height=0.12, dxfattribs={"layer": "E-TEXTOS"}).set_placement((d.posicion[0] / f + x0 + 0.25, d.posicion[1] / f + y0 + 0.2))
     for i in range(cuadro or 0):
         for x, texto in ((40, str(i + 1)), (41, "ILUMINACION INTERIOR"), (46, "1200"), (48, "15 A")):
@@ -149,7 +150,7 @@ def test_lee_los_circuitos_de_luces(electrico, tmp_path, cuadro, rotulo, leidos)
     c, r = de_plano("x", lectura, {"zeta": "toma-alta"})
     assert c.circuitos_luz == r["circuitos_luz"] == leidos
     s = {s.clave: s for s in sugerir([c, c, c], Criterios())}.get("circuitos")
-    luces = sum(d.tipo.startswith("luz") for d in c.final.dispositivos)
+    luces = sum(clase(d.tipo) == "luz" for d in c.final.dispositivos)
     assert (s and s.dato["valor"]) == (leidos and max(4, round(luces / leidos)))
 
 

@@ -158,7 +158,7 @@ class Tablero(Modelo):
     rotacion_grados: float = 0
 
 
-Uso = Literal["general", "iluminacion", "humo", "tomas-cocina", "bano", "lavanderia", "cocina", "calentador", "secadora", "fijo", "incluida", "climatizacion", "motor"]
+Uso = Literal["general", "iluminacion", "humo", "tomas-cocina", "bano", "lavanderia", "cocina", "calentador", "secadora", "fijo", "incluida", "climatizacion", "motor", "exteriores", "prevista"]
 
 
 class Circuito(Modelo):
@@ -175,8 +175,8 @@ class Circuito(Modelo):
     con_neutro: Dato[bool]
     continua: Dato[bool]
     longitud_m: Dato[Positivo]
-    uso: Uso | None = Field(default=None, description="Cómo cuenta en la demanda; null cuenta completo. 'incluida': ya está en los generales.")
-    equipo_id: Id | None = Field(default=None, description="Equipo de los requisitos que alimenta.")
+    uso: Uso | None = Field(default=None, description="Cómo cuenta en la demanda; null cuenta completo. 'incluida' y 'exteriores': ya están en los generales. 'prevista': para un equipo futuro, sin carga.")
+    equipo_id: Id | None = Field(default=None, description="Equipo de los requisitos que alimenta, o cuál prevista es.")
     posiciones: list[Annotated[int, Field(ge=1)]] = Field(default=[], description="Espacios que ocupa en el tablero.")
 
     @model_validator(mode="after")
@@ -194,7 +194,7 @@ class Servicio(Modelo):
     corriente_cortocircuito_a: Dato[Positivo]
 
 
-IGUAL = Dato[str](valor=None, estado="revisar", origen="igual que los circuitos")
+IGUAL = Dato[str](valor=None, estado="revisar", origen="lo habitual")
 
 
 class Condiciones(Modelo):
@@ -204,8 +204,8 @@ class Condiciones(Modelo):
     canalizacion: Dato[str]
     caida_maxima_pct: Dato[Positivo]
     factor_potencia: Dato[Proporcion]
-    material_acometida: Dato[str] = Field(default=IGUAL, description="null: el mismo material de los circuitos.")
-    aislamiento_acometida: Dato[str] = Field(default=IGUAL, description="null: el mismo aislamiento de los circuitos.")
+    material_acometida: Dato[str] = Field(default=IGUAL, description="null: aluminio, lo habitual.")
+    aislamiento_acometida: Dato[str] = Field(default=IGUAL, description="null: el habitual para su material.")
 
 
 class Equipo(Modelo):
@@ -254,6 +254,7 @@ class ResultadosTablero(Modelo):
     capacidad_interruptiva_a: Resultado | None = None
     supresor_sobretensiones: Resultado | None = None
     tubo: Resultado | None = None
+    calibre_tierra_equipos: Resultado | None = None  # la que va con la acometida, del interruptor del medidor al tablero
 
 
 class Resultados(Modelo):

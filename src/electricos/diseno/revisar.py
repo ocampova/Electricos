@@ -58,7 +58,7 @@ def revisar(p) -> list[dict]:
     controladas = {i for d in p.dispositivos if clase(d.tipo) == "apagador" for i in d.controla}
     for r in p.recintos:
         suyos, tipo = [d for d in p.dispositivos if d.recinto_id == r.id], r.tipo.valor
-        tomas, luces = ([d for d in suyos if clase(d.tipo) == k and d.tipo != "luz-emergencia"] for k in ("toma", "luz"))
+        tomas, luces = ([d for d in suyos if clase(d.tipo) == k and d.tipo not in ("luz-emergencia", "extractor")] for k in ("toma", "luz"))
         donde = NOMBRES.get(tipo, "un recinto") + (f" ({'común' if r.unidad.valor == unidades.COMUN else r.unidad.valor})" if edificio else "")
         if tipo in paredes_["recintos"]:
             w = Pared(Polygon(r.poligono), [a for a in p.aberturas if a.nivel_id == r.nivel_id])

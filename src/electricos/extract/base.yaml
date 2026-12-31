@@ -58,7 +58,16 @@ recintos:
 # Símbolos de un plano eléctrico ya hecho, por el nombre del bloque o por lo que dice la simbología. Gana el primero.
 # `ninguno` es algo que se reconoce pero que el programa no propone.
 simbolos:
-  ninguno: ['\bemergencia\b', '^(breaker|disyuntor|conductor|tuberia|cable)', '^interruptor para', '\btoma de agua\b', '\bvarilla\b', '\btierra fisica\b', '^sensor\b(?!.*\bhumo)', '\bcontacto magnetico']
+  condensadora: ['\bcondensadora?\b']
+  evaporadora: ['\bevaporadora?\b', '\bmini ?split']
+  alarma-panel: ['\bpanel\b.*\balarma']
+  alarma-botonera: ['\bbotonera\b.*\balarma']
+  intercomunicador: ['\bintercom']
+  toma-extractor: ['\b(salida|toma(corriente)?)\b.*\bextractor', '\bextractor\b.*\bcocina']
+  extractor: ['\bextractor (de )?olores']
+  colgante: ['\b(luminaria|lampara|luz)\b.*\bcolgante', '\bpendant']
+  proyector: ['\breflector', '\bproyector\b.*\b(led|alero|exterior|doble)\b']
+  ninguno: ['\bemergencia\b', '\bpedestal\b.*\bmedidor', '^(breaker|disyuntor|conductor|tuberia|cable)', '^interruptor para', '\btoma de agua\b', '\bvarilla\b', '\btierra fisica\b', '^sensor\b(?!.*\bhumo)', '\bcontacto magnetico']
   medidor: ['\bmedidor', '\bcontador\b', '\bmeter\b']
   caja-telecom: ['\bgabinete\b.*\btelecom', '\bdistribuidor telef', '\bcaja (de |para )?(telecom|telef)', '\bcaja telecom']
   tablero: ['\btablero', '\bcentro de carga', '\bload ?cent', '\bpanel\b(?!.*solar)']

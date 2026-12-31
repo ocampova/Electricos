@@ -55,6 +55,14 @@ tipos:
     capa: tomas
     altura_m: 1.8
     simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24]], rellenos: [[-0.03, 0.025, 0.03, 0.025, 0.03, 0.195, -0.03, 0.195]], texto: TV, texto_en: [0, 0.34]}
+  toma-extractor:
+    nombre: Tomacorriente para extractor de cocina
+    clase: toma
+    volts: 120
+    muro: true
+    capa: tomas
+    altura_m: 1.8
+    simbolo: {circulos: [[0, 0.11, 0.09]], lineas: [[-0.03, 0, -0.03, 0.24], [0.03, 0, 0.03, 0.24]], rellenos: [[-0.03, 0.025, 0.03, 0.025, 0.03, 0.195, -0.03, 0.195]], texto: EX, texto_en: [0, 0.34]}
   toma-240:
     nombre: Tomacorriente de 240 V
     clase: toma
@@ -79,6 +87,46 @@ tipos:
     capa: luces
     altura_m: 2.25
     simbolo: {circulos: [[0, 0.19, 0.075]], lineas: [[-0.06, 0, -0.06, 0.03, 0.06, 0.03, 0.06, 0], [0, 0.03, 0, 0.3], [-0.11, 0.19, 0.11, 0.19]], rellenos: [[-0.028, 0.19, -0.02, 0.21, 0, 0.218, 0.02, 0.21, 0.028, 0.19, 0.02, 0.17, 0, 0.162, -0.02, 0.17]]}
+  spot:
+    nombre: Spot mediano empotrado
+    clase: luz
+    volts: 120
+    muro: false
+    capa: luces
+    altura_m: null
+    simbolo: {circulos: [[0, 0, 0.09]], rellenos: [[0.045, 0, 0.032, 0.032, 0, 0.045, -0.032, 0.032, -0.045, 0, -0.032, -0.032, 0, -0.045, 0.032, -0.032]]}
+  spot-pequeno:
+    nombre: Spot pequeño empotrado
+    clase: luz
+    volts: 120
+    muro: false
+    capa: luces
+    altura_m: null
+    simbolo: {circulos: [[0, 0, 0.06]], rellenos: [[0.03, 0, 0.021, 0.021, 0, 0.03, -0.021, 0.021, -0.03, 0, -0.021, -0.021, 0, -0.03, 0.021, -0.021]]}
+  colgante:
+    nombre: Luz decorativa colgante
+    clase: luz
+    volts: 120
+    muro: false
+    capa: luces
+    altura_m: null
+    simbolo: {circulos: [[0, 0, 0.1]], lineas: [[-0.1, 0, 0.1, 0], [0, -0.1, 0, 0.1]], rellenos: [[0.04, 0, 0, 0.04, -0.04, 0, 0, -0.04]]}
+  proyector:
+    nombre: Proyector doble en el alero
+    clase: luz
+    volts: 120
+    muro: true
+    capa: luces
+    altura_m: 2.4
+    simbolo: {circulos: [[-0.09, 0.17, 0.06], [0.09, 0.17, 0.06]], lineas: [[-0.05, 0, -0.05, 0.05, 0.05, 0.05, 0.05, 0], [-0.03, 0.05, -0.07, 0.115], [0.03, 0.05, 0.07, 0.115], [-0.13, 0.21, -0.17, 0.27], [0.13, 0.21, 0.17, 0.27]]}
+  extractor:
+    nombre: Extractor de olores
+    clase: luz
+    volts: 120
+    muro: false
+    capa: luces
+    altura_m: null
+    simbolo: {lineas: [[-0.11, -0.11, 0.11, -0.11, 0.11, 0.11, -0.11, 0.11, -0.11, -0.11]], texto: EX, texto_en: [0, 0], texto_alto: 0.11}
   luz-emergencia:
     nombre: Lámpara de emergencia, 90 minutos
     clase: luz
@@ -88,7 +136,7 @@ tipos:
     altura_m: 2.2
     simbolo: {circulos: [[-0.1, 0.17, 0.05], [0.1, 0.17, 0.05]], lineas: [[-0.15, 0, -0.15, 0.11, 0.15, 0.11, 0.15, 0, -0.15, 0]], texto: E, texto_en: [0, 0.055]}
   apagador:
-    nombre: Apagador sencillo
+    nombre: Apagador sencillo, doble o triple
     clase: apagador
     volts: 120
     muro: true
@@ -111,6 +159,22 @@ tipos:
     capa: equipos
     altura_m: null
     simbolo: {circulos: [[0, 0.12, 0.1]], lineas: [[0, 0, 0, 0.02]], texto: J, texto_en: [0, 0.12]}
+  evaporadora:
+    nombre: Evaporadora
+    clase: equipo
+    volts: null
+    muro: true
+    capa: equipos
+    altura_m: 2.25
+    simbolo: {lineas: [[-0.17, 0, -0.17, 0.2, 0.17, 0.2, 0.17, 0, -0.17, 0]], texto: E, texto_en: [0, 0.1]}
+  condensadora:
+    nombre: Condensadora en pedestal exterior
+    clase: equipo
+    volts: null
+    muro: true
+    capa: equipos
+    altura_m: null
+    simbolo: {lineas: [[-0.16, 0.05, -0.16, 0.29, 0.16, 0.29, 0.16, 0.05, -0.16, 0.05], [0, 0, 0, 0.05]], texto: C, texto_en: [0, 0.17]}
   detector-humo:
     nombre: Detector de humo
     clase: detector
@@ -135,6 +199,38 @@ tipos:
     capa: telecom
     altura_m: 1.5
     simbolo: {lineas: [[-0.16, 0, -0.16, 0.12, 0.16, 0.12, 0.16, 0, -0.16, 0], [-0.16, 0, 0.16, 0.12], [-0.16, 0.12, 0.16, 0]], texto: PDT, texto_en: [0, 0.22]}
+  intercomunicador:
+    nombre: Intercomunicador
+    clase: telecom
+    volts: null
+    muro: true
+    capa: telecom
+    altura_m: 1.2
+    simbolo: {lineas: [[-0.08, 0, -0.08, 0.18, 0.08, 0.18, 0.08, 0, -0.08, 0]], texto: I, texto_en: [0, 0.09]}
+  alarma-panel:
+    nombre: Panel de la alarma
+    clase: telecom
+    volts: null
+    muro: true
+    capa: telecom
+    altura_m: 1.5
+    simbolo: {lineas: [[-0.13, 0, -0.13, 0.18, 0.13, 0.18, 0.13, 0, -0.13, 0]], texto: PA, texto_en: [0, 0.09], texto_alto: 0.1}
+  alarma-botonera:
+    nombre: Botonera de la alarma
+    clase: telecom
+    volts: null
+    muro: true
+    capa: telecom
+    altura_m: 1.2
+    simbolo: {lineas: [[-0.08, 0, -0.08, 0.18, 0.08, 0.18, 0.08, 0, -0.08, 0]], texto: B, texto_en: [0, 0.09], texto_alto: 0.1}
+  alarma-sensor:
+    nombre: Sensor de movimiento de la alarma
+    clase: telecom
+    volts: null
+    muro: true
+    capa: telecom
+    altura_m: 2.5
+    simbolo: {lineas: [[-0.1, 0, 0, 0.17, 0.1, 0, -0.1, 0], [0, 0.17, 0, 0.26]]}
   medidor:
     nombre: Medidor
     clase: servicio

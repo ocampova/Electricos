@@ -60,6 +60,7 @@ Nada de esto detiene el trabajo: hay un valor habitual en uso.
 35. ¿A qué altura pide cada compañía los medidores agrupados? Hoy el centro va de 0,80 a 2,00 m.
 36. ¿El tablero de áreas comunes lleva también 100 A? Su carga suele ser mucho menor.
 37. ¿Exigen detector o alarma en pasillos y gradas comunes, y cada cuánto ponen lámparas de emergencia? Hoy solo hay lámparas, cada 10 m como máximo.
+38. En sus planos la demanda es el 50 % de la carga. El cálculo del código dio 75 y 82 % en dos casas que probamos. ¿Lo firman con el 50 %? Hoy el plano muestra los dos y dimensiona con el del código.
 
 ## Ya respondidas
 
@@ -73,8 +74,11 @@ Salen de sus planos de ejemplo o de lo que nos dijeron. El programa sigue estos 
 | Desconexión exterior | Interruptor principal 2P-100 A junto al medidor, en caja NEMA 3R |
 | Baños | 250 W cada uno |
 | Alturas | Apagadores 1,10 m; tomacorrientes 0,30 y 1,20 m; cocina, horno y secadora 0,60 m; luz de pared 2,25 m |
-| Tablero y supresor | De 24, 32 o 42 polos. Supresor 2P-30 A con cable 8 |
-| Aparatos y luces | Aparatos de 15 A; luces LED de 12 W empotradas y de 15 W en pared |
+| Tablero y supresor | De 24 polos o más, CH, Square D o equivalente. Supresor tipo 2 de 50 kA, 2P-30 A con cable 8 |
+| Conductor de acometida | Aluminio XHHW-2 serie 8000, con tierra de equipos desde el pedestal |
+| Puesta a tierra | Tres varillas en triángulo a 3 m, y otra en el pedestal |
+| Previstas | Horno 2P-30 A, dos minisplits 2P-20 A y cargador 2P-40 A, sin carga |
+| Aparatos y luces | Aparatos de 15 A; spots de 6 y 12 W; luces de cielo, de pared y colgantes de 15 W; proyector doble de 2 x 15 W |
 | Telecomunicaciones | RJ45, UTP categoría 6 |
 | Nombre del tablero | TA |
 | Láminas | Luces y tomacorrientes en plantas separadas |

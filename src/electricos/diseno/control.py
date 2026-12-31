@@ -42,6 +42,11 @@ def _camino(padre: dict[str, str], a: str, b: str) -> set[tuple[str, str]]:
     return {(padre[i], i) for i in (*x, *y) if i not in comunes}
 
 
+def grupo_de(d: Dispositivo) -> tuple:
+    """Las luces que enciende una misma tecla: las de un cuarto, y aparte la del lavatorio, la colgante, el extractor y el proyector."""
+    return d.nivel_id, d.recinto_id, d.tipo if d.tipo in ("luz-pared", "colgante", "extractor", "proyector") else "cielo"
+
+
 def control(p: Proyecto, tramos: dict[str, list[tuple[str, str, float]]]) -> Control:
     por_id = {d.id: d for d in p.dispositivos}
     unidad = de_dispositivo(p) if es_edificio(p) else {}
@@ -53,17 +58,17 @@ def control(p: Proyecto, tramos: dict[str, list[tuple[str, str, float]]]) -> Con
                     enciende[i].append(d.id)
     # En el orden del recorrido, para que las letras sigan la tubería.
     orden = dict.fromkeys([b for lista in tramos.values() for _, b, _ in lista] + [d.id for d in p.dispositivos])
-    grupos: dict[tuple[str, ...], list[str]] = {}
+    grupos: dict[tuple[tuple[str, ...], tuple], list[str]] = {}
     for i in orden:
         if i in enciende:
-            grupos.setdefault(tuple(sorted(enciende[i])), []).append(i)
+            grupos.setdefault((tuple(sorted(enciende[i])), grupo_de(por_id[i])), []).append(i)
     r, van = Control(), defaultdict(count)
     padre = {b: a for lista in tramos.values() for a, b, _ in lista if a != TABLERO}
     rotulos, lleva, sale, fase = defaultdict(list), defaultdict(int), {}, set()
 
     def lejos(a: Dispositivo, b: Dispositivo) -> tuple[bool, float]:
         return a.nivel_id != b.nivel_id, math.dist(a.posicion, b.posicion)
-    for apagadores, luces in grupos.items():
+    for (apagadores, _), luces in grupos.items():
         nombre = letra(next(van[unidad.get(luces[0])]))
         r.letras.update(dict.fromkeys(luces, nombre))
         for i in apagadores:
@@ -85,5 +90,5 @@ def control(p: Proyecto, tramos: dict[str, list[tuple[str, str, float]]]) -> Con
             r.retornos[t] = r.retornos.get(t, 0) + cuantos
     for i, suyas in rotulos.items():
         r.apagadores[i] = ("3" if por_id[i].tipo == "apagador-3v" else "") + ",".join(suyas)
-        r.bajadas[i] = sale[i], lleva[i] + (i in fase) + 1  # y la tierra
+        r.bajadas[i] = sale[i], lleva[i] + (i in fase) + 2  # y el neutro de previsión y la tierra
     return r

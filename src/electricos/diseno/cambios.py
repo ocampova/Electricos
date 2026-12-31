@@ -16,7 +16,7 @@ from electricos.diseno.paredes import Pared, fachada, recinto_de
 from electricos.modelo import Dispositivo, Id, Modelo, Proyecto, Punto
 
 SEPARACION = 0.25  # m entre dos cosas de la misma pared
-DE_FACHADA = ("toma-exterior", "medidor")
+DE_FACHADA = ("toma-exterior", "medidor", "condensadora", "proyector")
 
 
 class Operacion(Modelo):

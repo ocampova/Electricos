@@ -23,7 +23,8 @@ MAX_MEDIDAS = 16  # casas en las que se prueba cada sugerencia: con más, la pá
 MIN_PARTE = 0.6  # de las casas donde pudo pasar
 CERCA = 0.6  # m: un dispositivo a esta distancia es el mismo
 LIBRES = ("toma-tv", "telecom", "luz-pared")  # lo que se puede dejar de proponer; un tomacorriente que pide la norma, nunca
-SIN_REPETIR = ("luz", "apagador", "apagador-3v", "medidor", "tablero", "caja-telecom", "salida-equipo", "toma-240", "detector-humo")
+DE_CIELO = ("luz", "spot", "spot-pequeno", "colgante")  # para aprender cuántas van, da lo mismo cuál es
+SIN_REPETIR = (*DE_CIELO, "extractor", "proyector", "toma-extractor", "evaporadora", "condensadora", "apagador", "apagador-3v", "medidor", "tablero", "caja-telecom", "salida-equipo", "toma-240", "detector-humo")
 
 
 class Criterios(Modelo):
@@ -107,7 +108,7 @@ def _votos(c: Casa) -> dict[str, tuple[bool, object]]:
         if tipo:
             de_tipo[tipo].append((id_, area))
     for cuarto, lista in de_tipo.items():
-        n0, n1 = (sum(por_cuarto[k][i]["luz"] for i, _ in lista) for k in ("antes", "despues"))
+        n0, n1 = (sum(por_cuarto[k][i][t] for i, _ in lista for t in DE_CIELO) for k in ("antes", "despues"))
         if n0 and n1:
             votos[f"luces:{cuarto}"] = n0 != n1, math.sqrt(sum(a for _, a in lista) / n1)
         for tipo in LIBRES:
@@ -176,7 +177,7 @@ def diferencia(propuesto: Proyecto, final: Proyecto) -> float:
     total, grupos = 0.0, defaultdict(lambda: ([], []))
     for i, p in enumerate((propuesto, final)):
         for d in p.dispositivos:
-            grupos[d.nivel_id, d.recinto_id, d.tipo][i].append(d)
+            grupos[d.nivel_id, d.recinto_id, "luz" if d.tipo in DE_CIELO else d.tipo][i].append(d)
     for a, b in grupos.values():
         libres = list(b)
         lejos = 0
