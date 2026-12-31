@@ -68,7 +68,7 @@ def conversacion(con: psycopg.Connection, proyecto_id, cuantos: int = EN_PANTALL
     return con.execute(
         "SELECT k.id, k.texto, k.estado, k.respuesta, k.creado, k.deshecho IS NOT NULL AS deshecho, base.numero AS base, r.numero AS revision FROM pedidos k "
         "JOIN revisiones base ON base.id = k.revision_id LEFT JOIN revisiones r ON r.pedido_id = k.id "
-        "WHERE k.proyecto_id = %s ORDER BY k.creado DESC LIMIT %s", [proyecto_id, cuantos]).fetchall()[::-1]
+        "WHERE k.proyecto_id = %s AND base.numero > (SELECT desde_revision FROM proyectos WHERE id = k.proyecto_id) ORDER BY k.creado DESC LIMIT %s", [proyecto_id, cuantos]).fetchall()[::-1]
 
 
 def ultimo(con: psycopg.Connection, proyecto_id) -> dict | None:
@@ -180,7 +180,7 @@ def _aplicar(con: psycopg.Connection, k: dict, respuesta: str) -> None:
     if fila["propuesta"]:
         revisiones.bloquear(con, k["proyecto_id"])
         r = revisiones.ultima(con, k["proyecto_id"])
-        if r["id"] != k["revision_id"]:
+        if r is None or r["id"] != k["revision_id"]:
             estado, respuesta = "fallido", "Alguien guardó otros cambios mientras el asistente trabajaba. Pídalo de nuevo."
         else:
             cambios, errores = aplicar(r["proyecto"], [Operacion.model_validate_json(json.dumps(o)) for o in fila["propuesta"]])

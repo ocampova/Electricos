@@ -356,7 +356,8 @@ dialog form { display: grid; gap: 1.1rem; }
   .planos .acciones { grid-column: 3; grid-row: 1; }
 }
 @media (max-width: 36rem) {
-  .planos > li { grid-template-columns: 4.5rem minmax(0, 1fr) auto; }
+  .planos > li { grid-template-columns: 4.5rem minmax(0, 1fr); }
+  .planos .acciones { grid-column: 2; grid-row: 3; }
   #raiz:has(.migas) .marca span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .guia { bottom: auto; top: 4.5rem; left: 1rem; translate: none; max-width: calc(100% - 2rem); }
   .titulo .buscar { order: 3; width: 100%; }
@@ -443,6 +444,13 @@ summary { width: fit-content; min-height: 2.5rem; padding: 0.5rem 0; font-size: 
 summary:hover { color: var(--acento-fuerte); }
 .tecnicos > .menor { margin-bottom: 0.9rem; }
 .otro-plano .subir { margin-top: 0.5rem; }
+.opciones { display: grid; gap: 1.25rem; margin-top: 0.75rem; }
+.opciones > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem 1.5rem; align-items: center; }
+.opciones h3 { font-size: 1rem; }
+.opciones p { grid-row: 2; color: var(--suave); }
+.opciones button { grid-column: 2; grid-row: 1 / 3; }
+.eliminados { margin-top: 0.5rem; }
+.eliminados li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--linea); overflow-wrap: anywhere; }
 .simbologia li { display: flex; align-items: center; gap: 0.75rem; padding: 0.25rem 0; font-size: 0.9375rem; }
 .simbologia li span:first-of-type { flex: 1; }
 .simbologia svg { width: 2.25rem; height: 2.25rem; padding: 0.2rem; background: var(--modelo); border-radius: 6px; }

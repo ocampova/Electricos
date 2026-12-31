@@ -125,7 +125,7 @@ def del_equipo(con: psycopg.Connection, proyecto_id) -> dict | None:
     """Las condiciones del último proyecto del mismo equipo de trabajo, para no escribirlas en cada casa."""
     filas = con.execute(
         "SELECT o.nombre, r.contenido FROM proyectos p JOIN proyectos o ON o.equipo_id = p.equipo_id AND o.id <> p.id "
-        "AND o.uso = 'operacion' CROSS JOIN LATERAL (SELECT contenido, creada FROM revisiones WHERE proyecto_id = o.id "
+        "AND o.uso = 'operacion' AND o.eliminado IS NULL CROSS JOIN LATERAL (SELECT contenido, creada FROM revisiones WHERE proyecto_id = o.id "
         "ORDER BY numero DESC LIMIT 1) r WHERE p.id = %s ORDER BY r.creada DESC LIMIT 20", [proyecto_id])
     for f in filas:
         otro = Proyecto.desde_json(f["contenido"])

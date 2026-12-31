@@ -42,4 +42,4 @@ Los proyectos **reservados** se guardan sin analizar, para no ajustar nada con e
 - En Railway se comprobó que la web responde, exige sesión y migró la base. Falta la primera subida con un usuario real,
   que también probará el bucket: hasta ahora solo se usó un S3 simulado.
 - Cada equipo ve solo sus proyectos. Los permisos de aprobación llegan en la fase 2.
-- No se pueden borrar ni mover proyectos desde la web.
+- Los proyectos no se pueden mover a otro equipo. Al eliminarlos dejan de verse, pero sus archivos siguen guardados.

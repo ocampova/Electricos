@@ -135,6 +135,8 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 124 | Los tableros de una casa se escriben TA, TB… en todo lo que se ve; por dentro siguen siendo T1, T2… | Así los llama la oficina. El id no cambia porque TA es el del apartamento A y hay revisiones guardadas |
 | 125 | Sin puertas que confirmen la unidad del archivo, se prueban todas con el tamaño de los muebles | AutoCAD deja «pulgadas» puesto aunque se dibuje en metros |
 | 126 | Un tramo que sigue un muro es muro aunque tenga muebles pegados, y un «paso» muy ancho sin otra punta enfrente no separa cuartos | Un fregadero abría la cocina y dos mesas de noche partían el dormitorio |
+| 127 | Eliminar un proyecto lo oculta y se puede recuperar; uno entregado hay que reabrirlo antes | Las revisiones y la auditoría no admiten borrados, y un error no debe costar un proyecto |
+| 128 | Cambiar un plano o reiniciar quita sus cuartos y la instalación, y conserva el cajetín, la ubicación y los datos eléctricos | Los cuartos salen del plano; lo demás es de la casa. La instalación es de toda la casa, así que se propone otra vez |
 
 ## Verificado en documentación o código oficial
 

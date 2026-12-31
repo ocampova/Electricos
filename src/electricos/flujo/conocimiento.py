@@ -48,14 +48,14 @@ def _planos(con: psycopg.Connection, equipo_id) -> list[dict]:
         "LEFT JOIN LATERAL (SELECT estado, error FROM trabajos WHERE archivo_id = a.id AND tipo IN ('diagnosticar', 'leer') ORDER BY id DESC LIMIT 1) t ON true "
         "LEFT JOIN LATERAL (SELECT resultado, miniatura FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) d ON true "
         "LEFT JOIN LATERAL (SELECT id FROM lecturas WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) l ON true "
-        "WHERE p.equipo_id = %s AND p.uso IN ('biblioteca', 'patrones') AND a.rol = 'electrico_historico' ORDER BY a.subido DESC, a.id", [equipo_id]).fetchall()
+        "WHERE p.equipo_id = %s AND p.uso IN ('biblioteca', 'patrones') AND a.rol = 'electrico_historico' AND a.reemplazado IS NULL AND p.eliminado IS NULL ORDER BY a.subido DESC, a.id", [equipo_id]).fetchall()
 
 
 def _entregas(con: psycopg.Connection, equipo_id) -> list[dict]:
     return con.execute(
         "SELECT e.id, e.proyecto_id, p.nombre, e.cuando, NOT e.excluida AS usar, e.revision_id, e.archivo_id, x.id AS aprobacion_id, x.acierto, "
         "t.estado, l.id AS lectura_id, (SELECT miniatura FROM archivos a JOIN diagnosticos d ON d.archivo_id = a.id "
-        "WHERE a.proyecto_id = p.id AND miniatura IS NOT NULL ORDER BY a.rol, a.subido, d.id DESC LIMIT 1) AS miniatura "
+        "WHERE a.proyecto_id = p.id AND a.reemplazado IS NULL AND miniatura IS NOT NULL ORDER BY a.rol, a.subido, d.id DESC LIMIT 1) AS miniatura "
         "FROM entregas e JOIN proyectos p ON p.id = e.proyecto_id "
         "JOIN aprobaciones x ON x.revision_id = e.revision_id AND x.etapa = 'diseno' "
         "LEFT JOIN LATERAL (SELECT estado FROM trabajos WHERE archivo_id = e.archivo_id AND tipo IN ('diagnosticar', 'leer') ORDER BY id DESC LIMIT 1) t ON true "
@@ -198,7 +198,7 @@ def entregar(con: psycopg.Connection, proyecto_id, archivo_id, usuario_id) -> No
     r = _aprobada(con, proyecto_id)
     if con.execute("SELECT 1 FROM pedidos WHERE proyecto_id = %s AND estado IN ('pendiente', 'en_curso')", [proyecto_id]).fetchone():
         raise revisiones.CambioInvalido("El asistente está trabajando en un cambio. Espere a que termine")
-    if archivo_id and not con.execute("SELECT 1 FROM archivos WHERE id = %s AND proyecto_id = %s AND rol = 'entregado'", [archivo_id, proyecto_id]).fetchone():
+    if archivo_id and not con.execute("SELECT 1 FROM archivos WHERE id = %s AND proyecto_id = %s AND rol = 'entregado' AND reemplazado IS NULL", [archivo_id, proyecto_id]).fetchone():
         raise revisiones.CambioInvalido("Ese archivo no es un plano final de este proyecto")
     # La revisión que lleva la aprobación vigente: la que tiene guardado qué se corrigió.
     fila = con.execute("SELECT revision_id, acierto FROM aprobaciones WHERE proyecto_id = %s AND etapa = 'diseno' "

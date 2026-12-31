@@ -116,16 +116,19 @@ HUELLAS = {ETAPA: huella, DISENO: huella_diseno}
 
 
 def ultima(con: psycopg.Connection, proyecto_id) -> dict | None:
-    """La fila de la última revisión, con `proyecto` ya leído."""
+    """La fila de la última revisión, con `proyecto` ya leído. None si no hay o si el proyecto se reinició."""
     fila = con.execute("SELECT id, numero, contenido, sha256, avisos, archivo_id, creada_por, creada FROM revisiones "
-                       "WHERE proyecto_id = %s ORDER BY numero DESC LIMIT 1", [proyecto_id]).fetchone()
+                       "WHERE proyecto_id = %s AND numero > (SELECT desde_revision FROM proyectos WHERE id = %s) "
+                       "ORDER BY numero DESC LIMIT 1", [proyecto_id, proyecto_id]).fetchone()
     if fila:
         fila["proyecto"] = Proyecto.desde_json(fila.pop("contenido"))
     return fila
 
 
 def guardar(con: psycopg.Connection, proyecto_id, campos: dict, anterior: dict | None, avisos: list[dict], **autor) -> dict:
-    numero = anterior["numero"] + 1 if anterior else 1
+    # Un proyecto reiniciado no tiene anterior, pero sus números siguen.
+    numero = 1 + (anterior["numero"] if anterior else con.execute(
+        "SELECT desde_revision FROM proyectos WHERE id = %s", [proyecto_id]).fetchone()["desde_revision"])
     campos = asentar({**campos, "norma": NORMA})
     p = Proyecto(**{**campos, "revision": numero, "revision_anterior": anterior and anterior["numero"]})
     contenido = p.model_dump_json()
@@ -141,11 +144,44 @@ def bloquear(con: psycopg.Connection, proyecto_id) -> None:
     con.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [str(proyecto_id)])
 
 
-def agregar_extraccion(con: psycopg.Connection, proyecto_id, archivo: dict, e: Extraccion) -> dict:
+def quitar_archivos(con: psycopg.Connection, proyecto_id, archivos: list, usuario_id) -> None:
+    """Saca esos planos del proyecto, con sus cuartos y la instalación. Los datos eléctricos se conservan."""
+    con.execute("UPDATE archivos SET reemplazado = now() WHERE id = ANY(%s::uuid[])", [archivos])
+    if (r := ultima(con, proyecto_id)) is None:
+        return
+    campos, fuera = campos_de(r["proyecto"]), {str(a) for a in archivos}
+    if not any(a.id in fuera for a in campos["archivos"]):
+        return
+    campos["archivos"] = [a for a in campos["archivos"] if a.id not in fuera]
+    if not campos["archivos"]:
+        con.execute("UPDATE proyectos SET desde_revision = %s WHERE id = %s", [r["numero"], proyecto_id])
+        return
+    campos["niveles"] = [n for n in campos["niveles"] if n.archivo_id not in fuera]
+    quedan = usados_ids(campos)
+    for campo in ("recintos", "aberturas", "muebles"):
+        campos[campo] = [x for x in campos[campo] if x.nivel_id in quedan]
+    # La instalación es de toda la casa: con otro plano se propone otra vez.
+    campos |= {k: v for k, v in campos_nuevos(str(proyecto_id)).items() if k in ("dispositivos", "tableros", "circuitos", "resultados", "validaciones")}
+    _soltar_equipos(campos, {x.id for x in campos["recintos"]})
+    guardar(con, proyecto_id, campos, r, [a for a in r["avisos"] if a["nivel_id"] in quedan], usuario_id=usuario_id)
+
+
+def _de_cero(con: psycopg.Connection, proyecto_id) -> dict:
+    """Un proyecto sin cuartos. Si se reinició, conserva los datos eléctricos que ya tenía."""
+    campos = campos_nuevos(str(proyecto_id))
+    if antes := con.execute("SELECT contenido FROM revisiones WHERE proyecto_id = %s ORDER BY numero DESC LIMIT 1", [proyecto_id]).fetchone():
+        campos["requisitos"] = Proyecto.desde_json(antes["contenido"]).requisitos
+        _soltar_equipos(campos, set())
+    return campos
+
+
+def agregar_extraccion(con: psycopg.Connection, proyecto_id, archivo: dict, e: Extraccion) -> dict | None:
     """Reemplaza los niveles de ese archivo. Los demás archivos quedan como estaban."""
     bloquear(con, proyecto_id)
+    if con.execute("SELECT reemplazado FROM archivos WHERE id = %s", [archivo["id"]]).fetchone()["reemplazado"]:
+        return None  # lo cambiaron por otro mientras se leía
     anterior = ultima(con, proyecto_id)
-    campos = campos_de(anterior["proyecto"]) if anterior else campos_nuevos(str(proyecto_id))
+    campos = campos_de(anterior["proyecto"]) if anterior else _de_cero(con, proyecto_id)
     id_ = str(archivo["id"])
     viejos = {n.id for n in campos["niveles"] if n.archivo_id == id_}
     campos["archivos"] = [a for a in campos["archivos"] if a.id != id_] + [

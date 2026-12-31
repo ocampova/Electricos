@@ -62,6 +62,8 @@ export function Ayuda({ equipo }: { equipo?: string }) {
         <dl>
           <div><dt>Faltan cuartos o salieron mal</dt><dd>Toque el cuarto para corregirlo, o use «Cuarto» en la barra del plano para dibujarlo.</dd></div>
           <div><dt>Las medidas no son correctas</dt><dd>En la revisión de los cuartos, toque «Corregir la medida» y marque en el plano algo que sepa cuánto mide.</dd></div>
+          <div><dt>Corregí el plano en AutoCAD</dt><dd>En la página del proyecto, toque «Cambiar» junto al plano y suba el nuevo. Los cuartos se leen otra vez.</dd></div>
+          <div><dt>Quiero empezar de nuevo o quitar una prueba</dt><dd>Abajo en la página del proyecto está «Reiniciar o eliminar el proyecto». Lo eliminado se puede recuperar al final de la lista de proyectos.</dd></div>
           <div><dt>Me equivoqué</dt><dd>«Deshacer» quita el último cambio. Nada se pierde: el plano que subió nunca se modifica.</dd></div>
           <div><dt>No puedo aprobar</dt><dd>Solo aprueba quien administra el equipo. Abajo del panel dice qué falta.</dd></div>
         </dl>

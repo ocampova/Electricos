@@ -250,16 +250,16 @@ def crear_app(cfg: Config) -> FastAPI:
 
     def exigir_proyecto(con: psycopg.Connection, usuario: dict, id_: UUID) -> dict:
         fila = con.execute("SELECT p.id, p.nombre, p.uso, p.creado, p.equipo_id FROM proyectos p JOIN miembros m "
-                           "ON m.equipo_id = p.equipo_id AND m.usuario_id = %s WHERE p.id = %s",
+                           "ON m.equipo_id = p.equipo_id AND m.usuario_id = %s WHERE p.id = %s AND p.eliminado IS NULL",
                            [usuario["id"], id_]).fetchone()
         if fila is None:
             raise HTTPException(404, "No existe")
         return fila
 
     def exigir_archivo(con: psycopg.Connection, usuario: dict, id_: UUID) -> dict:
-        fila = con.execute("SELECT a.id, a.proyecto_id, a.nombre_original, a.sha256, a.bytes FROM archivos a "
+        fila = con.execute("SELECT a.id, a.proyecto_id, a.rol, a.reemplazado, a.nombre_original, a.sha256, a.bytes FROM archivos a "
                            "JOIN proyectos p ON p.id = a.proyecto_id JOIN miembros m "
-                           "ON m.equipo_id = p.equipo_id AND m.usuario_id = %s WHERE a.id = %s",
+                           "ON m.equipo_id = p.equipo_id AND m.usuario_id = %s WHERE a.id = %s AND p.eliminado IS NULL",
                            [usuario["id"], id_]).fetchone()
         if fila is None:
             raise HTTPException(404, "No existe")
@@ -522,7 +522,7 @@ def crear_app(cfg: Config) -> FastAPI:
         return {"equipo": equipos.aceptar(con, invitacion, usuario_id, datos.equipo and datos.equipo.nombre)}
 
     @app.get("/api/proyectos")
-    def listar(equipo: UUID, con: Con, usuario: Usuario):
+    def listar(equipo: UUID, con: Con, usuario: Usuario, eliminados: bool = False):
         exigir_equipo(con, usuario, equipo)
         filas = con.execute(
             "SELECT p.id, p.nombre, p.uso, p.creado, EXISTS (SELECT FROM entregas WHERE proyecto_id = p.id AND reabierta IS NULL) AS entregado, s.* FROM proyectos p CROSS JOIN LATERAL ("
@@ -530,8 +530,8 @@ def crear_app(cfg: Config) -> FastAPI:
             "OR r.estado IN ('pendiente', 'en_curso')) AS analizando, "
             "count(*) FILTER (WHERE t.estado = 'fallido' OR d.calidad IN ('baja', 'media')) AS por_revisar, "
             "(array_agg(d.miniatura ORDER BY a.rol, a.subido) FILTER (WHERE d.miniatura IS NOT NULL))[1] AS miniatura "
-            f"FROM archivos a {ULTIMO} WHERE a.proyecto_id = p.id) s WHERE p.equipo_id = %s AND p.uso <> 'biblioteca' "
-            "ORDER BY p.creado DESC", [equipo]).fetchall()
+            f"FROM archivos a {ULTIMO} WHERE a.proyecto_id = p.id AND a.reemplazado IS NULL) s WHERE p.equipo_id = %s AND p.uso <> 'biblioteca' "
+            "AND (p.eliminado IS NOT NULL) = %s ORDER BY coalesce(p.eliminado, p.creado) DESC", [equipo, eliminados]).fetchall()
         return [{**f, "paso": _paso(con, f) if f["uso"] == "operacion" else None} for f in filas]
 
     def _paso(con: psycopg.Connection, f: dict) -> str:
@@ -562,7 +562,7 @@ def crear_app(cfg: Config) -> FastAPI:
             "r.estado AS reconocimiento, r.error AS error_reconocimiento, "
             "d.calidad, d.resultado->>'estado' AS lectura, d.resultado->'hallazgos' AS hallazgos, d.miniatura "
             f"FROM archivos a {ULTIMO} "
-            "WHERE a.proyecto_id = %s ORDER BY a.subido, a.id", [id_]).fetchall()
+            "WHERE a.proyecto_id = %s AND a.reemplazado IS NULL ORDER BY a.subido, a.id", [id_]).fetchall()
         r = revisiones.ultima(con, id_)
         proyecto["recintos"] = r and {
             "revision": r["numero"], "cantidad": len(r["proyecto"].recintos), "archivos": [a.id for a in r["proyecto"].archivos],
@@ -575,6 +575,35 @@ def crear_app(cfg: Config) -> FastAPI:
         proyecto["ubicacion"] = ubicaciones.hay(con, id_)
         proyecto["diseno"] = r and proyecto["uso"] == "operacion" and diseno.resumen(con, id_, r["proyecto"]) or None
         return proyecto
+
+    @app.delete("/api/proyectos/{id_}")
+    def eliminar_proyecto(id_: UUID, con: Con, usuario: Usuario):
+        """Deja de verse. No se borra nada: se puede recuperar."""
+        if exigir_proyecto(con, usuario, id_)["uso"] == "biblioteca":
+            raise HTTPException(400, "La base de conocimiento no se puede eliminar")
+        conocimiento.exigir_abierto(con, id_)
+        con.execute("UPDATE proyectos SET eliminado = now() WHERE id = %s", [id_])
+        auditar(con, usuario["id"], "proyecto_eliminado", id_)
+        return {}
+
+    @app.post("/api/proyectos/{id_}/recuperacion")
+    def recuperar_proyecto(id_: UUID, con: Con, usuario: Usuario):
+        if not con.execute("UPDATE proyectos p SET eliminado = NULL FROM miembros m WHERE m.equipo_id = p.equipo_id AND m.usuario_id = %s "
+                           "AND p.id = %s AND p.eliminado IS NOT NULL", [usuario["id"], id_]).rowcount:
+            raise HTTPException(404, "No existe")
+        auditar(con, usuario["id"], "proyecto_recuperado", id_)
+        return {}
+
+    @app.post("/api/proyectos/{id_}/reinicio")
+    def reiniciar_proyecto(id_: UUID, con: Con, usuario: Usuario):
+        """Quita los planos, los cuartos y la instalación. Quedan el nombre, el cajetín, la ubicación y los datos eléctricos."""
+        if exigir_proyecto(con, usuario, id_)["uso"] == "biblioteca":
+            raise HTTPException(400, "La base de conocimiento no se puede reiniciar")
+        conocimiento.exigir_abierto(con, id_)
+        archivos = [f["id"] for f in con.execute("SELECT id FROM archivos WHERE proyecto_id = %s AND reemplazado IS NULL", [id_])]
+        revisiones.quitar_archivos(con, id_, archivos, usuario["id"])
+        auditar(con, usuario["id"], "proyecto_reiniciado", id_, archivos=[str(a) for a in archivos])
+        return {}
 
     @app.get("/api/proyectos/{id_}/recintos")
     def ver_recintos(id_: UUID, con: Con, usuario: Usuario):
@@ -774,6 +803,19 @@ def crear_app(cfg: Config) -> FastAPI:
             conocimiento.puede_llevar_final(con, id_)
         return _recibir(con, usuario, id_, rol, archivo, "Ese archivo ya está en el proyecto")
 
+    @app.post("/api/archivos/{id_}/cambio/archivos", status_code=201)
+    def cambiar_plano(id_: UUID, con: Con, usuario: Usuario, archivo: UploadFile):
+        """Sube la versión corregida de un plano, que ocupa el lugar de la anterior."""
+        a = exigir_archivo(con, usuario, id_)
+        conocimiento.exigir_abierto(con, a["proyecto_id"])
+        a = exigir_archivo(con, usuario, id_)  # ya con el proyecto bloqueado
+        if a["reemplazado"] or a["rol"] == "entregado":
+            raise HTTPException(409, "Ese plano ya no está en el proyecto. Recargue la página")
+        nuevo = _recibir(con, usuario, a["proyecto_id"], a["rol"], archivo, "Ese archivo es igual a uno que ya está en el proyecto")
+        revisiones.quitar_archivos(con, a["proyecto_id"], [id_], usuario["id"])
+        auditar(con, usuario["id"], "plano_cambiado", nuevo["id"], anterior=str(id_))
+        return nuevo
+
     def _recibir(con: psycopg.Connection, usuario: dict, proyecto_id, rol: str, archivo: UploadFile, repetido: str) -> dict:
         nombre = Path((archivo.filename or "").replace("\\", "/")).name[:255]
         with tempfile.NamedTemporaryFile(prefix="electricos_") as tmp:
@@ -791,7 +833,7 @@ def crear_app(cfg: Config) -> FastAPI:
             "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING id",
             [proyecto_id, rol, nombre, formato, sha, total, usuario["id"]]).fetchone()
         if fila is None and rol == "entregado":  # el mismo final otra vez, después de reabrir
-            return con.execute("SELECT id FROM archivos WHERE proyecto_id = %s AND rol = %s AND sha256 = %s", [proyecto_id, rol, sha]).fetchone()
+            return con.execute("SELECT id FROM archivos WHERE proyecto_id = %s AND rol = %s AND sha256 = %s AND reemplazado IS NULL", [proyecto_id, rol, sha]).fetchone()
         if fila is None:
             raise HTTPException(409, repetido)
         trabajos.encolar(con, fila["id"])

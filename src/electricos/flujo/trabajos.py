@@ -33,10 +33,10 @@ class ErrorDeTrabajo(Exception):
 
 
 def encolar(con: psycopg.Connection, archivo_id) -> bool:
-    """False si el archivo es reservado o ya tiene un trabajo activo."""
+    """False si el archivo es reservado, ya se cambió por otro o ya tiene un trabajo activo."""
     return con.execute(
         "INSERT INTO trabajos (tipo, archivo_id) SELECT 'diagnosticar', a.id FROM archivos a "
-        "JOIN proyectos p ON p.id = a.proyecto_id WHERE a.id = %s AND p.uso <> 'reservado' "
+        "JOIN proyectos p ON p.id = a.proyecto_id WHERE a.id = %s AND p.uso <> 'reservado' AND a.reemplazado IS NULL "
         "ON CONFLICT DO NOTHING", [archivo_id]).rowcount == 1
 
 
@@ -44,7 +44,7 @@ def encolar_reconocimiento(con: psycopg.Connection, archivo_id, metros_por_unida
     """False si el archivo no es un arquitectónico legible, es reservado o ya se está reconociendo."""
     return con.execute(
         "INSERT INTO trabajos (tipo, archivo_id, metros_por_unidad) SELECT 'reconocer', a.id, %s FROM archivos a "
-        "JOIN proyectos p ON p.id = a.proyecto_id WHERE a.id = %s AND p.uso <> 'reservado' AND a.rol = 'arquitectonico' "
+        "JOIN proyectos p ON p.id = a.proyecto_id WHERE a.id = %s AND p.uso <> 'reservado' AND a.reemplazado IS NULL AND a.rol = 'arquitectonico' "
         "AND (SELECT resultado->>'estado' FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) = 'leido' "
         "ON CONFLICT DO NOTHING", [metros_por_unidad, archivo_id]).rowcount == 1
 
@@ -53,7 +53,7 @@ def encolar_lectura(con: psycopg.Connection, archivo_id) -> bool:
     """Leer la instalación de un plano ya hecho. False si no es de esos, es reservado o ya se está leyendo."""
     return con.execute(
         "INSERT INTO trabajos (tipo, archivo_id) SELECT 'leer', a.id FROM archivos a "
-        "JOIN proyectos p ON p.id = a.proyecto_id WHERE a.id = %s AND p.uso <> 'reservado' AND a.rol IN ('electrico_historico', 'entregado') "
+        "JOIN proyectos p ON p.id = a.proyecto_id WHERE a.id = %s AND p.uso <> 'reservado' AND a.reemplazado IS NULL AND a.rol IN ('electrico_historico', 'entregado') "
         "AND (SELECT resultado->>'estado' FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) = 'leido' "
         "ON CONFLICT DO NOTHING", [archivo_id]).rowcount == 1
 
@@ -64,27 +64,27 @@ def completar(con: psycopg.Connection) -> None:
         "INSERT INTO trabajos (tipo, archivo_id) SELECT 'diagnosticar', a.id FROM archivos a "
         "JOIN proyectos p ON p.id = a.proyecto_id CROSS JOIN LATERAL "
         "(SELECT resultado FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) d "
-        "WHERE p.uso <> 'reservado' AND a.rol = 'arquitectonico' AND d.resultado->>'estado' = 'leido' "
+        "WHERE p.uso <> 'reservado' AND a.reemplazado IS NULL AND p.eliminado IS NULL AND a.rol = 'arquitectonico' AND d.resultado->>'estado' = 'leido' "
         "AND NOT d.resultado ? 'origen' ON CONFLICT DO NOTHING")
     con.execute(
         "INSERT INTO trabajos (tipo, archivo_id) SELECT 'leer', a.id FROM archivos a "
         "JOIN proyectos p ON p.id = a.proyecto_id CROSS JOIN LATERAL "
         "(SELECT resultado FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) d "
-        "WHERE p.uso <> 'reservado' AND a.rol = 'electrico_historico' AND d.resultado->>'estado' = 'leido' "
+        "WHERE p.uso <> 'reservado' AND a.reemplazado IS NULL AND p.eliminado IS NULL AND a.rol = 'electrico_historico' AND d.resultado->>'estado' = 'leido' "
         "AND NOT EXISTS (SELECT FROM trabajos WHERE archivo_id = a.id AND tipo = 'leer') ON CONFLICT DO NOTHING")
     # Lo que se leyó con un lector anterior. Si la relectura falla no se repite sola en cada arranque.
     con.execute(
         "INSERT INTO trabajos (tipo, archivo_id) SELECT 'leer', a.id FROM archivos a "
         "JOIN proyectos p ON p.id = a.proyecto_id CROSS JOIN LATERAL "
         "(SELECT resultado, creada FROM lecturas WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) l "
-        "WHERE p.uso <> 'reservado' AND coalesce((l.resultado::jsonb->>'version')::int, 1) < %s "
+        "WHERE p.uso <> 'reservado' AND a.reemplazado IS NULL AND p.eliminado IS NULL AND coalesce((l.resultado::jsonb->>'version')::int, 1) < %s "
         "AND NOT EXISTS (SELECT FROM trabajos WHERE archivo_id = a.id AND tipo = 'leer' AND creado > l.creada) ON CONFLICT DO NOTHING", [VERSION])
     if instalado().disponible():  # los DWG que se subieron cuando todavía no se podían abrir
         con.execute(
             "INSERT INTO trabajos (tipo, archivo_id) SELECT 'diagnosticar', a.id FROM archivos a "
             "JOIN proyectos p ON p.id = a.proyecto_id CROSS JOIN LATERAL "
             "(SELECT resultado FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) d "
-            "WHERE p.uso <> 'reservado' AND d.resultado->'hallazgos'->0->>'codigo' = 'dwg_sin_convertidor' ON CONFLICT DO NOTHING")
+            "WHERE p.uso <> 'reservado' AND a.reemplazado IS NULL AND p.eliminado IS NULL AND d.resultado->'hallazgos'->0->>'codigo' = 'dwg_sin_convertidor' ON CONFLICT DO NOTHING")
 
 
 def tomar(con: psycopg.Connection) -> dict | None:

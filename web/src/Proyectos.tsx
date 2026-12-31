@@ -1,5 +1,5 @@
-import { FileCheck, LibraryBig, Lightbulb, Mail, Plus, Search, Upload, UserPlus } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { FileCheck, LibraryBig, Lightbulb, Mail, Plus, Search, Undo2, Upload, UserPlus } from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type Aprendizaje, pedir, type Resumen, subirArchivo, type Yo } from "./api";
 import { Alerta, contar, fecha, mensaje, Miniatura, USOS } from "./comun";
 
@@ -108,6 +108,31 @@ function Titulo({ yo, equipo, elegir }: Omit<Props, "fallo">) {
   );
 }
 
+/** Los que se eliminaron, por si hace falta alguno. */
+function Eliminados({ lista, recuperar }: { lista: Resumen[]; recuperar: (id: string) => Promise<void> }) {
+  const [error, setError] = useState<string | null>(null);
+  if (!lista.length) return null;
+  return (
+    <details className="otro-plano">
+      <summary>Eliminados ({lista.length})</summary>
+      <ul className="eliminados">
+        {lista.map((p) => (
+          <li key={p.id}>
+            <span>
+              <strong>{p.nombre}</strong> <span className="menor">{fecha(p.creado)}</span>
+            </span>
+            <button onClick={() => recuperar(p.id).catch((e) => setError(mensaje(e)))} aria-label={`Recuperar ${p.nombre}`}>
+              <Undo2 aria-hidden />
+              Recuperar
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Alerta>{error}</Alerta>
+    </details>
+  );
+}
+
 interface Props {
   yo: Yo;
   equipo: string;
@@ -118,14 +143,21 @@ interface Props {
 export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
   const titulo = <Titulo yo={yo} equipo={equipo} elegir={elegir} />;
   const [proyectos, setProyectos] = useState<Resumen[] | null>(null);
+  const [eliminados, setEliminados] = useState<Resumen[]>([]);
   const [creando, setCreando] = useState(false);
   const [busca, setBusca] = useState("");
   const [sugerencias, setSugerencias] = useState(0);
+  const traer = useCallback(async () => {
+    const [vivos, fuera] = await Promise.all([pedir<Resumen[]>("GET", `/proyectos?equipo=${equipo}`), pedir<Resumen[]>("GET", `/proyectos?equipo=${equipo}&eliminados=true`)]);
+    setProyectos(vivos);
+    setEliminados(fuera);
+  }, [equipo]);
+  const papelera = <Eliminados lista={eliminados} recuperar={(id) => pedir("POST", `/proyectos/${id}/recuperacion`).then(traer)} />;
   useEffect(() => {
-    pedir<Resumen[]>("GET", `/proyectos?equipo=${equipo}`).then(setProyectos).catch(fallo);
+    traer().catch(fallo);
     // Es un aviso: si no se puede calcular, la página sigue igual.
     pedir<Aprendizaje>("GET", `/equipos/${equipo}/aprendizaje`).then((a) => setSugerencias(a.sugerencias.length)).catch(() => {});
-  }, [equipo, fallo]);
+  }, [equipo, traer, fallo]);
 
   if (!proyectos)
     return (
@@ -169,6 +201,7 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
             ¿Tiene planos eléctricos ya hechos? <a href={`#/equipo/${equipo}/conocimiento`}>Súbalos a la base de conocimiento</a> para que el programa aprenda cómo trabajan ustedes.
           </span>
         </p>
+        {papelera}
       </main>
     );
   const visibles = proyectos.filter((p) => p.nombre.toLowerCase().includes(busca.trim().toLowerCase()));
@@ -215,6 +248,7 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
           </li>
         ))}
       </ul>
+      {papelera}
     </main>
   );
 }
