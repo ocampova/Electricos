@@ -200,7 +200,7 @@ def _peines(p: np.ndarray, largo: tuple[float, float], paso: tuple[float, float]
         while cola:
             x = cola.pop()
             grupo.append(x)
-            for y in vecinos[x]:
+            for y in vecinos.get(x, ()):  # con las medidas al límite, x puede ver a y sin que y vea a x
                 if y not in visto:
                     visto.add(y)
                     cola.append(y)

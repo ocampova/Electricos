@@ -1,13 +1,14 @@
 """Muebles dibujados con líneas sueltas, y los cuartos que se nombran por ellos."""
 import math
 
+import numpy as np
 import pytest
 from shapely import Point
 from sinteticos import casa_con_muebles
 
 from electricos.extract.electrico import son_conductores
 from electricos.extract.extraccion import _por_lo_que_tiene, reconocer
-from electricos.extract.muebles import buscar
+from electricos.extract.muebles import _peines, buscar
 
 
 def caja(x, y, w, h):
@@ -45,6 +46,14 @@ def test_lo_que_no_es_mueble():
     assert buscar([]) == []
     assert buscar(caja(0, 0, 1.6, 2)) == [], "un rectángulo del tamaño de una cama, sin almohadas"
     assert buscar(caja(0, 0, 4, 3) + caja(1, 1, 0.45, 0.2)) == []
+
+
+def test_lineas_que_se_ven_en_un_solo_sentido():
+    """Con las medidas al límite una línea es vecina de otra y la otra no lo es de ella."""
+    a, g = [0.0, 0.0, 1.0, 0.0], math.radians(5)
+    b = [0.61 - math.cos(g) / 2, 0.28 - math.sin(g) / 2, 0.61 + math.cos(g) / 2, 0.28 + math.sin(g) / 2]
+    for lineas in ([a, b], [b, a]):
+        assert [set(g) for g in _peines(np.array(lineas), (0.8, 1.2), (0.2, 0.35), 2, 10)] == [{0, 1}]
 
 
 @pytest.mark.parametrize(("hay", "area", "tipo"), [

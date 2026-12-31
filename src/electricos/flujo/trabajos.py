@@ -23,6 +23,7 @@ MAX_INTENTOS = 3
 ESPERA_REINTENTO_S = 30  # se multiplica por el número de intento
 LIMITE_S = 300
 LIMITE_MB = 4096
+SIN_MEMORIA = b"MemoryError", b"bad_alloc", b"Cannot allocate memory", b"failed to map segment"
 # Un trabajo tomado hace más de esto quedó huérfano: su worker murió.
 HUERFANO_S = LIMITE_S * 3
 
@@ -112,7 +113,9 @@ def _aislado(carpeta: Path, orden: str, *args) -> bytes:
         raise ErrorDeTrabajo(f"El análisis pasó de {LIMITE_S // 60} minutos") from e
     if p.returncode != 0:
         print(p.stderr.decode(errors="replace")[-2000:], file=sys.stderr)
-        raise ErrorDeTrabajo("El análisis falló o necesitó demasiada memoria")
+        if p.returncode < 0 or any(x in p.stderr for x in SIN_MEMORIA):
+            raise ErrorDeTrabajo("El plano necesitó demasiada memoria")
+        raise ErrorDeTrabajo("El programa tuvo un error al analizar el plano. Hay que corregir el programa, no el archivo")
     return p.stdout
 
 
