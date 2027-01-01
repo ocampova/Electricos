@@ -200,7 +200,7 @@ def agregar_extraccion(con: psycopg.Connection, proyecto_id, archivo: dict, e: E
     # Los ids se repiten al leer de nuevo: un equipo podría quedar en otro cuarto sin que nadie lo note.
     _soltar_equipos(campos, {x.id for x in campos["recintos"]} - {x.id for x in e.recintos})
     reconocer_unidades(campos)
-    avisos = [a for a in (anterior["avisos"] if anterior else []) if a["nivel_id"] in usados_ids(campos)]
+    avisos = [a for a in (anterior["avisos"] if anterior else []) if a["nivel_id"] in usados_ids(campos) - {n.id for n in e.niveles} - viejos]
     return guardar(con, proyecto_id, campos, anterior, avisos + [a.model_dump(mode="json") for a in e.avisos], archivo_id=id_)
 
 

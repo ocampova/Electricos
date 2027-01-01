@@ -92,7 +92,7 @@ def test_escala(planta_dxf):
 
 def test_dos_plantas(planta_dxf):
     doc = sinteticos.dos_plantas(ezdxf.readfile(planta_dxf[1]))
-    e = reconocer(doc, "arq")
+    e = reconocer(doc, "arq", todas=True)
     assert [n.nombre for n in e.niveles] == ["Planta 1", "Planta 2"]
     por_nivel = [sorted(r.tipo.valor for r in e.recintos if r.nivel_id == n.id) for n in e.niveles]
     assert por_nivel[0] == por_nivel[1]

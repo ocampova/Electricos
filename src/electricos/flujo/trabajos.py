@@ -40,13 +40,13 @@ def encolar(con: psycopg.Connection, archivo_id) -> bool:
         "ON CONFLICT DO NOTHING", [archivo_id]).rowcount == 1
 
 
-def encolar_reconocimiento(con: psycopg.Connection, archivo_id, metros_por_unidad: float | None = None) -> bool:
+def encolar_reconocimiento(con: psycopg.Connection, archivo_id, metros_por_unidad: float | None = None, todas: bool = False) -> bool:
     """False si el archivo no es un arquitectónico legible, es reservado o ya se está reconociendo."""
     return con.execute(
-        "INSERT INTO trabajos (tipo, archivo_id, metros_por_unidad) SELECT 'reconocer', a.id, %s FROM archivos a "
+        "INSERT INTO trabajos (tipo, archivo_id, metros_por_unidad, todas) SELECT 'reconocer', a.id, %s, %s FROM archivos a "
         "JOIN proyectos p ON p.id = a.proyecto_id WHERE a.id = %s AND p.uso <> 'reservado' AND a.reemplazado IS NULL AND a.rol = 'arquitectonico' "
         "AND (SELECT resultado->>'estado' FROM diagnosticos WHERE archivo_id = a.id ORDER BY id DESC LIMIT 1) = 'leido' "
-        "ON CONFLICT DO NOTHING", [metros_por_unidad, archivo_id]).rowcount == 1
+        "ON CONFLICT DO NOTHING", [metros_por_unidad, todas, archivo_id]).rowcount == 1
 
 
 def encolar_lectura(con: psycopg.Connection, archivo_id) -> bool:
@@ -97,7 +97,7 @@ def tomar(con: psycopg.Connection) -> dict | None:
         "AND (tomado IS NULL OR tomado < now() - make_interval(secs => intentos * %s))) "
         "OR (estado = 'en_curso' AND tomado < now() - make_interval(secs => %s)) "
         "ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1) "
-        "RETURNING t.id, t.tipo, t.intentos, t.revision_id, t.metros_por_unidad, a.id AS archivo_id, a.proyecto_id, "
+        "RETURNING t.id, t.tipo, t.intentos, t.revision_id, t.metros_por_unidad, t.todas, a.id AS archivo_id, a.proyecto_id, "
         "a.sha256, a.formato",
         [ESPERA_REINTENTO_S, HUERFANO_S]).fetchone()
 
@@ -149,6 +149,7 @@ def _leer(_: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
 
 def _reconocer(_: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
     escala = ["--metros-por-unidad", t["metros_por_unidad"]] if t["metros_por_unidad"] else []
+    escala += ["--todas"] if t["todas"] else []
     e = Extraccion.desde_json(_aislado(carpeta, "reconocer", original, "--json", "--archivo-id", t["archivo_id"], *escala))
     archivo = {"id": t["archivo_id"], "formato": t["formato"], "sha256": t["sha256"]}
     return lambda con: revisiones.agregar_extraccion(con, t["proyecto_id"], archivo, e)

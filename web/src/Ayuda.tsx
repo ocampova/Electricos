@@ -35,6 +35,7 @@ export function Ayuda({ equipo }: { equipo?: string }) {
       <section id="archivos">
         <h2>Qué archivos sirven</h2>
         <p>Suba el plano original, en DWG o DXF. Los planos que entrega el programa son DXF y se abren en AutoCAD. No lee PDF.</p>
+        <p>Si el archivo trae la misma casa dibujada varias veces, se diseña una sola y el plano sale sobre esa. Si son casas distintas, pida usarlas todas en «Cuartos».</p>
         <p>Si un DWG no se puede abrir, o la casa viene de otro archivo:</p>
         <ol>
           <li>Abra el plano en AutoCAD.</li>

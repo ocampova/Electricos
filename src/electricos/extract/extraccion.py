@@ -1,5 +1,6 @@
 """Convierte la lectura de un plano en niveles, recintos, aberturas y muebles del contrato."""
 import math
+from collections import Counter
 from pathlib import Path
 
 import shapely
@@ -8,6 +9,7 @@ from ezdxf.document import Drawing
 from pydantic import Field
 from shapely import Polygon
 
+from electricos.extract import repetidas
 from electricos.extract.mapeo import cargar
 from electricos.extract.muebles import buscar
 from electricos.extract.planta import PlantaMuyGrande, Vista, leer_planta, recintos_de, trazos_de
@@ -42,8 +44,8 @@ CONFIRMAN = {"cama", "inodoro", "fregadero", "sofa", "comedor", "cocina", "grada
 TITULO_A_M = 4  # un título puede quedar separado de su planta
 
 
-def _titular(doc: Drawing, niveles: list[Nivel], metros: float) -> list[Nivel]:
-    """Nombra cada planta con el título escrito junto a ella y las ordena de abajo hacia arriba."""
+def _titulos(doc: Drawing, cajas: list[tuple], metros: float) -> dict[int, str]:
+    """El título escrito junto a cada caja (x0, y0, x1, y1), en unidades del archivo, si dice qué planta es."""
     m, mejor = cargar(), {}
     for e in doc.modelspace().query("TEXT MTEXT"):
         if not (nombre := m.planta(e.plain_text())):
@@ -51,20 +53,57 @@ def _titular(doc: Drawing, niveles: list[Nivel], metros: float) -> list[Nivel]:
         caja = bbox.extents([e], fast=True)
         p = caja.center if caja.has_data else e.dxf.insert
 
-        def lejos(n: Nivel, p=p) -> float:
-            (x0, y0), (x1, y1) = n.region
+        def lejos(i: int, p=p) -> float:
+            x0, y0, x1, y1 = cajas[i]
             return max(x0 - p.x, p.x - x1, 0) + max(y0 - p.y, p.y - y1, 0)
-        n = min(niveles, key=lejos)
+        i = min(range(len(cajas)), key=lejos)
         alto = e.dxf.char_height if e.dxftype() == "MTEXT" else e.dxf.height
-        if lejos(n) * metros <= TITULO_A_M and alto > mejor.get(n.id, (0, ""))[0]:  # el título es el texto más grande
-            mejor[n.id] = alto, nombre
+        if lejos(i) * metros <= TITULO_A_M and alto > mejor.get(i, (0, ""))[0]:  # el título es el texto más grande
+            mejor[i] = alto, nombre
+    return {i: nombre for i, (_, nombre) in mejor.items()}
+
+
+def _titular(doc: Drawing, niveles: list[Nivel], metros: float) -> list[Nivel]:
+    """Nombra cada planta con su título y las ordena de abajo hacia arriba."""
+    son = _titulos(doc, [(*n.region[0], *n.region[1]) for n in niveles], metros)
+    mejor = {niveles[i].id: nombre for i, nombre in son.items()}
     veces: dict[str, int] = {}
     salida = []
     for i, n in enumerate(sorted(niveles, key=lambda n: n.region[0][0]), 1):  # sin título, de izquierda a derecha
-        nombre = mejor[n.id][1] if n.id in mejor else f"Planta {i}"
+        nombre = mejor[n.id] if n.id in mejor else f"Planta {i}"
         veces[nombre] = veces.get(nombre, 0) + 1
         salida.append(n.model_copy(update={"nombre": nombre if veces[nombre] == 1 else f"{nombre} ({veces[nombre]})"}))
-    return m.de_abajo_arriba(salida)
+    return cargar().de_abajo_arriba(salida)
+
+
+def _sin_repetidas(doc: Drawing, e: Extraccion, metros: float) -> None:
+    """Deja una sola copia de cada casa, la que mejor se leyó, y avisa. Con ella se van los detalles que tenga al lado."""
+    todas = repetidas.casas(e.niveles, e.recintos, e.aberturas, e.muebles)
+    if len(todas) < 2:
+        return
+    origen = {n.id: n.origen_archivo for n in e.niveles}
+    cajas = [tuple(origen[c.nivel][k % 2] + v / metros for k, v in enumerate(c.zona.bounds)) for c in todas]
+    for i, nombre in _titulos(doc, cajas, metros).items():
+        todas[i].titulo = nombre
+    copias, dudosas = repetidas.escoger(todas)
+    if copias:
+        fuera = [c for c, _ in copias]
+        r = repetidas.Reparto(todas, fuera)
+        solo_copias = {c.nivel for c in fuera} - {c.nivel for c in todas if not any(c is x for x in fuera)}
+        vivos = {n.id for n in e.niveles} - solo_copias
+        e.niveles = [n for n in e.niveles if n.id in vivos]
+
+        def queda(nivel: str, q: Punto) -> bool:
+            return nivel in vivos and not r.sobra(nivel, q)
+        e.recintos = [x for x in e.recintos if queda(x.nivel_id, _punto(Polygon(x.poligono).representative_point().coords[0]))]
+        e.aberturas = [x for x in e.aberturas if queda(x.nivel_id, repetidas.medio(*x.extremos))]
+        e.muebles = [x for x in e.muebles if queda(x.nivel_id, x.posicion)]
+        e.avisos = [x for x in e.avisos if x.nivel_id is None or x.nivel_id in vivos and (x.punto is None or queda(x.nivel_id, x.punto))]
+        veces = Counter(id(buena) for _, buena in copias)
+        for n in e.niveles:  # dos pisos en un dibujo se repiten juntos: es una copia, no dos
+            cuantas = max((veces[id(c)] for c in todas if c.nivel == n.id), default=0)
+            e.avisos += [Aviso(nivel_id=n.id, codigo="casa_repetida")] * cuantas
+    e.avisos += [Aviso(nivel_id=c.nivel, codigo="casa_parecida", tipo=otra.nivel) for c, otra in dudosas]
 
 
 def _escala_por_muebles(doc: Drawing, candidatas: list[float]) -> float | None:
@@ -248,10 +287,12 @@ def _leer_casas(doc: Drawing, escala: float, caja: tuple, id_: str, pistas: list
     return salida
 
 
-def reconocer(doc: Drawing, archivo_id: str, metros_por_unidad: float | None = None, pistas: list[tuple[str, float, float]] | None = None) -> Extraccion:
+def reconocer(doc: Drawing, archivo_id: str, metros_por_unidad: float | None = None, pistas: list[tuple[str, float, float]] | None = None,
+              todas: bool = False) -> Extraccion:
     """Un nivel por cada dibujo separado del modelo que tenga recintos.
 
     Con `pistas` (un plano ya hecho, que nadie va a revisar) separa la casa de los detalles y usa lo escrito junto a los símbolos para nombrar los cuartos.
+    De una casa dibujada varias veces queda una sola copia, salvo con `todas`.
     """
     total = Extraccion(niveles=[], recintos=[], aberturas=[], muebles=[])
     escala = _escala(doc, metros_por_unidad)
@@ -298,10 +339,12 @@ def reconocer(doc: Drawing, archivo_id: str, metros_por_unidad: float | None = N
         total.niveles.append(nivel)
         total.avisos += avisos or [Aviso(nivel_id=nivel.id, codigo="sin_recintos" if escala.valor else "sin_escala")]
     elif escala.valor:
+        if pistas is None and not todas:
+            _sin_repetidas(doc, total, escala.valor)
         total.niveles = _titular(doc, total.niveles, escala.valor)
     return total
 
 
-def reconocer_archivo(ruta: Path, archivo_id: str, metros_por_unidad: float | None = None) -> Extraccion:
+def reconocer_archivo(ruta: Path, archivo_id: str, metros_por_unidad: float | None = None, todas: bool = False) -> Extraccion:
     with abrir(ruta) as lectura:
-        return reconocer(lectura.doc, archivo_id, metros_por_unidad)
+        return reconocer(lectura.doc, archivo_id, metros_por_unidad, todas=todas)

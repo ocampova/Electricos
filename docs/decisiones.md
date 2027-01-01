@@ -157,6 +157,9 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 146 | Spots en la sala, colgante sobre la mesa, spot en la ducha, proyector en el alero de atrás y extractor en los baños sin pared a la calle. Alarma e intercomunicador solo se colocan a mano | En los ejemplos esos dos están en la simbología, pero no en la planta |
 | 147 | Una lámina más con los detalles de obra y los puntos obligatorios, escritos de nuevo | No caben en la de detalles a una escala legible |
 | 148 | En una planta abierta, los tomacorrientes de la encimera llevan GFCI aunque el cuarto se llame sala | Antes solo se marcaban si el cuarto era una cocina |
+| 149 | De una casa dibujada varias veces en un archivo se diseña una sola copia, la que mejor se leyó. Se avisa, y con un botón se usan todas | Los planos traen la misma casa amueblada, acotada y modulada, y salía como si fuera una casa enorme |
+| 150 | Son la misma si coincide el 90 % de sus cuartos. Entre 60 y 90 % solo se avisa | En los planos reales las copias dan 0,93 o más; otra versión de la casa, 0,72; dos pisos distintos, 0,28 |
+| 151 | No son copias si sus títulos dicen plantas distintas, si están a menos de 3 m, o si hay gradas y nada dice cuál piso es | Pueden ser dos pisos iguales o casas vecinas |
 
 ## Verificado en documentación o código oficial
 

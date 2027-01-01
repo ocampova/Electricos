@@ -1,4 +1,4 @@
-import { AppWindow, CircleCheck, CircleX, Combine, DoorOpen, MousePointer2, Pentagon, RectangleHorizontal, Scissors, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { AppWindow, CircleCheck, CircleX, Combine, Copy, DoorOpen, MousePointer2, Pentagon, RectangleHorizontal, Scissors, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Diagnostico, type Dibujo, ErrorApi, pedir, type Proyecto, type Punto, type Revision, type TipoAbertura, type Zona } from "./api";
 import { Alerta, Plantas, contar, enCurso, fecha, mensaje } from "./comun";
@@ -44,6 +44,7 @@ const AVISOS: Record<string, string> = {
   sin_escala: "No se sabe cuánto mide el plano. Indique una medida que conozca y se buscarán los cuartos.",
   muy_grande: "Este dibujo tiene demasiadas líneas para reconocerlo. Límpielo con PURGE y OVERKILL.",
   vacio: "El modelo está vacío.",
+  casa_parecida: "Esta planta se parece a otra del mismo plano. Si es otra versión de la casa, deje solo la que se va a construir: quite la otra abajo, con «No es una planta».",
 };
 const SIN_OCULTAS = new Set<string>();
 const SIN_MARCAS: Zona[] = [];
@@ -178,7 +179,8 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
   const unidades = useMemo(() => unidadesDe(ed?.recintos ?? []), [ed]);
   const recinto = recintos.find((x) => x.id === elegido);
   const abertura = aberturas.find((x) => x.id === elegido);
-  const avisos = r?.avisos.filter((a) => a.nivel_id === null || a.nivel_id === nivel?.id) ?? [];
+  const avisos = r?.avisos.filter((a) => a.codigo !== "casa_repetida" && (a.nivel_id === null || a.nivel_id === nivel?.id || (a.codigo === "casa_parecida" && a.tipo === nivel?.id)) && (a.codigo !== "casa_parecida" || [a.nivel_id, a.tipo].every((id) => ed?.niveles.some((n) => n.id === id)))) ?? [];
+  const copias = r?.avisos.filter((a) => a.codigo === "casa_repetida" && a.nivel_id === nivel?.id).length ?? 0;
 
   const cambiar = useCallback(
     (f: (e: Edicion) => Edicion) => {
@@ -466,10 +468,10 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
     await cargar();
     location.hash = `#/proyecto/${p.id}`;
   };
-  const volverALeer = (metros?: number) =>
+  const volverALeer = (metros?: number, todas = false) =>
     intentar(async () => {
       if ((sucio || r?.autor) && !confirm("Se perderán las correcciones hechas en este plano. ¿Continuar?")) return;
-      await pedir("POST", `/archivos/${nivel!.archivo_id}/reconocimiento`, { metros_por_unidad: metros ?? null });
+      await pedir("POST", `/archivos/${nivel!.archivo_id}/reconocimiento`, { metros_por_unidad: metros ?? null, todas });
       usar("elegir");
       await cargar();
     });
@@ -673,10 +675,19 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
               <section>
                 <h2>{contar(recintos.length, "cuarto", "cuartos")}</h2>
                 {recintos.length > 0 && <p>Revise que cada uno tenga su nombre y su forma. Toque el que quiera corregir.</p>}
+                {copias > 0 && (
+                  <div className="aviso">
+                    <Copy aria-hidden />
+                    <div>
+                      <p>El plano trae esta casa {copias + 1} veces. Se diseña solo esta; {copias === 1 ? "la otra copia queda" : "las otras copias quedan"} sin tocar.</p>
+                      <button onClick={() => volverALeer(nivel!.metros_por_unidad.estado === "confirmado" ? (nivel!.metros_por_unidad.valor ?? undefined) : undefined, true)}>Son casas distintas: usar todas</button>
+                    </div>
+                  </div>
+                )}
                 {avisos.filter((a) => a.codigo !== "sin_escala").map((a, i) => (
                   <p key={i} className="aviso">
                     <TriangleAlert className="atencion" aria-hidden />
-                    {a.codigo === "nombre_sin_recinto" ? `El plano dice «${nombreTipo(a.tipo)}», pero no se encontró su contorno. Dibújelo.` : AVISOS[a.codigo]}
+                    {a.codigo === "nombre_sin_recinto" ? `El plano dice «${nombreTipo(a.tipo)}», pero no se encontró su contorno. Dibújelo.` : a.codigo === "casa_parecida" && a.tipo === a.nivel_id ? "En este dibujo hay dos casas parecidas. Si son versiones de la misma, elimine los cuartos de la que no se va a construir." : AVISOS[a.codigo]}
                   </p>
                 ))}
                 <ul className="lista-recintos">

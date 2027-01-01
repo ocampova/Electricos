@@ -1008,3 +1008,18 @@ def test_notas_de_obra_y_detalles(dibujado):
               "DETALLE DEL GABINETE DE TELECOMUNICACIONES, SIN ESCALA", "DETALLE DE CONEXIÓN DEL AIRE ACONDICIONADO, SIN ESCALA"):
         assert t in textos
     assert all(textos), "sin textos vacíos"
+
+
+def test_una_encimera_corta_no_deja_circuitos_vacios(casa):
+    """Con dos tomacorrientes en la encimera no se pone el tercer circuito de cocina."""
+    _, p = casa
+    campos = revisiones.campos_de(p) | {"dispositivos": [], "circuitos": [], "tableros": []}
+    cocina = next(r for r in p.recintos if r.tipo.valor == "cocina")
+    x, y = (min(q[i] for q in cocina.poligono) for i in (0, 1))
+    chica = cocina.model_copy(update={"poligono": [(x, y), (x + 1.6, y), (x + 1.6, y + 1.6), (x, y + 1.6)]})
+    campos["recintos"] = [chica if r.id == cocina.id else r for r in p.recintos]
+    campos["muebles"] = [m for m in p.muebles if m.recinto_id != cocina.id]
+    campos["aberturas"] = [a for a in p.aberturas if cocina.id not in a.recintos]
+    n = proponer(campos)
+    usados, suyos = {d.circuito_id for d in n["dispositivos"]}, [c.id for c in n["circuitos"] if c.uso == "tomas-cocina"]
+    assert len(suyos) >= 2 and all(i in usados for i in suyos[2:])

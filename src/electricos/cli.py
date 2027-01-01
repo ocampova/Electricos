@@ -31,7 +31,7 @@ def _diagnosticar(a: argparse.Namespace) -> int:
 
 def _reconocer(a: argparse.Namespace) -> int:
     from electricos.extract.extraccion import reconocer_archivo
-    e = reconocer_archivo(a.archivo, a.archivo_id, a.metros_por_unidad)
+    e = reconocer_archivo(a.archivo, a.archivo_id, a.metros_por_unidad, a.todas)
     if a.json:
         print(e.model_dump_json(indent=2))
         return 0
@@ -211,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--json", action="store_true")
     c.add_argument("--archivo-id", default="arquitectonico")
     c.add_argument("--metros-por-unidad", type=float, help="escala conocida; sin ella se estima por las puertas")
+    c.add_argument("--todas", action="store_true", help="no quita las copias de una misma casa")
     c.add_argument("--limite-mb", type=int)
     c.set_defaults(f=_reconocer)
     c = sub.add_parser("leer-electrico", help="símbolos y cuartos de un plano eléctrico ya hecho")

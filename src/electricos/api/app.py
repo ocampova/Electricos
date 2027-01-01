@@ -143,6 +143,7 @@ class Entrega(BaseModel):
 
 class Reconocimiento(BaseModel):
     metros_por_unidad: float | None = Field(default=None, gt=1e-6, lt=1e3, allow_inf_nan=False)
+    todas: bool = Field(default=False, description="Usar también las copias de una misma casa.")
 
 
 class ProyectoNuevo(BaseModel):
@@ -867,9 +868,9 @@ def crear_app(cfg: Config) -> FastAPI:
     def reconocer(id_: UUID, datos: Reconocimiento, con: Con, usuario: Usuario):
         """Vuelve a leer los recintos. Reemplaza las correcciones de ese archivo; las revisiones anteriores se conservan."""
         conocimiento.exigir_abierto(con, exigir_archivo(con, usuario, id_)["proyecto_id"])
-        if not trabajos.encolar_reconocimiento(con, id_, datos.metros_por_unidad):
+        if not trabajos.encolar_reconocimiento(con, id_, datos.metros_por_unidad, datos.todas):
             raise HTTPException(409, "Este archivo no se puede reconocer o ya se está procesando")
-        auditar(con, usuario["id"], "reconocimiento_pedido", id_, metros_por_unidad=datos.metros_por_unidad)
+        auditar(con, usuario["id"], "reconocimiento_pedido", id_, metros_por_unidad=datos.metros_por_unidad, todas=datos.todas)
         return {}
 
     @app.get("/api/archivos/{id_}/control")

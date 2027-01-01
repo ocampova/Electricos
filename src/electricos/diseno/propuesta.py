@@ -690,7 +690,9 @@ def _proponer(campos: dict, criterios: Criterios | None) -> SimpleNamespace:
     aplicar(pr, pr.criterios)
     _circuitos(pr, circuitos)
     usados = {d.circuito_id for d in pr.salida}
-    circuitos = [c for c in circuitos if c.id in usados or not _es_opcional(c)]
+    # Una encimera corta no llena los circuitos de cocina de la oficina; los dos del reglamento quedan siempre.
+    de_mas = [c.id for c in circuitos if c.uso == "tomas-cocina"][pr.r.por_id["circuitos-minimos"].parametros["cantidad"]["tomas-cocina"]:]
+    circuitos = [c for c in circuitos if c.id in usados or not (_es_opcional(c) or c.id in de_mas)]
     if pr.tableros and tableros:
         (nivel, (punto, giro)), *otros = pr.tableros.items()
         tableros = [tableros[0].model_copy(update={"nivel_id": nivel, "posicion": punto, "rotacion_grados": giro}),

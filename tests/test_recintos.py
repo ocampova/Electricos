@@ -170,6 +170,22 @@ def test_dos_archivos_son_dos_niveles(web, cfg, leido, planta_dxf):  # noqa: F81
     assert len(web.get(f"/api/proyectos/{p}/recintos").json()["recintos"]) == 2 * len(r["recintos"])
 
 
+def test_casa_repetida_en_el_archivo(web, cfg, planta_dxf, tmp_path):  # noqa: F811
+    """Se usa una copia y se dice; quien sabe que son dos casas puede pedir todas."""
+    doble = tmp_path / "doble.dxf"
+    sinteticos.dos_plantas(ezdxf.readfile(planta_dxf[1])).saveas(doble)
+    p = crear(web)
+    a = subir(web, p, doble.read_bytes(), "doble.dxf").json()["id"]
+    procesar(cfg)
+    r = web.get(f"/api/proyectos/{p}/recintos").json()
+    assert len(r["niveles"]) == 1 and [x["codigo"] for x in r["avisos"]].count("casa_repetida") == 1
+    assert web.post(f"/api/archivos/{a}/reconocimiento", json={"todas": True}).status_code == 202
+    procesar(cfg)
+    r2 = web.get(f"/api/proyectos/{p}/recintos").json()
+    assert len(r2["niveles"]) == 2 and len(r2["recintos"]) == 2 * len(r["recintos"])
+    assert "casa_repetida" not in [x["codigo"] for x in r2["avisos"]]
+
+
 def test_reservado_y_electrico_no_se_reconocen(web, cfg, planta_dxf):  # noqa: F811
     datos = planta_dxf[1].read_bytes()
     reservado = crear(web, "reservado")
