@@ -179,6 +179,27 @@ export function Visor({ a, p, cargar, fallo }: { a: Archivo; p: Proyecto; cargar
     setPestana(claves[i]);
     (e.currentTarget.children[i] as HTMLElement).focus();
   };
+  const hallazgo = (h: Diagnostico["hallazgos"][number]) => {
+                  const marca = MARCA_DE[h.codigo] ?? h.codigo;
+                  const zonas = plano?.marcas[marca]?.length ?? 0;
+                  return (
+                    <li key={h.codigo}>
+                      <IconoGravedad g={h.gravedad} />
+                      <div>
+                        <strong>{h.mensaje}</strong>
+                        <p>{h.accion}</p>
+                        {zonas > 0 && (
+                          <button aria-pressed={senalado === marca} onClick={() => setSenalado(senalado === marca ? null : marca)}>
+                            <Crosshair aria-hidden />
+                            {senalado === marca ? "Quitar del plano" : marca === "unidades" ? `Ver las puertas (${zonas})` : `Ver en el plano (${zonas})`}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                };
+  const importan = d?.hallazgos.filter((h) => h.gravedad !== "informa") ?? [];
+  const informan = d?.hallazgos.filter((h) => h.gravedad === "informa") ?? [];
   const repetir = () =>
     pedir("POST", `/archivos/${a.id}/diagnostico`).then(() => {
       setDibujo(null);
@@ -239,7 +260,7 @@ export function Visor({ a, p, cargar, fallo }: { a: Archivo; p: Proyecto; cargar
           {(Object.keys(PESTANAS) as Pestana[]).map((k) => (
             <button key={k} role="tab" id={`tab-${k}`} aria-selected={pestana === k} aria-controls="panel" tabIndex={pestana === k ? 0 : -1} onClick={() => setPestana(k)}>
               {PESTANAS[k]}
-              {k === "hallazgos" && d && d.hallazgos.length > 0 && ` (${d.hallazgos.length})`}
+              {k === "hallazgos" && importan.length > 0 && ` (${importan.length})`}
             </button>
           ))}
         </div>
@@ -255,27 +276,13 @@ export function Visor({ a, p, cargar, fallo }: { a: Archivo; p: Proyecto; cargar
               <p className="veredicto">
                 {d.estado === "necesita_dxf" ? "No se pudo abrir este DWG. Guárdelo como DXF en AutoCAD y súbalo de nuevo." : VEREDICTO[d.calidad]}
               </p>
-              <ul className="hallazgos">
-                {d.hallazgos.map((h) => {
-                  const marca = MARCA_DE[h.codigo] ?? h.codigo;
-                  const zonas = plano?.marcas[marca]?.length ?? 0;
-                  return (
-                    <li key={h.codigo}>
-                      <IconoGravedad g={h.gravedad} />
-                      <div>
-                        <strong>{h.mensaje}</strong>
-                        <p>{h.accion}</p>
-                        {zonas > 0 && (
-                          <button aria-pressed={senalado === marca} onClick={() => setSenalado(senalado === marca ? null : marca)}>
-                            <Crosshair aria-hidden />
-                            {senalado === marca ? "Quitar del plano" : marca === "unidades" ? `Ver las puertas (${zonas})` : `Ver en el plano (${zonas})`}
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+              {importan.length > 0 && <ul className="hallazgos">{importan.map(hallazgo)}</ul>}
+              {informan.length > 0 && (
+                <details className="grupo">
+                  <summary>Otros detalles<span className="menor">{informan.length}</span></summary>
+                  <ul className="hallazgos">{informan.map(hallazgo)}</ul>
+                </details>
+              )}
             </>
           )}
         </div>

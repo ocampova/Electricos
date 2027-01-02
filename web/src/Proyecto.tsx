@@ -3,7 +3,7 @@ import { useState } from "react";
 import { type Archivo, pedir, type Proyecto, type Rol, subirArchivo } from "./api";
 import { Pasos } from "./Pasos";
 import { Subida } from "./Subida";
-import { Alerta, Estado, fecha, IconoGravedad, mensaje, Miniatura, ROLES, tamano, USOS } from "./comun";
+import { Alerta, Estado, fecha, IconoGravedad, Mas, mensaje, Opcion, Miniatura, ROLES, tamano, USOS } from "./comun";
 
 function Subir({ p, cargar, fallo }: { p: Proyecto; cargar: () => Promise<void>; fallo: (e: unknown) => void }) {
   const [rol, setRol] = useState<Rol>("arquitectonico");
@@ -29,10 +29,11 @@ function Subir({ p, cargar, fallo }: { p: Proyecto; cargar: () => Promise<void>;
   );
 }
 
-/** Reiniciar el proyecto con otro plano, o quitarlo de la lista. */
-function Opciones({ p, cargar }: { p: Proyecto; cargar: () => Promise<void> }) {
+/** Lo que no es parte del camino: otro plano, el DXF de control, reiniciar y eliminar. */
+function Opciones({ p, cargar, fallo }: { p: Proyecto; cargar: () => Promise<void>; fallo: (e: unknown) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const marcados = p.recintos?.aprobacion ? p.archivos.filter((a) => a.rol === "arquitectonico" && a.lectura === "leido") : [];
   const hacer = async (pregunta: string, paso: () => Promise<unknown>) => {
     if (!confirm(pregunta)) return;
     setError(null);
@@ -45,32 +46,40 @@ function Opciones({ p, cargar }: { p: Proyecto; cargar: () => Promise<void> }) {
     setOcupado(false);
   };
   return (
-    <details className="otro-plano">
-      <summary>Reiniciar o eliminar el proyecto</summary>
-      <div className="opciones">
-        {p.archivos.length > 0 && (
-          <div>
-            <h3>Empezar de nuevo</h3>
-            <p>Quita {p.archivos.length > 1 ? "los planos" : "el plano"}, los cuartos y la instalación, para subir otro. {p.uso === "operacion" && "Quedan el nombre, el cajetín, la ubicación y los datos eléctricos."}</p>
-            <button disabled={ocupado} onClick={() => hacer("Se quitan los planos, los cuartos y la instalación de este proyecto. Esto no se puede deshacer. ¿Continuar?",
-              () => pedir("POST", `/proyectos/${p.id}/reinicio`).then(cargar))}>
-              <RotateCcw aria-hidden />
-              Reiniciar
-            </button>
-          </div>
-        )}
-        <div>
-          <h3>Ya no lo necesitan</h3>
-          <p>Sale de la lista de todo el equipo. Se puede recuperar desde «Eliminados».</p>
-          <button disabled={ocupado} onClick={() => hacer(`¿Eliminar «${p.nombre}»? Se puede recuperar desde la lista de proyectos.`,
-            () => pedir("DELETE", `/proyectos/${p.id}`).then(() => { location.hash = "#/"; }))}>
-            <Trash2 aria-hidden />
-            Eliminar
+    <Mas>
+      {!p.entrega && p.uso === "operacion" && p.archivos.length > 0 && (
+        <Opcion titulo="Otro plano de esta casa" ayuda="Por ejemplo, si cada planta viene en su archivo.">
+          <Subir p={p} cargar={cargar} fallo={fallo} />
+        </Opcion>
+      )}
+      {marcados.length > 0 && (
+        <Opcion titulo="Cuartos marcados sobre el plano" ayuda="Un DXF para comprobarlos en AutoCAD.">
+          {marcados.map((a) => (
+            <a key={a.id} className="boton" href={`/api/archivos/${a.id}/control`} download>
+              <Download aria-hidden />
+              {marcados.length > 1 ? a.nombre_original : "Descargar"}
+            </a>
+          ))}
+        </Opcion>
+      )}
+      {!p.entrega && p.archivos.length > 0 && (
+        <Opcion titulo="Empezar de nuevo" ayuda={`Quita ${p.archivos.length > 1 ? "los planos" : "el plano"}, los cuartos y la instalación.${p.uso === "operacion" ? " Quedan el nombre, el cajetín, la ubicación y los datos eléctricos." : ""}`}>
+          <button disabled={ocupado} onClick={() => hacer("Se quitan los planos, los cuartos y la instalación de este proyecto. Esto no se puede deshacer. ¿Continuar?",
+            () => pedir("POST", `/proyectos/${p.id}/reinicio`).then(cargar))}>
+            <RotateCcw aria-hidden />
+            Reiniciar
           </button>
-        </div>
-      </div>
+        </Opcion>
+      )}
+      {!p.entrega && <Opcion titulo="Eliminar el proyecto" ayuda="Sale de la lista de todo el equipo. Se puede recuperar desde «Eliminados».">
+        <button disabled={ocupado} onClick={() => hacer(`¿Eliminar «${p.nombre}»? Se puede recuperar desde la lista de proyectos.`,
+          () => pedir("DELETE", `/proyectos/${p.id}`).then(() => { location.hash = "#/"; }))}>
+          <Trash2 aria-hidden />
+          Eliminar
+        </button>
+      </Opcion>}
       <Alerta>{error}</Alerta>
-    </details>
+    </Mas>
   );
 }
 
@@ -92,7 +101,7 @@ function Fila({ a, p, repetir, cargar }: { a: Archivo; p: Proyecto; repetir: () 
   };
   const abrible = a.calidad !== null;
   const nombre = <strong>{a.nombre_original}</strong>;
-  const hallazgos = a.hallazgos ?? [];
+  const hallazgos = (a.hallazgos ?? []).filter((h) => h.gravedad !== "informa"); // lo informativo está al abrir el plano
   return (
     <li>
       <Miniatura ruta={a.miniatura} reservado={p.uso === "reservado"} />
@@ -125,7 +134,7 @@ function Fila({ a, p, repetir, cargar }: { a: Archivo; p: Proyecto; repetir: () 
           </ul>
         )}
       </div>
-      <Estado a={a} uso={p.uso} />
+      {(a.estado !== "listo" || a.calidad !== "alta" || p.uso === "reservado") && <Estado a={a} uso={p.uso} />}
       <div className="acciones">
         {a.estado === "fallido" && (
           <button onClick={repetir}>
@@ -188,15 +197,8 @@ export function VerProyecto({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
           ))}
         </ul>
       )}
-      {p.entrega ? null : p.uso === "operacion" && p.archivos.length ? (
-        <details className="otro-plano">
-          <summary>Agregar otro plano de esta casa</summary>
-          <Subir p={p} cargar={cargar} fallo={fallo} />
-        </details>
-      ) : (
-        <Subir p={p} cargar={cargar} fallo={fallo} />
-      )}
-      {!p.entrega && p.uso !== "biblioteca" && <Opciones p={p} cargar={cargar} />}
+      {!p.entrega && !(p.uso === "operacion" && p.archivos.length > 0) && <Subir p={p} cargar={cargar} fallo={fallo} />}
+      {p.uso !== "biblioteca" && (!p.entrega || !!p.recintos?.aprobacion) && <Opciones p={p} cargar={cargar} fallo={fallo} />}
     </main>
   );
 }

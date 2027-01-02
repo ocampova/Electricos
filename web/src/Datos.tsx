@@ -53,6 +53,7 @@ function Numero({ valor, cambiar, unidad, habitual, ...resto }: { habitual?: str
 export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () => Promise<void>; fallo: (e: unknown) => void }) {
   const [r, setR] = useState<Requisitos | null>(null);
   const tecnicos = useRef<boolean | null>(null); // abiertos solo si al entrar ya había algo
+  const aparte = useRef<boolean | null>(null);
   const [d, setD] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -108,9 +109,7 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
   const sugeridos = r.sugeridos.filter((s) => !d.equipos.some((e) => e.tipo === s.tipo && e.recinto_id === s.recinto_id));
 
   const c = d.condiciones;
-  const vacios =
-    [d.corriente_cortocircuito_a, ...Object.entries(c).flatMap(([k, v]) => (k.endsWith("_acometida") ? [] : [v]))].filter((v) => v === null).length +
-    d.equipos.reduce((n, e) => n + [apartamentos.length ? true : e.recinto_id, e.carga_w, e.volts, e.volts === 120 ? true : e.con_neutro].filter((v) => v === null).length, 0);
+  const incompletos = d.equipos.filter((e) => e.carga_w === null || e.volts === null).length;
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
@@ -126,33 +125,17 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
     }
   };
   tecnicos.current ??= d.corriente_cortocircuito_a !== null || Object.values(c).some((v) => v !== null);
+  aparte.current ??= d.fuera_de_alcance.length > 0;
   const texto = (v: string) => (v.trim() ? v : null);
 
   return (
     <main className="pagina datos">
-      <h1>Datos eléctricos</h1>
-      <p className="suave">Llene lo que sepa. Lo que deje vacío se calcula con valores habituales. El servicio es monofásico, 120/240 V, tres hilos.</p>
+      <h1>Equipos y datos eléctricos</h1>
+      <p className="suave">Todo es opcional. Lo que deje vacío se calcula con valores habituales.</p>
       <form onSubmit={guardar}>
         <section>
-          <h2>Vivienda</h2>
-          {apartamentos.length > 0 && <p>Es un edificio de {contar(apartamentos.length, "apartamento", "apartamentos")}. Cada uno lleva su medidor, su tablero y sus detectores de humo. Lo que es de todos sale del tablero de áreas comunes.</p>}
-          {!apartamentos.length && (
-            <div className="campos">
-              <label>
-                Tipo de vivienda
-                <select value={d.tipo_vivienda} onChange={(e) => poner({ tipo_vivienda: e.target.value as Datos["tipo_vivienda"] })}>
-                  <option value="casa">Casa</option>
-                  <option value="apartamento">Apartamento</option>
-                </select>
-              </label>
-            </div>
-          )}
-          {d.tipo_vivienda === "apartamento" && !apartamentos.length && <p className="menor">Se agregan detectores de humo con su propio circuito.</p>}
-        </section>
-
-        <section>
           <h2>Equipos</h2>
-          <p className="menor">Aires, calentadores, bombas y similares. Los tomacorrientes y las luces no van aquí. Use los vatios de la placa o de la ficha del equipo.</p>
+          <p className="menor">Aires, calentadores, bombas y similares. Los tomacorrientes y las luces no van aquí.</p>
           {d.equipos.length > 0 && (
             <ul className="equipos">
               {d.equipos.map((e) => {
@@ -188,15 +171,15 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
                         <option value="240">240 V</option>
                       </select>
                     </label>
-                    <label>
+                    {e.volts === 240 && <label>
                       Neutro
-                      <select disabled={e.volts === 120} value={e.volts === 120 || e.con_neutro ? "si" : e.con_neutro === false ? "no" : ""}
+                      <select value={e.con_neutro ? "si" : e.con_neutro === false ? "no" : ""}
                         onChange={(x) => equipo(e.id, { con_neutro: x.target.value ? x.target.value === "si" : null })}>
                         <option value="">No sé</option>
                         <option value="si">Lo usa</option>
                         <option value="no">No lo usa</option>
                       </select>
-                    </label>
+                    </label>}
                     <button type="button" className="icono" aria-label={`Quitar ${nombre}`} title="Quitar"
                       onClick={() => {
                         setQuitado([e, d.equipos.indexOf(e)]);
@@ -223,7 +206,7 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
           </div>
           {sugeridos.length > 0 && (
             <div className="sugeridos">
-              <p className="menor">Dibujados en el plano. Agregue los que sean eléctricos:</p>
+              <p className="menor">Están dibujados en el plano. ¿Son eléctricos?</p>
               <div className="acciones">
                 {sugeridos.map((s) => (
                   <button type="button" key={`${s.tipo}${s.recinto_id}`} onClick={() => agregar(s.tipo, s.recinto_id)}>
@@ -236,9 +219,26 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
           )}
         </section>
 
+        <section>
+          <h2>Vivienda</h2>
+          {apartamentos.length > 0 && <p>Es un edificio de {contar(apartamentos.length, "apartamento", "apartamentos")}. Cada uno lleva su medidor, su tablero y sus detectores de humo. Lo que es de todos sale del tablero de áreas comunes.</p>}
+          {!apartamentos.length && (
+            <div className="campos">
+              <label>
+                Tipo de vivienda
+                <select value={d.tipo_vivienda} onChange={(e) => poner({ tipo_vivienda: e.target.value as Datos["tipo_vivienda"] })}>
+                  <option value="casa">Casa</option>
+                  <option value="apartamento">Apartamento</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {d.tipo_vivienda === "apartamento" && !apartamentos.length && <p className="menor">Se agregan detectores de humo con su propio circuito.</p>}
+        </section>
+
         <details className="tecnicos" open={tecnicos.current}>
           <summary>Datos técnicos</summary>
-          <p className="menor">Si no los llena, se usa lo que dice en gris.</p>
+          <p className="menor">El servicio es monofásico, 120/240 V, tres hilos. Si no llena un dato, se usa lo que dice en gris.</p>
           {r.anterior && (
             <div className="acciones">
               <button type="button" onClick={() => setD({ ...d, condiciones: r.anterior!.condiciones })}>Usar los de «{r.anterior.proyecto}»</button>
@@ -295,9 +295,11 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
           </div>
         </details>
 
-        <fieldset>
-          <legend>¿La vivienda tiene algo de esto?</legend>
-          <p className="menor">El programa no lo diseña: quedará anotado en el borrador para que lo resuelva el ingeniero.</p>
+        <details className="tecnicos" open={aparte.current}>
+          <summary>Paneles solares, piscina, generador y otros</summary>
+          <fieldset>
+          <legend className="solo-lector">¿La vivienda tiene algo de esto?</legend>
+          <p className="menor">El programa no los diseña. Marque lo que tenga la vivienda y quedará anotado para el ingeniero.</p>
           {r.alcance.map((x) => (
             <label key={x} className="opcion">
               <input type="checkbox" checked={d.fuera_de_alcance.includes(x)}
@@ -305,14 +307,14 @@ export function DatosElectricos({ p, cargar, fallo }: { p: Proyecto; cargar: () 
               {ALCANCE[x] ?? x}
             </label>
           ))}
-        </fieldset>
+          </fieldset>
+        </details>
 
         <div className="guardar">
           <Alerta>{error}</Alerta>
           <div className="acciones">
             <button className="principal" disabled={ocupado || (r.completados && !sucio)}>{r.completados && !sucio ? "Guardado" : ocupado ? "Guardando…" : "Guardar y calcular"}</button>
-            <a className="boton" href={`#/proyecto/${p.id}`}>Volver</a>
-            <span className="menor" role="status">{vacios ? `${contar(vacios, "dato vacío", "datos vacíos")}` : "Todo lleno"}</span>
+            {incompletos > 0 && <span className="menor" role="status">Falta la carga o la tensión de {contar(incompletos, "equipo", "equipos")}</span>}
           </div>
         </div>
       </form>

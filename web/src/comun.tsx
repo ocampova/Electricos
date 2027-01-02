@@ -1,5 +1,5 @@
-import { CircleCheck, CircleX, FilePlus, FileX, Info, LoaderCircle, Lock, TriangleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronLeft, ChevronRight, CircleCheck, CircleX, FilePlus, FileX, Info, LoaderCircle, Lock, TriangleAlert } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import type { Archivo, Hallazgo, Rol, Uso } from "./api";
 
 export const USOS: Record<Uso, { nombre: string; ayuda: string }> = {
@@ -51,6 +51,81 @@ export function Alerta({ children }: { children: ReactNode }) {
       {children}
     </p>
   ) : null;
+}
+
+export interface Asunto {
+  texto: string;
+  /** Sin resolverlo no se puede aprobar. */
+  bloquea?: boolean;
+  /** La explicación, que se abre al tocarlo. */
+  detalle?: ReactNode;
+  /** Lleva al lugar donde se resuelve. */
+  ir?: () => void;
+}
+
+/** Todos los avisos de una pantalla, en un solo lugar: primero lo que impide aprobar, uno por línea y lo repetido una vez. */
+export function PorRevisar({ asuntos }: { asuntos: Asunto[] }) {
+  const [todos, setTodos] = useState(false);
+  const juntos = new Map<string, Asunto & { veces: number }>();
+  for (const a of [...asuntos].sort((x, y) => Number(!!y.bloquea) - Number(!!x.bloquea))) {
+    const igual = juntos.get(a.texto);
+    if (igual) igual.veces++;
+    else juntos.set(a.texto, { ...a, veces: 1 });
+  }
+  const lista = [...juntos.values()];
+  if (!lista.length) return null;
+  const visibles = todos || lista.length <= 5 ? lista : lista.slice(0, 4);
+  return (
+    <section className="por-revisar" aria-labelledby="por-revisar">
+      <h2 id="por-revisar">Por revisar</h2>
+      <ul>
+        {visibles.map((a) => {
+          const texto = <span>{a.texto}{a.veces > 1 && ` (${a.veces})`}</span>;
+          const icono = a.bloquea ? <CircleX className="bloquea" role="img" aria-label="Impide aprobar" /> : <TriangleAlert className="atencion" role="img" aria-label="Conviene revisarlo" />;
+          return (
+            <li key={a.texto}>
+              {a.detalle ? (
+                <details>
+                  <summary>{icono}{texto}<ChevronRight className="flecha" aria-hidden /></summary>
+                  <div>{a.detalle}</div>
+                </details>
+              ) : a.ir ? (
+                <button onClick={a.ir}>{icono}{texto}<ChevronRight className="flecha" aria-hidden /></button>
+              ) : (
+                <p>{icono}{texto}</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {visibles.length < lista.length && <button className="enlace" onClick={() => setTodos(true)}>Ver {lista.length - visibles.length} más</button>}
+    </section>
+  );
+}
+
+/** Lo que se usa de vez en cuando, fuera del camino. */
+export function Mas({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <details className="mas" id={id}>
+      <summary>Más opciones</summary>
+      <div>{children}</div>
+    </details>
+  );
+}
+
+/** Una de esas opciones: qué hace y su botón. */
+export function Opcion({ titulo, ayuda, children }: { titulo: string; ayuda?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="una-opcion">
+      <h3>{titulo}</h3>
+      {ayuda && <p>{ayuda}</p>}
+      {children}
+    </div>
+  );
+}
+
+export function Atras({ children, ir }: { children: ReactNode; ir: () => void }) {
+  return <button className="atras" onClick={ir}><ChevronLeft aria-hidden />{children}</button>;
 }
 
 export function Miniatura({ ruta, reservado, vacio }: { ruta: string | null; reservado?: boolean; vacio?: boolean }) {

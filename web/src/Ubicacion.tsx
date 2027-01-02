@@ -1,7 +1,7 @@
 import { Image, MapPin, Trash2, Undo2 } from "lucide-react";
 import { type FormEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ErrorApi, pedir, type Proyecto } from "./api";
-import { Alerta, mensaje } from "./comun";
+import { Alerta, contar, mensaje } from "./comun";
 
 type Punto = [number, number]; // metros desde el centro, con el norte hacia arriba
 interface Datos {
@@ -183,11 +183,10 @@ export function Ubicacion({ p, cargar, fallo }: { p: Proyecto; cargar: () => Pro
   return (
     <main className="pagina datos lugar">
       <h1>Cajetín y ubicación</h1>
-      <p className="suave">Solo salen en el plano y en la memoria de cálculo. El asistente nunca los ve.</p>
+      <p className="suave">Todo es opcional: lo que deje vacío sale en blanco. Solo aparece en el plano y en la memoria de cálculo.</p>
       <form onSubmit={guardar}>
-        <section>
-          <h2>Cajetín</h2>
-          <p className="menor">Va a la derecha de todas las láminas. Lo que deje vacío sale en blanco, para llenarlo a mano.</p>
+        <details className="parte" open>
+          <summary><h2>Cajetín</h2><span className="menor">{d.propietario ? "Con propietario" : "Falta el propietario"}</span></summary>
           <div className="campos">
             {texto("obra", "Proyecto", 200)}
             {texto("propietario", "Propietario", 120)}
@@ -197,11 +196,10 @@ export function Ubicacion({ p, cargar, fallo }: { p: Proyecto; cargar: () => Pro
             {texto("profesional", "Profesional responsable", 120)}
             {texto("carne", "Carné del CFIA", 60)}
           </div>
-        </section>
+        </details>
 
-        <section>
-          <h2>Dónde queda</h2>
-          <p className="menor">La dirección va en el cajetín. Con esto y el croquis se hace la lámina de ubicación, que no hace falta si el plano arquitectónico ya la trae.</p>
+        <details className="parte">
+          <summary><h2>Dirección</h2><span className="menor">{[d.distrito, d.canton, d.provincia].filter(Boolean).join(", ") || "Sin llenar"}</span></summary>
           <div className="campos">
             <label className="ancho">
               Coordenadas
@@ -223,10 +221,11 @@ export function Ubicacion({ p, cargar, fallo }: { p: Proyecto; cargar: () => Pro
             {texto("distrito", "Distrito", 60)}
             {texto("senas", "Dirección", 200, "100 m norte de la escuela")}
           </div>
-        </section>
+        </details>
 
-        <section>
-          <h2>Croquis de las calles</h2>
+        <details className="parte">
+          <summary><h2>Croquis de las calles</h2><span className="menor">{d.vias.length || d.lote.length ? [d.vias.length && contar(d.vias.length, "calle", "calles"), d.lote.length && "lote"].filter(Boolean).join(" y ") : "Sin dibujar"}</span></summary>
+          <p className="menor">Con las coordenadas y este croquis se hace la lámina de ubicación. No hace falta si el plano arquitectónico ya la trae.</p>
           <div className="croquis">
             <div>
               <div className="acciones">
@@ -315,12 +314,11 @@ export function Ubicacion({ p, cargar, fallo }: { p: Proyecto; cargar: () => Pro
               </ul>
             </div>
           </div>
-        </section>
-        <div className="final">
+        </details>
+        <div className="guardar">
           <Alerta>{error}</Alerta>
           <div className="acciones">
             <button className="principal" disabled={ocupado || !!p.entrega}>{ocupado ? "Guardando…" : "Guardar"}</button>
-            <a className="boton" href={`#/proyecto/${p.id}`}>Volver al proyecto</a>
           </div>
         </div>
       </form>

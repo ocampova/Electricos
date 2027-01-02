@@ -1,4 +1,4 @@
-import { Check, Download, MapPin, Upload } from "lucide-react";
+import { Check, ChevronRight, Download, MapPin, Upload } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Archivo, pedir, type Proyecto, subirArchivo } from "./api";
 import { Alerta, contar, enCurso, fecha, mensaje } from "./comun";
@@ -40,7 +40,7 @@ function Entrega({ p, admin, cargar }: { p: Proyecto; admin: boolean; cargar: ()
   if (!admin) return <p>Cuando la casa esté terminada, quien administra el equipo la da por entregada y pasa a la {base}.</p>;
   return (
     <>
-      <p>Cierra el proyecto y lo pasa a la {base}. Si retocaron el plano en AutoCAD, suba el archivo final, en DWG o DXF: así también se aprende de esos retoques.</p>
+      <p>Cierra el proyecto y lo pasa a la {base}. Si retocaron el plano en AutoCAD, suba ese archivo para aprender de los retoques.</p>
       <div className="acciones">
         <button disabled={ocupado} onClick={() => hacer(() => entregar())}>Dar por entregado</button>
         <label className={`boton ${ocupado ? "apagado" : ""}`}>
@@ -77,30 +77,18 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
   );
 
   const subir: ReactNode = legibles.length ? (
-    <p>
-      {contar(legibles.length, "plano legible", "planos legibles")}.{falta && " Falta el plano eléctrico de este proyecto."}
-    </p>
+    falta && <p>Falta el plano eléctrico de este proyecto.</p>
   ) : planos.length ? (
-    <p>{leyendo ? "Analizando el plano…" : "Todavía no hay un plano que se pueda leer. Revise los avisos de abajo."}</p>
+    <p>{leyendo ? "Analizando el plano…" : "Todavía no hay un plano que se pueda leer. Abajo dice por qué."}</p>
   ) : (
     <p>Falta el plano arquitectónico.</p>
   );
   const recintos: ReactNode = leyendo ? (
-    <p role="status">Buscando cuartos, puertas y ventanas. Tarda menos de un minuto en un plano normal.</p>
+    <p role="status">Buscando cuartos, puertas y ventanas. Suele tardar menos de un minuto.</p>
   ) : r?.aprobacion && !sinLeer.length ? (
     <>
-      <p>
-        {r.aprobacion.nombre} aprobó {contar(r.cantidad, "cuarto", "cuartos")} el {fecha(r.aprobacion.cuando)}. 
-      </p>
-      <div className="acciones">
-        {revisar("Ver los cuartos", false)}
-        {legibles.map((a) => (
-          <a key={a.id} className="boton" href={`/api/archivos/${a.id}/control`} download>
-            <Download aria-hidden />
-            DXF con los cuartos marcados{legibles.length > 1 && `: ${a.nombre_original}`}
-          </a>
-        ))}
-      </div>
+      <p>{contar(r.cantidad, "cuarto", "cuartos")}. Aprobó {r.aprobacion.nombre} el {fecha(r.aprobacion.cuando)}.</p>
+      <div className="acciones">{revisar("Ver los cuartos", false)}</div>
     </>
   ) : (
     <>
@@ -128,33 +116,27 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
   const q = p.requisitos;
   const datos: ReactNode = q?.completados ? (
     <>
-      <p>
-        {contar(q.equipos, "equipo", "equipos")} con carga propia.{" "}
-        {q.pendientes ? `${contar(q.pendientes, "dato vacío", "datos vacíos")}.` : "Todos los datos están llenos."}
-      </p>
+      <p>{q.equipos ? `${contar(q.equipos, "equipo", "equipos")} con carga propia.` : "Sin equipos especiales."}</p>
       <div className="acciones">
-        <a className="boton" href={`#/proyecto/${p.id}/calculo`}>Ver el cuadro de cargas</a>
-        <a className="boton" href={`#/proyecto/${p.id}/datos`}>Cambiar los datos</a>
+        <a className="boton" href={`#/proyecto/${p.id}/datos`}>Cambiar</a>
+        <a className="boton" href={`#/proyecto/${p.id}/calculo`}>Cuadro de cargas</a>
       </div>
     </>
   ) : (
     actual >= 2 && (
       <>
-        <p>Opcional. Si no los llena, se usan los valores habituales. Agregue aquí equipos como aire acondicionado o bomba de agua.</p>
+        <p>Opcional: aire acondicionado, bomba de agua y similares.</p>
         <div className="acciones">
-          <a className="boton" href={`#/proyecto/${p.id}/datos`}>Llenar los datos</a>
-          <a className="boton" href={`#/proyecto/${p.id}/calculo`}>Ver el cuadro de cargas</a>
+          <a className="boton" href={`#/proyecto/${p.id}/datos`}>Agregar equipos</a>
+          <a className="boton" href={`#/proyecto/${p.id}/calculo`}>Cuadro de cargas</a>
         </div>
       </>
     )
   );
   const z = p.diseno;
-  const k = z?.aprobacion?.acierto;
-  const instalacion: ReactNode = actual < 3 ? null : z?.aprobacion && k ? (
+  const instalacion: ReactNode = actual < 3 ? null : z?.aprobacion ? (
     <>
-      <p>
-        {z.aprobacion.nombre} aprobó {contar(z.dispositivos, "dispositivo", "dispositivos")} el {fecha(z.aprobacion.cuando)}. De los {k.propuestos} que propuso el programa, {k.sin_cambio} quedaron sin cambios.
-      </p>
+      <p>{contar(z.dispositivos, "dispositivo", "dispositivos")}. Aprobó {z.aprobacion.nombre} el {fecha(z.aprobacion.cuando)}.</p>
       <div className="acciones"><a className="boton" href={`#/proyecto/${p.id}/diseno`}>Ver la instalación</a></div>
     </>
   ) : (
@@ -167,19 +149,16 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
       <div className="acciones"><a className="boton principal" href={`#/proyecto/${p.id}/diseno`}>{z ? "Revisar la instalación" : "Abrir la instalación"}</a></div>
     </>
   );
+  const sinLlenar = [!p.ubicacion.cajetin && "el propietario", !p.ubicacion.lamina && "la lámina de ubicación, si el plano no la trae"].filter(Boolean);
   const planos_: ReactNode = actual < 4 ? null : (
     <>
-      <p>
-        El DXF es el plano original intacto, con la instalación, los cuadros, los unifilares{p.ubicacion.lamina ? ", los detalles y la ubicación" : " y los detalles"} en capas nuevas. La memoria de cálculo es un Word para que el ingeniero la complete y la firme. Los dos son borradores.
-      </p>
-      {!p.ubicacion.cajetin && !p.entrega && <p>Falta el propietario en el cajetín de las láminas.</p>}
-      {!p.ubicacion.lamina && !p.entrega && <p>Sin lámina de ubicación. El CFIA la pide si el plano arquitectónico no la trae.</p>}
+      <p>Son borradores: un ingeniero los revisa y los firma.</p>
       <div className="acciones">
       {z!.planos.map((a) =>
         a.estado === "listo" ? (
           <a key={a.id} className="boton principal" href={`/api/archivos/${a.id}/electrico`} download>
             <Download aria-hidden />
-            Descargar DXF{z!.planos.length > 1 && `: ${a.nombre_original}`}
+            Plano eléctrico (DXF){z!.planos.length > 1 && `: ${a.nombre_original}`}
           </a>
         ) : a.estado === "fallido" ? (
           <p key={a.id} className="bloquea">{a.nombre_original}: {a.error}</p>
@@ -188,13 +167,17 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
         ))}
         <a className="boton" href={`/api/proyectos/${p.id}/memoria`} download>
           <Download aria-hidden />
-          Memoria de cálculo
-        </a>
-        <a className="boton" href={`#/proyecto/${p.id}/ubicacion`}>
-          <MapPin aria-hidden />
-          {p.ubicacion.cajetin || p.ubicacion.lamina ? "Cajetín y ubicación" : "Llenar el cajetín y la ubicación"}
+          Memoria de cálculo (Word)
         </a>
       </div>
+      <a className="anexo" href={`#/proyecto/${p.id}/ubicacion`}>
+        <MapPin aria-hidden />
+        <span>
+          <strong>Cajetín y ubicación</strong>
+          {!p.entrega && <small>{sinLlenar.length ? `Falta ${sinLlenar.join(" y ")}` : "Completos"}</small>}
+        </span>
+        <ChevronRight aria-hidden />
+      </a>
     </>
   );
   // Los datos eléctricos son opcionales: sin llenarlos no llevan la marca de hecho.
@@ -204,7 +187,7 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
   const pasos: [string, ReactNode][] = [
     [p.uso === "patrones" ? "Subir los dos planos" : "Subir el plano arquitectónico", subir],
     ["Confirmar los cuartos", actual > 0 && recintos],
-    ...(p.uso === "operacion" ? ([["Equipos y datos eléctricos", datos], ["Revisar la instalación", instalacion], ["Descargar el plano y la memoria", planos_], ["Dar por entregado", actual >= 4 && <Entrega p={p} admin={admin} cargar={cargar} />]] as [string, ReactNode][]) : []),
+    ...(p.uso === "operacion" ? ([["Equipos y datos eléctricos", datos], ["Revisar la instalación", instalacion], ["Descargar el plano y la memoria", planos_], ["Dar por entregado", p.entrega ? <Entrega p={p} admin={admin} cargar={cargar} /> : actual >= 4 && <details><summary>Cuando la casa esté terminada</summary><Entrega p={p} admin={admin} cargar={cargar} /></details>]] as [string, ReactNode][]) : []),
     ...(p.uso === "patrones" ? ([["Aprender del diseño eléctrico", <p>El plano eléctrico ya está en la <a href={`#/equipo/${p.equipo_id}/conocimiento`}>base de conocimiento</a>.</p>]] as [string, ReactNode][]) : []),
   ];
   return (

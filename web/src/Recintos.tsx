@@ -1,7 +1,7 @@
-import { AppWindow, CircleCheck, CircleX, Combine, Copy, DoorOpen, MousePointer2, Pentagon, RectangleHorizontal, Scissors, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { AppWindow, CircleCheck, CircleX, Combine, DoorOpen, MousePointer2, Pentagon, RectangleHorizontal, Scissors, Trash2, Undo2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Diagnostico, type Dibujo, ErrorApi, pedir, type Proyecto, type Punto, type Revision, type TipoAbertura, type Zona } from "./api";
-import { Alerta, Plantas, contar, enCurso, fecha, mensaje } from "./comun";
+import { Alerta, type Asunto, Atras, Mas, Opcion, Plantas, PorRevisar, contar, enCurso, fecha, mensaje } from "./comun";
 import { type Encima, Lienzo } from "./Lienzo";
 import { alSegmento, area, centro, COMUN, contiene, distancia, extremos, marco, nombreTipo, nombreUnidad, unidadesDe } from "./plano";
 
@@ -38,13 +38,13 @@ const GUIA: Partial<Record<Herramienta, [string, string]>> = {
   vano: ["Marque un lado del paso", "Marque el otro lado"],
   escala: ["Marque el inicio de una medida que conozca", "Marque el final"],
 };
-const AVISOS: Record<string, string> = {
-  sin_capas_de_muros: "Las capas no dicen cuáles líneas son muros. Se dedujo por la forma: revise con más cuidado.",
-  sin_recintos: "No se encontraron cuartos cerrados. Puede dibujarlos.",
-  sin_escala: "No se sabe cuánto mide el plano. Indique una medida que conozca y se buscarán los cuartos.",
-  muy_grande: "Este dibujo tiene demasiadas líneas para reconocerlo. Límpielo con PURGE y OVERKILL.",
-  vacio: "El modelo está vacío.",
-  casa_parecida: "Esta planta se parece a otra del mismo plano. Si es otra versión de la casa, deje solo la que se va a construir: quite la otra abajo, con «No es una planta».",
+/** El aviso en una línea y, si hace falta, su explicación. */
+const AVISOS: Record<string, [string, string?]> = {
+  sin_capas_de_muros: ["Compruebe bien los muros", "Las capas del plano no dicen cuáles líneas son muros. Se dedujo por la forma."],
+  sin_recintos: ["No se encontraron cuartos cerrados", "Dibújelos con «Cuarto», en la barra del plano."],
+  muy_grande: ["El dibujo tiene demasiadas líneas", "No se pudo reconocer. Límpielo en AutoCAD con PURGE y OVERKILL, y súbalo otra vez."],
+  vacio: ["El modelo está vacío"],
+  casa_parecida: ["Esta planta se parece a otra", "Si es otra versión de la casa, deje solo la que se va a construir: quite la otra en «Más opciones», con «No es una planta»."],
 };
 const SIN_OCULTAS = new Set<string>();
 const SIN_MARCAS: Zona[] = [];
@@ -518,6 +518,23 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
     return q.length ? `${lado(0)} × ${lado(1)} m` : null;
   };
   const mide = medidas(nivel?.id);
+  const volverConTodas = () => volverALeer(nivel!.metros_por_unidad.estado === "confirmado" ? (nivel!.metros_por_unidad.valor ?? undefined) : undefined, true);
+  const nombrar = () => {
+    const mas = document.getElementById("mas") as HTMLDetailsElement;
+    mas.open = true;
+    mas.querySelector("input")?.focus();
+  };
+  const asuntos: Asunto[] = [
+    ...faltan.map(([texto, ir]) => ({ texto, ir, bloquea: true })),
+    ...(ed && ed.niveles.length > 1 && ed.niveles.some((n) => /^Planta \d+$/.test(n.nombre)) ? [{ texto: "Diga cuál planta es cuál", detalle: <><p>El plano no lo dice, y el tablero va en la más baja.</p><button onClick={nombrar}>Poner el nombre de esta planta</button></> }] : []),
+    ...(copias > 0 ? [{ texto: `El plano trae esta casa ${copias + 1} veces`, detalle: <><p>Se diseña solo esta; {copias === 1 ? "la otra copia queda" : "las otras copias quedan"} sin tocar.</p><button onClick={volverConTodas}>Son casas distintas: usar todas</button></> }] : []),
+    ...avisos.filter((a) => a.codigo !== "sin_escala" && !(a.codigo === "sin_recintos" && recintos.length)).map((a): Asunto => {
+      if (a.codigo === "nombre_sin_recinto") return { texto: `Falta dibujar: ${nombreTipo(a.tipo).toLowerCase()}`, detalle: <p>El plano trae ese nombre, pero no se encontró el contorno del cuarto. Dibújelo con «Cuarto», en la barra del plano.</p> };
+      if (a.codigo === "casa_parecida" && a.tipo === a.nivel_id) return { texto: "En este dibujo hay dos casas parecidas", detalle: <p>Si son versiones de la misma, elimine los cuartos de la que no se va a construir.</p> };
+      const [texto, detalle] = AVISOS[a.codigo] ?? [a.codigo];
+      return { texto, detalle: detalle && <p>{detalle}</p> };
+    }),
+  ];
   const guia = herramienta === "escala" && trazo.length > 1 ? "Escriba en el panel cuánto mide" : GUIA[herramienta]?.[Math.min(trazo.length, 1)];
   const herramientas: [Herramienta, string, typeof Pentagon][] = [
     ["elegir", "Elegir", MousePointer2],
@@ -570,16 +587,11 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
       <aside aria-label="Cuartos">
         <div className="contenido">
           <Plantas niveles={ed.niveles} actual={nivel?.id} cambiar={(id) => { setNivelId(id); setElegido(null); usar("elegir"); }} />
-          {ed.niveles.length > 1 && ed.niveles.some((n) => /^Planta \d+$/.test(n.nombre)) && (
-            <p className="aviso">
-              <TriangleAlert className="atencion" aria-hidden />
-              <span>El plano no dice cuál planta es cuál. Escriba el nombre de cada una abajo, en «Esta planta»: el tablero va en la más baja.</span>
-            </p>
-          )}
           {recinto ? (
             <section className="ficha-recinto">
+              <Atras ir={() => { setElegido(null); usar("elegir"); }}>Todos los cuartos</Atras>
               <h2>{nombreTipo(recinto.tipo)}</h2>
-              <p className="menor">{numero(area(recinto.poligono))} m². Arrastre las esquinas para corregir la forma; un punto claro en un lado agrega una esquina.</p>
+              <p className="menor">{numero(area(recinto.poligono))} m². Arrastre las esquinas para corregir la forma.</p>
               <label>
                 ¿Qué es?
                 <select value={recinto.tipo ?? ""} onChange={(e) => cambiar(enRecinto(recinto.id, { tipo: e.target.value || null, exterior: e.target.value ? r.exteriores.includes(e.target.value) : null }))}>
@@ -618,10 +630,10 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                   Eliminar
                 </button>
               </div>
-              <button className="enlace" onClick={() => { setElegido(null); usar("elegir"); }}>Ver todos los cuartos</button>
-            </section>
+                          </section>
           ) : abertura ? (
             <section className="ficha-recinto">
+              <Atras ir={() => setElegido(null)}>Todos los cuartos</Atras>
               <h2>{ABERTURAS[abertura.tipo]}</h2>
               <p className="menor">{numero(distancia(...abertura.extremos))} m de ancho.</p>
               <label>
@@ -638,20 +650,13 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                   Eliminar
                 </button>
               </div>
-              <button className="enlace" onClick={() => setElegido(null)}>Ver todos los cuartos</button>
-            </section>
+                          </section>
           ) : (
             <>
+              {(!f || herramienta === "escala") && (
               <section>
-                <h2>Medidas</h2>
-                {f ? (
-                  <p>
-                    {mide && <>{unidades.length ? "El edificio" : "La casa"} mide <strong>{mide}</strong> por dentro. Si no es así, corríjalo antes de seguir. </>}
-                    <span className="suave">Se calculó según {nivel!.metros_por_unidad.origen}.</span>
-                  </p>
-                ) : (
-                  <p>{AVISOS.sin_escala}</p>
-                )}
+                <h2>{f ? "Corregir la medida" : "¿Cuánto mide el plano?"}</h2>
+                <p>{f ? "Marque en el plano algo que sepa cuánto mide." : "No se pudo saber. Marque algo que sepa cuánto mide y se buscarán los cuartos."}</p>
                 {herramienta === "escala" && trazo.length === 2 ? (
                   <form className="fila" onSubmit={(e) => {
                     e.preventDefault();
@@ -666,53 +671,39 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                   </form>
                 ) : (
                   <div className="acciones">
-                    <button className={f ? "" : "principal"} aria-pressed={herramienta === "escala"} onClick={() => usar(herramienta === "escala" ? "elegir" : "escala")}>
-                      {f ? "Corregir la medida" : "Indicar una medida"}
+                    <button className={herramienta === "escala" ? "" : "principal"} aria-pressed={herramienta === "escala"} onClick={() => usar(herramienta === "escala" ? "elegir" : "escala")}>
+                      {herramienta === "escala" ? "Cancelar" : "Marcar una medida"}
                     </button>
                   </div>
                 )}
               </section>
+              )}
+              <PorRevisar key={nivel?.id} asuntos={asuntos} />
               <section>
                 <h2>{contar(recintos.length, "cuarto", "cuartos")}</h2>
-                {recintos.length > 0 && <p>Revise que cada uno tenga su nombre y su forma. Toque el que quiera corregir.</p>}
-                {copias > 0 && (
-                  <div className="aviso">
-                    <Copy aria-hidden />
-                    <div>
-                      <p>El plano trae esta casa {copias + 1} veces. Se diseña solo esta; {copias === 1 ? "la otra copia queda" : "las otras copias quedan"} sin tocar.</p>
-                      <button onClick={() => volverALeer(nivel!.metros_por_unidad.estado === "confirmado" ? (nivel!.metros_por_unidad.valor ?? undefined) : undefined, true)}>Son casas distintas: usar todas</button>
-                    </div>
-                  </div>
-                )}
-                {avisos.filter((a) => a.codigo !== "sin_escala").map((a, i) => (
-                  <p key={i} className="aviso">
-                    <TriangleAlert className="atencion" aria-hidden />
-                    {a.codigo === "nombre_sin_recinto" ? `El plano dice «${nombreTipo(a.tipo)}», pero no se encontró su contorno. Dibújelo.` : a.codigo === "casa_parecida" && a.tipo === a.nivel_id ? "En este dibujo hay dos casas parecidas. Si son versiones de la misma, elimine los cuartos de la que no se va a construir." : AVISOS[a.codigo]}
+                {f && mide && herramienta !== "escala" && (
+                  <p className="dato">
+                    <span title={`Se calculó según ${nivel!.metros_por_unidad.origen}`}>{unidades.length ? "El edificio" : "La casa"} mide <strong>{mide}</strong> por dentro</span>
+                    <button className="enlace" onClick={() => usar("escala")}>Corregir la medida</button>
                   </p>
-                ))}
+                )}
                 <ul className="lista-recintos">
                   {recintos.map((x) => (
                     <li key={x.id}>
                       <button onClick={() => { usar("elegir"); setElegido(x.id); }}>
-                        {porRevisar(x) && <TriangleAlert className="atencion" aria-label="Falta el nombre" />}
+                        {porRevisar(x) && <CircleX className="bloquea" aria-label="Falta el nombre" />}
                         <span>{nombreTipo(x.tipo)}{x.unidad && <small>{nombreUnidad(x.unidad)}</small>}</span>
                         <span className="menor">{numero(area(x.poligono), 1)} m²</span>
                       </button>
                     </li>
                   ))}
                 </ul>
-                <p className="menor">
-                  También {contar(aberturas.filter((a) => a.tipo === "puerta").length, "puerta", "puertas")}, {contar(aberturas.filter((a) => a.tipo === "ventana").length, "ventana", "ventanas")} y{" "}
-                  {contar(aberturas.filter((a) => a.tipo === "vano").length, "paso sin puerta", "pasos sin puerta")}. Tóquelos en el plano para corregirlos.
-                </p>
+                {recintos.length > 0 && <p className="menor">Toque un cuarto, una puerta o una ventana para corregirlos.</p>}
               </section>
-              <section>
-                <h2>Apartamentos</h2>
-                {unidades.length > 0 ? (
-                  <>
-                    <p>
-                      {contar(unidades.filter((u) => u !== COMUN).length, "apartamento", "apartamentos")}{unidades.includes(COMUN) && " y áreas comunes"}. Cada uno lleva su medidor y su tablero. Si un cuarto quedó en el que no es, tóquelo y cámbielo.
-                    </p>
+              {(unidades.length > 0 || varios) && (
+                <section>
+                  <h2>{unidades.length ? <>{contar(unidades.filter((u) => u !== COMUN).length, "apartamento", "apartamentos")}{unidades.includes(COMUN) && " y áreas comunes"}</> : "Apartamentos"}</h2>
+                  {unidades.length > 0 ? (
                     <ul className="unidades">
                       {unidades.map((u) => (
                         <li key={u}>
@@ -722,38 +713,40 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                         </li>
                       ))}
                     </ul>
-                    <div className="acciones">
-                      <button onClick={() => { setVarios(false); cambiar((e) => ({ ...e, recintos: e.recintos.map((x) => ({ ...x, unidad: null })) })); }}>Es una sola vivienda</button>
-                    </div>
-                  </>
-                ) : varios ? (
-                  <p>Toque cada cuarto y diga de qué apartamento es. Los pasillos y las gradas que usan todos van en «Áreas comunes».</p>
-                ) : (
-                  <>
-                    <p className="menor">El plano es de una sola vivienda.</p>
-                    <div className="acciones"><button onClick={() => setVarios(true)}>Son varios apartamentos</button></div>
-                  </>
-                )}
-              </section>
-              <section>
-                <h2>Esta planta</h2>
+                  ) : (
+                    <p>Toque cada cuarto y diga de qué apartamento es. Los pasillos y las gradas que usan todos van en «Áreas comunes».</p>
+                  )}
+                </section>
+              )}
+              <Mas id="mas">
                 <label>
-                  Nombre
+                  Nombre de esta planta
                   <input value={en?.nombre ?? ""} maxLength={60} list="nombres-planta" onChange={(e) => cambiarNivel({ nombre: e.target.value })} />
                 </label>
                 <datalist id="nombres-planta">{["Sótano", "Planta baja", "Planta alta", "Segundo nivel", "Tercer nivel"].map((x) => <option key={x} value={x} />)}</datalist>
-                <div className="acciones">
+                {unidades.length > 0 || varios ? (
+                  <Opcion titulo="¿No son apartamentos?" ayuda="Se diseña como una sola vivienda, con un medidor.">
+                    <button onClick={() => { setVarios(false); cambiar((e) => ({ ...e, recintos: e.recintos.map((x) => ({ ...x, unidad: null })) })); }}>Es una sola vivienda</button>
+                  </Opcion>
+                ) : (
+                  <Opcion titulo="¿Es un edificio?" ayuda="Cada apartamento lleva su medidor y su tablero.">
+                    <button onClick={() => setVarios(true)}>Son varios apartamentos</button>
+                  </Opcion>
+                )}
+                <Opcion titulo="¿Los cuartos salieron mal?" ayuda="Se leen otra vez y se pierden las correcciones.">
                   <button onClick={() => volverALeer()}>Buscar los cuartos otra vez</button>
-                  {ed.niveles.length > 1 && (
+                </Opcion>
+                {ed.niveles.length > 1 && (
+                  <Opcion titulo="¿Este dibujo sobra?" ayuda="Se quita del proyecto. El plano original no cambia.">
                     <button onClick={() => {
                       const id = nivel!.id;
                       cambiar((e) => ({ niveles: e.niveles.filter((n) => n.id !== id), recintos: e.recintos.filter((x) => x.nivel_id !== id), aberturas: e.aberturas.filter((x) => x.nivel_id !== id) }));
                     }}>
                       No es una planta
                     </button>
-                  )}
-                </div>
-              </section>
+                  </Opcion>
+                )}
+              </Mas>
             </>
           )}
         </div>
@@ -766,19 +759,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
             </p>
           ) : (
             <>
-              {faltan.length > 0 && (
-                <div>
-                  <strong>Para aprobar falta</strong>
-                  <ul>
-                    {faltan.map(([texto, ir]) => (
-                      <li key={texto}>
-                        <CircleX className="atencion" aria-hidden />
-                        <button className="enlace" onClick={ir}>{texto}</button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              {faltan.length > 0 && <p className="menor">Para aprobar, resuelva lo marcado en rojo arriba.</p>}
               <div className="acciones">
                 {admin && (
                   <button className="principal" disabled={ocupado || faltan.length > 0}

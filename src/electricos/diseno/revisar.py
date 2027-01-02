@@ -92,7 +92,7 @@ def revisar(p) -> list[dict]:
             if not luces:
                 nota("sin-luz", f"Falta una luz en {donde}", r.id, nivel=r.nivel_id, regla="iluminacion-minima")
             elif not {d.id for d in luces} & controladas:
-                nota("sin-apagador", f"Ningún apagador enciende la luz de {donde}", r.id, nivel=r.nivel_id, regla="iluminacion-minima")
+                nota("sin-apagador", f"Ningún apagador enciende la luz de {donde}".replace(" de el ", " del "), r.id, nivel=r.nivel_id, regla="iluminacion-minima")
         if tipo == "cocina" and not {m.tipo for m in p.muebles if m.recinto_id == r.id} >= {"cocina", "fregadero"}:
             nota("encimera", "La encimera se supuso junto a la cocina y el fregadero. Compruebe esos tomacorrientes", r.id, nivel=r.nivel_id,
                  regla="tomas-encimera", cumple=None)

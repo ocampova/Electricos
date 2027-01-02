@@ -1,7 +1,7 @@
-import { CircleCheck, CircleX, Copy, Gauge, Lightbulb, Minus, MousePointer2, Plug, Plus, RotateCw, SendHorizontal, ToggleRight, Trash2, TriangleAlert, Undo2 } from "lucide-react";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CircleCheck, Copy, Gauge, Lightbulb, Minus, MousePointer2, Plug, Plus, RotateCw, SendHorizontal, ToggleRight, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Diseno, ErrorApi, pedir, type Pedido, type Proyecto, type Punto, type TipoDispositivo, type Zona } from "./api";
-import { Plantas, Alerta, contar, fecha, mensaje } from "./comun";
+import { Alerta, type Asunto, Atras, Mas, Opcion, Plantas, PorRevisar, contar, fecha, mensaje } from "./comun";
 import { type Encima, Lienzo } from "./Lienzo";
 import { COMUN, contiene, distancia, marco, nombreTipo, nombreUnidad, pegar, rotulo, unidadDe } from "./plano";
 import { Aprobar, nuevoId, useDibujo } from "./Recintos";
@@ -32,6 +32,13 @@ const VISTAS: Record<string, [string, (clase: TipoDispositivo["clase"]) => boole
   luces: ["Luces", (c) => ["luz", "apagador", "tablero", "servicio"].includes(c)],
   tomas: ["Tomas", (c) => !["luz", "apagador"].includes(c)],
 };
+/** Los circuitos de una casa, por lo que alimentan: cuatro renglones en vez de veinte. */
+const CLASES: [string, (c: Diseno["circuitos"][0]) => boolean][] = [
+  ["Luces", (c) => c.uso === "iluminacion" || c.uso === "humo"],
+  ["Tomacorrientes", (c) => c.volts === 120 && !["iluminacion", "humo", "prevista"].includes(c.uso)],
+  ["Equipos de 240 V", (c) => c.volts !== 120 && c.uso !== "prevista"],
+  ["Previstas", (c) => c.uso === "prevista"],
+];
 const enCurso = (k?: Pedido) => k?.estado === "pendiente" || k?.estado === "en_curso";
 const SIN_OCULTAS = new Set<string>();
 const SIN_MARCAS: Zona[] = [];
@@ -457,6 +464,12 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
     if (x) elegir(x.id);
   };
   const lleva = (h: Diseno["hallazgos"][0]) => ["sin-medidor", "sin-tablero"].includes(h.codigo) || ed.some((x) => x.id === h.objetos[0]);
+  // Una línea por aviso: lo que pasa a la vista y qué hacer al abrirlo.
+  const asunto = (h: Diseno["hallazgos"][0]): Asunto => {
+    if (lleva(h)) return { texto: h.texto, bloquea: h.bloquea, ir: () => ir(h) };
+    const [, texto = h.texto, hacer] = /^(.{12,}?)(?:: |\. )(.+)$/.exec(h.texto) ?? [];
+    return { texto, bloquea: h.bloquea, detalle: hacer && <p>{hacer[0].toUpperCase() + hacer.slice(1)}.</p> };
+  };
   // «Tomacorrientes generales 3» no dice nada; los cuartos que alimenta, sí.
   const donde: Record<string, string> = {};
   for (const c of r.circuitos) {
@@ -479,7 +492,18 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   const deLuces = [...new Set(luces.map((x) => x.circuito_id))];
   const conversa = r.asistente && r.recintos_aprobados;
   const faltan = r.hallazgos.filter((h) => h.bloquea);
-  const avisos = r.hallazgos.filter((h) => !h.bloquea);
+  const bloques = (grupos.length > 1
+    ? grupos.map(({ t, circuitos }) => ({ nombre: `Tablero ${rotulo(t.id)}, ${r.niveles.find((n) => n.id === t.nivel_id)?.nombre.toLowerCase()}`, circuitos }))
+    : CLASES.map(([nombre, es]) => ({ nombre, circuitos: suyos.filter(es) }))
+  ).map((g) => ({ ...g, circuitos: g.circuitos.filter((c) => vista === "todo" || (vista === "luces") === CLASES[0][1](c)) })).filter((g) => g.circuitos.length);
+  const reparto = deLuces.length > 0 && (
+    <div className="cuantos" role="group" aria-label="Circuitos de luces en esta planta">
+      <span>Repartir las luces en<small>Unas {Math.round(lucesAqui / deLuces.length)} por circuito en esta planta</small></span>
+      <button aria-label="Quitar un circuito de luces" disabled={ocupado || deLuces.length < 2} onClick={() => repartir(deLuces.length - 1)}><Minus aria-hidden /></button>
+      <strong aria-live="polite">{deLuces.length}</strong>
+      <button aria-label="Agregar un circuito de luces" disabled={ocupado || deLuces.length >= lucesAqui} onClick={() => repartir(deLuces.length + 1)}><Plus aria-hidden /></button>
+    </div>
+  );
   const guia = agregar ? `Toque donde va: ${r.tipos[agregar].nombre.toLowerCase()}` : enlazando ? "Toque las luces que enciende este apagador" : null;
   const herramientas: [string | null, string, typeof Plug][] = [
     [null, "Elegir", MousePointer2], ["toma", "Toma", Plug], ["luz", "Luz", Lightbulb], ["apagador", "Apagador", ToggleRight], ["salida-equipo", "Otro", Plus],
@@ -539,8 +563,8 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
         <>
         <div className="contenido" {...(conversa && { id: "panel", role: "tabpanel", "aria-labelledby": "tab-revisar" })}>
           <Plantas niveles={r.niveles} actual={nivel.id} cambiar={(id) => { setNivelId(id); elegir(null); usar(null); }} />
-          <fieldset className="segmentos">
-            <legend>Ver</legend>
+          <fieldset className="segmentos plantas">
+            <legend className="solo-lector">Ver</legend>
             {Object.entries(VISTAS).map(([k, [nombre]]) => (
               <label key={k}>
                 <input type="radio" name="vista" checked={vista === k} onChange={() => { setVista(k); elegir(null); }} />
@@ -550,6 +574,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
           </fieldset>
           {pieza ? (
             <section className="ficha-recinto">
+              <Atras ir={() => elegir(null)}>Todos los circuitos</Atras>
               <h2>{pieza.tipo !== TABLERO ? tipoDe(pieza).nombre : edificio ? `Tablero ${pieza.id}, ${nombreUnidad(unidadDe(pieza.id)!).toLowerCase().replace(/ (.)$/, (x) => x.toUpperCase())}` : esPrincipal(pieza.id) ? `Tablero principal (${rotulo(pieza.id)})` : `Tablero ${rotulo(pieza.id)}`}</h2>
               <p className="menor">
                 {nombreTipo(recintos.find((x) => contiene(x.poligono, cuerpo(pieza)))?.tipo ?? "Exterior")}. Arrástrelo para moverlo{tipoDe(pieza).muro ? "; se pega a la pared" : ""}.
@@ -602,11 +627,10 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                 )}
                 {!(pieza.tipo === TABLERO && esPrincipal(pieza.id)) && <button onClick={() => eliminar(pieza.id)}><Trash2 aria-hidden />Eliminar</button>}
               </div>
-              <button className="enlace" onClick={() => elegir(null)}>Ver todos los circuitos</button>
             </section>
           ) : (
             <>
-              <p>Arrastre un símbolo para moverlo, o tóquelo para cambiarlo. Toque un circuito de la lista para verlo en el plano.</p>
+              {r.recintos_aprobados && <PorRevisar key={r.numero} asuntos={r.hallazgos.filter((h) => !h.bloquea || !sucio).map(asunto)} />}
               <section>
                 {edificio && (
                   <label>
@@ -629,18 +653,12 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                   </div>
                 )}
                 <h2>{contar(suyos.length, "circuito", "circuitos")}</h2>
-                {deLuces.length > 0 && (
-                  <div className="cuantos" role="group" aria-label="Circuitos de luces en esta planta">
-                    <span>Circuitos de luces {edificio ? "en esta planta" : "aquí"}<small>Unas {Math.round(lucesAqui / deLuces.length)} luces en cada uno</small></span>
-                    <button aria-label="Quitar un circuito de luces" disabled={ocupado || deLuces.length < 2} onClick={() => repartir(deLuces.length - 1)}><Minus aria-hidden /></button>
-                    <strong aria-live="polite">{deLuces.length}</strong>
-                    <button aria-label="Agregar un circuito de luces" disabled={ocupado || deLuces.length >= lucesAqui} onClick={() => repartir(deLuces.length + 1)}><Plus aria-hidden /></button>
-                  </div>
-                )}
-                {grupos.map(({ t, circuitos }) => (
-                <Fragment key={t.id}>
-                {grupos.length > 1 && <h3>Tablero {rotulo(t.id)}, {r.niveles.find((n) => n.id === t.nivel_id)?.nombre.toLowerCase()}</h3>}
-                <ul className="lista-recintos">
+                <p className="menor">Toque uno para verlo en el plano. Arrastre un símbolo para moverlo.</p>
+                {bloques.map(({ nombre, circuitos }, i) => (
+                  <details key={`${vista} ${una} ${nombre}`} className="grupo" open={vista !== "todo" || (grupos.length > 1 && !i)}>
+                    <summary>{nombre}<span className="menor">{circuitos.length}</span></summary>
+                    {nombre === CLASES[0][0] && reparto}
+                    <ul className="lista-recintos">
                   {circuitos.map((c) => (
                     <li key={c.id}>
                       <button aria-pressed={circuito === c.id} onClick={() => {
@@ -661,11 +679,13 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                       )}
                     </li>
                   ))}
-                </ul>
-                </Fragment>
+                    </ul>
+                  </details>
                 ))}
+                {grupos.length > 1 && vista === "luces" && reparto}
                 <a href={`#/proyecto/${p.id}/calculo`} className="con-icono"><Gauge aria-hidden />Ver el cuadro de cargas</a>
               </section>
+              <Mas>
               <details className="simbologia">
                 <summary>Qué significa cada símbolo</summary>
                 <ul>
@@ -674,29 +694,15 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
                   ))}
                 </ul>
               </details>
-              {avisos.length > 0 && (
-                <section>
-                  <h2>Conviene revisar</h2>
-                  {avisos.map((h, i) => (
-                    <p key={i} className="aviso">
-                      <TriangleAlert className="atencion" aria-hidden />
-                      {lleva(h) ? <button className="enlace" onClick={() => ir(h)}>{h.texto}</button> : <span>{h.texto}.</span>}
-                    </p>
-                  ))}
-                </section>
-              )}
-              {sinTablero && (
-                <section>
-                  <h2>Tablero</h2>
-                  <p className="menor">Esta planta no tiene tablero propio. Si le pone uno, sus circuitos salen de él.</p>
-                  <div className="acciones"><button onClick={() => usar(TABLERO)}>Poner un tablero aquí</button></div>
-                </section>
-              )}
-              <section>
-                <h2>Propuesta</h2>
-                <p className="menor">Vuelve a ubicar todo desde cero. Lo que haya corregido se reemplaza.</p>
-                <div className="acciones"><button onClick={proponer} disabled={ocupado}>Proponer de nuevo</button></div>
-              </section>
+                {sinTablero && (
+                  <Opcion titulo="Otro tablero" ayuda="Esta planta no tiene tablero propio. Si le pone uno, sus circuitos salen de él.">
+                    <button onClick={() => usar(TABLERO)}>Poner un tablero aquí</button>
+                  </Opcion>
+                )}
+                <Opcion titulo="Empezar de cero" ayuda="Vuelve a ubicar todo. Lo que haya corregido se reemplaza.">
+                  <button onClick={proponer} disabled={ocupado}>Proponer de nuevo</button>
+                </Opcion>
+              </Mas>
             </>
           )}
         </div>
@@ -704,7 +710,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
           <Alerta>{error}</Alerta>
           {!r.recintos_aprobados ? (
             <p className="aviso">
-              <CircleX className="atencion" aria-hidden />
+              <TriangleAlert className="atencion" aria-hidden />
               <span>Los cuartos cambiaron. <a href={`#/proyecto/${p.id}/recintos`}>Apruébelos de nuevo</a> para seguir.</span>
             </p>
           ) : r.aprobacion && !sucio ? (
@@ -714,20 +720,7 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
             </p>
           ) : (
             <>
-              {faltan.length > 0 && !sucio && (
-                <div>
-                  <strong>Para aprobar falta</strong>
-                  <ul>
-                    {faltan.slice(0, 6).map((h, i) => (
-                      <li key={i}>
-                        <CircleX className="atencion" aria-hidden />
-                        {lleva(h) ? <button className="enlace" onClick={() => ir(h)}>{h.texto}</button> : <span>{h.texto}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                  {faltan.length > 6 && <p className="menor">Y {contar(faltan.length - 6, "punto más", "puntos más")}.</p>}
-                </div>
-              )}
+              {faltan.length > 0 && !sucio && <p className="menor">Para aprobar, resuelva lo marcado en rojo arriba.</p>}
               <div className="acciones">
                 {admin && (
                   <button className="principal" disabled={ocupado || (!sucio && faltan.length > 0)}

@@ -93,27 +93,40 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
     <main className="pagina calculo">
       <h1>{c.disenado ? "Cuadro de cargas" : "Cuadro de cargas preliminar"}</h1>
       <p className="suave">
-        {c.disenado ? "Es el mismo que sale en el plano: usa las longitudes medidas en la instalación." : "Sale del área, los equipos y los circuitos que exige el reglamento."} Es un borrador que un ingeniero debe revisar: las reglas de cálculo todavía no están aprobadas.
+        {c.disenado ? "El mismo que sale en el plano." : "Sale del área, los equipos y los circuitos que exige el reglamento."} Es un borrador: las reglas de cálculo todavía no están aprobadas y un ingeniero debe revisarlo.
       </p>
 
       <dl className="totales">
         <div><dt>Interruptor principal</dt><dd><Valor r={t.interruptor_a} texto={t.interruptor_a.valor === null ? null : `${t.interruptor_a.valor} A`} /></dd></div>
-        <div><dt>Conductor de acometida</dt><dd><Valor r={t.calibre_fase} texto={cable(t.calibre_fase.valor)} /></dd></div>
-        {t.tubo && <div><dt>Tubo de acometida</dt><dd><Valor r={t.tubo} texto={t.tubo.valor === null ? null : `${t.tubo.valor}`} /></dd></div>}
-        <div><dt>Demanda</dt><dd><Valor r={t.demanda_w} texto={typeof t.demanda_w.valor === "number" ? `${n(t.demanda_w.valor / 1000, 1)} kW` : null} /></dd></div>
-        <div><dt>Corriente</dt><dd><Valor r={t.corriente_a} texto={t.corriente_a.valor === null ? null : `${n(t.corriente_a.valor, 1)} A`} /></dd></div>
-        <div><dt>Tierra al electrodo</dt><dd><Valor r={t.calibre_tierra} texto={cable(t.calibre_tierra.valor)} /></dd></div>
+        <div>
+          <dt>Acometida</dt><dd><Valor r={t.calibre_fase} texto={cable(t.calibre_fase.valor)} /></dd>
+          <dd className="menor">{t.tubo && <>Tubo de <Valor r={t.tubo} texto={t.tubo.valor === null ? null : `${t.tubo.valor}`} />, </>}tierra <Valor r={t.calibre_tierra} texto={cable(t.calibre_tierra.valor)} /></dd>
+        </div>
+        <div>
+          <dt>Demanda</dt><dd><Valor r={t.demanda_w} texto={typeof t.demanda_w.valor === "number" ? `${n(t.demanda_w.valor / 1000, 1)} kW` : null} /></dd>
+          <dd className="menor"><Valor r={t.corriente_a} texto={t.corriente_a.valor === null ? null : `${n(t.corriente_a.valor, 1)} A`} /></dd>
+        </div>
         <div><dt>Área</dt><dd>{n(c.area_m2, 1)} m²</dd></div>
       </dl>
 
       {afuera.length > 0 && (
         <div className="supuestos"><Alerta>La demanda queda corta: no incluye {afuera.join(", ")}, porque falta su tensión.</Alerta></div>
       )}
-      {supuestos.length > 0 && (
-        <p className="supuestos">
-          Como faltan datos, se supuso: {supuestos.join(", ")}. <a href={`#/proyecto/${p.id}/datos`}>Cambiar los datos</a>
-        </p>
-      )}
+
+      {(faltas.size > 0 || c.fuera_de_alcance.length > 0) && <section>
+        <h2>Qué falta</h2>
+        <ul className="faltas">
+          {[...faltas].map(([motivo, quienes]) => (
+            <li key={motivo}>
+              <strong>{motivo}</strong>
+              <span>{quienes.length > 3 ? contar(quienes.length, "elemento", "elementos") : quienes.join(", ")}</span>
+            </li>
+          ))}
+          {c.fuera_de_alcance.length > 0 && (
+            <li><strong>Lo resuelve el ingeniero, no este programa</strong><span>{c.fuera_de_alcance.map((x) => ALCANCE[x] ?? x).join(", ")}</span></li>
+          )}
+        </ul>
+      </section>}
 
       {otros.length > 0 && (
         <section>
@@ -175,21 +188,6 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
       return edificio ? <details key={tab.id} open={!i}><summary>{titulo}</summary>{tabla}</details> : <section key={tab.id}><h2>{titulo}</h2>{tabla}</section>;
       })}
 
-      {(faltas.size > 0 || c.fuera_de_alcance.length > 0) && <section>
-        <h2>Qué falta</h2>
-        <ul className="faltas">
-          {[...faltas].map(([motivo, quienes]) => (
-            <li key={motivo}>
-              <strong>{motivo}</strong>
-              <span>{quienes.length > 3 ? contar(quienes.length, "elemento", "elementos") : quienes.join(", ")}</span>
-            </li>
-          ))}
-          {c.fuera_de_alcance.length > 0 && (
-            <li><strong>Lo resuelve el ingeniero, no este programa</strong><span>{c.fuera_de_alcance.map((x) => ALCANCE[x] ?? x).join(", ")}</span></li>
-          )}
-        </ul>
-      </section>}
-
       <section>
         <h2>Comprobaciones</h2>
         <ul className="faltas">
@@ -202,6 +200,12 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
         </ul>
       </section>
 
+      {supuestos.length > 0 && (
+        <details>
+          <summary>Valores habituales que se usaron</summary>
+          <p className="supuestos">{supuestos.join(", ").replace(/^./, (x) => x.toUpperCase())}. <a href={`#/proyecto/${p.id}/datos`}>Cambiarlos</a></p>
+        </details>
+      )}
       <details>
         <summary>{contar(c.reglas.length, "regla usada", "reglas usadas")}, según el Código Eléctrico de Costa Rica ({c.norma})</summary>
         <ul className="faltas">
@@ -213,8 +217,7 @@ export function Calculo({ p, fallo }: { p: Proyecto; fallo: (e: unknown) => void
 
       <div className="acciones">
         <a className="boton principal" href={`#/proyecto/${p.id}/diseno`}>{c.disenado ? "Ver la instalación" : "Proponer la instalación"}</a>
-        <a className="boton" href={`#/proyecto/${p.id}/datos`}>Cambiar los datos</a>
-        <a className="boton" href={`#/proyecto/${p.id}`}>Volver al proyecto</a>
+        <a className="boton" href={`#/proyecto/${p.id}/datos`}>Cambiar equipos y datos</a>
       </div>
     </main>
   );

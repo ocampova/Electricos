@@ -72,21 +72,26 @@ export function Cuenta({ yo, elegir, recargar, salir }: { yo: Yo; salir: () => v
           ))}
         </ul>
         {yo.propietario && (
+          <details open={!yo.equipos.length}>
+          <summary>Crear otro equipo</summary>
           <form className="fila" onSubmit={equipo}>
             <label>
-              Nuevo equipo
+              Nombre del equipo
               <input name="nombre" required maxLength={100} />
             </label>
             <button>Crear equipo</button>
             <p className="menor">Tendrá sus propios proyectos, que los demás equipos no ven.</p>
             <Alerta>{errorEquipo}</Alerta>
           </form>
+          </details>
         )}
       </section>
       {yo.correo_activo && (
         <section>
           <h2>Correo para recuperar la clave</h2>
           <p className="suave">{yo.correo ?? "Sin correo no podrá recuperar la clave si la olvida."}</p>
+          <details open={!yo.correo}>
+          <summary>{yo.correo ? "Cambiar el correo" : "Agregar mi correo"}</summary>
           <form className="columna" onSubmit={correo}>
             <label>
               {yo.correo ? "Correo nuevo" : "Correo"}
@@ -106,10 +111,13 @@ export function Cuenta({ yo, elegir, recargar, salir }: { yo: Yo; salir: () => v
               <button>Enviar confirmación</button>
             </div>
           </form>
+          </details>
         </section>
       )}
       <section>
-        <h2>Cambiar la clave</h2>
+        <h2>Clave</h2>
+        <details>
+        <summary>Cambiar la clave</summary>
         <form className="columna" onSubmit={clave}>
           <input type="hidden" autoComplete="username" value={yo.usuario} readOnly />
           <label>
@@ -131,6 +139,7 @@ export function Cuenta({ yo, elegir, recargar, salir }: { yo: Yo; salir: () => v
             <button>Cambiar clave</button>
           </div>
         </form>
+        </details>
       </section>
     </main>
   );

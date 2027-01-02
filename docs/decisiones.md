@@ -160,6 +160,9 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 149 | De una casa dibujada varias veces en un archivo se diseña una sola copia, la que mejor se leyó. Se avisa, y con un botón se usan todas | Los planos traen la misma casa amueblada, acotada y modulada, y salía como si fuera una casa enorme |
 | 150 | Son la misma si coincide el 90 % de sus cuartos. Entre 60 y 90 % solo se avisa | En los planos reales las copias dan 0,93 o más; otra versión de la casa, 0,72; dos pisos distintos, 0,28 |
 | 151 | No son copias si sus títulos dicen plantas distintas, si están a menos de 3 m, o si hay gradas y nada dice cuál piso es | Pueden ser dos pisos iguales o casas vecinas |
+| 152 | Cada pantalla tiene una sola acción principal. Lo ocasional y lo que borra va en «Más opciones», y lo opcional, plegado | Los usuarios veían la interfaz recargada, con muchos avisos y opciones sin orden |
+| 153 | Los avisos de «Cuartos» e «Instalación» salen en una sola lista, «Por revisar»: primero en rojo lo que impide aprobar, una línea por aviso y lo repetido una vez | Antes estaban repartidos en tres lugares del panel |
+| 154 | Los circuitos se agrupan por lo que alimentan, y la base de conocimiento se divide en «Por decidir», «Planos» y «Lo aprendido». En la lista de proyectos sale un solo aviso a la vez | Una lista de veinte renglones tapaba lo demás |
 
 ## Verificado en documentación o código oficial
 

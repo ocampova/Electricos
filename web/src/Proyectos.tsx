@@ -170,6 +170,7 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
         </div>
       </main>
     );
+  // Un solo aviso a la vez: el que espera una respuesta, luego el que mejora las propuestas, luego el de la cuenta.
   const sinCorreo = yo.correo_activo && !yo.correo && (
     <p className="aviso novedad">
       <Mail aria-hidden />
@@ -190,8 +191,7 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
     return (
       <main className="pagina primero">
         {yo.equipos.length > 1 && <div className="titulo">{titulo}</div>}
-        {solicitudes}
-        {sinCorreo}
+        {solicitudes || sinCorreo}
         <h1>Su primera casa</h1>
         <p>Suba el plano arquitectónico. El programa encuentra los cuartos y propone la instalación eléctrica; usted la revisa y descarga el plano.</p>
         <Nuevo equipo={equipo} />
@@ -223,16 +223,14 @@ export function Proyectos({ yo, equipo, elegir, fallo }: Props) {
         )}
       </div>
       {creando && <Nuevo equipo={equipo} cerrar={() => setCreando(false)} />}
-      {solicitudes}
-      {sinCorreo}
-      {sugerencias > 0 && (
+      {solicitudes || (sugerencias > 0 ? (
         <p className="aviso novedad">
           <Lightbulb aria-hidden />
           <span>
             El programa notó costumbres que se repiten en sus planos. <a href={`#/equipo/${equipo}/conocimiento`}>Ver {contar(sugerencias, "sugerencia", "sugerencias")}</a>
           </span>
         </p>
-      )}
+      ) : sinCorreo)}
       {!visibles.length && <p>Ningún proyecto se llama así.</p>}
       <ul className="mosaico">
         {visibles.map((p) => (
