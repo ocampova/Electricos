@@ -1,6 +1,6 @@
-import { AppWindow, Check, CircleCheck, CircleX, Combine, DoorOpen, MousePointer2, Pentagon, RectangleHorizontal, Scissors, Sparkles, Trash2, Undo2, X } from "lucide-react";
+import { AppWindow, CircleCheck, CircleX, Combine, DoorOpen, MousePointer2, Pentagon, RectangleHorizontal, Scissors, Trash2, Undo2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Diagnostico, type Dibujo, ErrorApi, pedir, type Proyecto, type Punto, type Revision, type Segunda, type Sugerencia, type TipoAbertura, type Zona } from "./api";
+import { type Diagnostico, type Dibujo, ErrorApi, pedir, type Proyecto, type Punto, type Revision, type TipoAbertura, type Zona } from "./api";
 import { Alerta, type Asunto, Atras, Mas, Opcion, Plantas, PorRevisar, contar, enCurso, fecha, mensaje } from "./comun";
 import { type Encima, Lienzo } from "./Lienzo";
 import { alSegmento, area, centro, COMUN, contiene, distancia, extremos, marco, nombreTipo, nombreUnidad, unidadesDe } from "./plano";
@@ -127,51 +127,6 @@ export function Aprobar({ titulo, cerrar, aprobar, extra, children }: { titulo: 
   );
 }
 
-/** Lo que el asistente cree que está mal. Cada sugerencia se acepta o se descarta; sin eso, nada cambia. */
-function SegundaRevision({ de, sugerencias, nombre, ocupado, mirar, aceptar, descartar, repetir }: {
-  de: Segunda[string]; sugerencias: Sugerencia[]; nombre: (id: string) => string; ocupado: boolean;
-  mirar: (s: Sugerencia) => void; aceptar: (s: Sugerencia) => void; descartar: (s: Sugerencia) => void; repetir: () => void;
-}) {
-  const titulo = (s: Sugerencia) => {
-    const [a, b] = s.recintos.map(nombre);
-    if (s.accion === "nombrar") return `${a}: parece ${nombreTipo(s.tipo).toLowerCase()}`;
-    if (s.accion === "unir") return `${a} y ${b.toLowerCase()} parecen un solo cuarto${s.tipo ? `: ${nombreTipo(s.tipo).toLowerCase()}` : ""}`;
-    if (s.accion === "dividir") return `${a}: parecen dos cuartos`;
-    if (s.accion === "quitar") return `${a}: parece que no es un cuarto`;
-    return `Puede faltar un cuarto${s.tipo ? `: ${nombreTipo(s.tipo).toLowerCase()}` : ""}`;
-  };
-  const enMarcha = de.estado === "pendiente" || de.estado === "en_curso";
-  return (
-    <section className="segunda" aria-labelledby="segunda" aria-busy={enMarcha}>
-      <h2 id="segunda"><Sparkles aria-hidden />Segunda revisión con IA</h2>
-      {enMarcha ? (
-        <p className="menor" role="status">Mirando los cuartos… Puede seguir trabajando.</p>
-      ) : de.estado === "fallido" ? (
-        <p className="menor">No se pudo hacer. <button className="enlace" disabled={ocupado} onClick={repetir}>Probar de nuevo</button></p>
-      ) : !sugerencias.length ? (
-        <p className="menor">Nada más por sugerir en esta planta. Dé usted la última mirada.</p>
-      ) : (
-        <ul>
-          {sugerencias.map((s) => (
-            <li key={s.id}>
-              <button className="enlace" onClick={() => mirar(s)} title="Ver en el plano">{titulo(s)}</button>
-              <p className="menor">{s.motivo}</p>
-              <div className="acciones">
-                {s.accion === "dividir" || s.accion === "falta" ? (
-                  <button onClick={() => aceptar(s)}>{s.accion === "falta" ? <Pentagon aria-hidden /> : <Scissors aria-hidden />}{s.accion === "falta" ? "Dibujarlo" : "Dividirlo"}</button>
-                ) : (
-                  <button onClick={() => aceptar(s)}><Check aria-hidden />Aceptar</button>
-                )}
-                <button disabled={ocupado} onClick={() => descartar(s)}><X aria-hidden />No</button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
 export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: boolean; cargar: () => Promise<void>; fallo: (e: unknown) => void }) {
   const [r, setR] = useState<Revision | null>(null);
   const [ed, setEd] = useState<Edicion | null>(null);
@@ -184,8 +139,6 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [aprobando, setAprobando] = useState(false);
-  const [senalados, setSenalados] = useState<string[]>([]); // los de la sugerencia que se está mirando
-  const [segunda, setSegunda] = useState<Segunda | null>(null);
   const [varios, setVarios] = useState(false); // la persona dijo que hay varios apartamentos, y todavía no marca ninguno
   const arrastre = useRef<{ id: string; i: number } | null>(null);
 
@@ -194,7 +147,6 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
     try {
       const nueva = await pedir<Revision>("GET", `/proyectos/${p.id}/recintos`);
       setR(nueva);
-      setSegunda(nueva.segunda);
       setEd(aEdicion(nueva));
       setPasado([]);
       setElegido(null);
@@ -209,20 +161,6 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
   useEffect(() => {
     if (!leyendo) traer();
   }, [leyendo, traer]);
-
-  const revisando = !!segunda && Object.values(segunda).some((s) => s.estado === "pendiente" || s.estado === "en_curso");
-  useEffect(() => {
-    if (!revisando) return;
-    let vigente = true;
-    const reloj = setInterval(() => {
-      // Si falla una consulta se prueba en la siguiente: esto no frena a la persona.
-      pedir<Segunda | null>("GET", `/proyectos/${p.id}/recintos/segunda`).then((s) => vigente && setSegunda(s), () => {});
-    }, 4000);
-    return () => {
-      vigente = false;
-      clearInterval(reloj);
-    };
-  }, [revisando, p.id]);
 
   const sucio = !!r && !!ed && JSON.stringify(aEdicion(r)) !== JSON.stringify(ed);
   useEffect(() => {
@@ -242,13 +180,6 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
   const recinto = recintos.find((x) => x.id === elegido);
   const abertura = aberturas.find((x) => x.id === elegido);
   const avisos = r?.avisos.filter((a) => a.codigo !== "casa_repetida" && (a.nivel_id === null || a.nivel_id === nivel?.id || (a.codigo === "casa_parecida" && a.tipo === nivel?.id)) && (a.codigo !== "casa_parecida" || [a.nivel_id, a.tipo].every((id) => ed?.niveles.some((n) => n.id === id)))) ?? [];
-  const deLaPlanta = nivel && segunda?.[nivel.id];
-  // Si la persona ya tocó el cuarto, la sugerencia sobra. Al deshacer, vuelve.
-  const sugerencias = useMemo(() => {
-    if (!r || !ed) return [];
-    const [antes, ahora] = [aEdicion(r).recintos, ed.recintos].map((l) => new Map(l.map((x) => [x.id, JSON.stringify([x.tipo, x.poligono])])));
-    return (deLaPlanta?.sugerencias ?? []).filter((s) => s.recintos.every((id) => ahora.has(id) && ahora.get(id) === antes.get(id)));
-  }, [deLaPlanta, r, ed]);
   const copias = r?.avisos.filter((a) => a.codigo === "casa_repetida" && a.nivel_id === nivel?.id).length ?? 0;
 
   const cambiar = useCallback(
@@ -285,32 +216,6 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
     }
   };
 
-  const juntar = async (queda: Recinto, otro: Recinto, tipo = queda.tipo ?? otro.tipo) => {
-    const f = await formas([queda.poligono, otro.poligono]);
-    if (!f) return;
-    cambiar((e) => ({
-      ...e,
-      recintos: e.recintos.filter((y) => y.id !== otro.id).map((y) =>
-        y.id === queda.id ? { ...y, tipo, exterior: tipo && tipo !== y.tipo ? r!.exteriores.includes(tipo) : (y.exterior ?? otro.exterior), poligono: f[0] } : y),
-    }));
-    usar("elegir");
-  };
-  const aceptar = (s: Sugerencia) => {
-    const [x, y] = s.recintos.map((id) => recintos.find((z) => z.id === id));
-    if (!x) return;
-    setSenalados([]);
-    if (s.accion === "nombrar") cambiar(enRecinto(x.id, { tipo: s.tipo, exterior: !!s.tipo && r!.exteriores.includes(s.tipo) }));
-    else if (s.accion === "unir" && y) juntar(x, y, s.tipo ?? undefined);
-    else if (s.accion === "quitar") eliminar(x.id);
-    else if (s.accion === "dividir") {
-      setElegido(x.id);
-      usar("dividir");
-    } else {
-      setElegido(null);
-      usar("recinto");
-    }
-  };
-
   /** Lleva el punto a una esquina del plano; si no hay, lo alinea con los vecinos. */
   const ajustar = (q: Punto, px: number, vecinos: Punto[]): Punto => {
     const cerca = iman?.(q, 10 * px);
@@ -339,7 +244,7 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
       };
       for (const x of recintos) {
         const color = porRevisar(x) || (unidades.length > 0 && !x.unidad) ? "255 184 77" : colorDe(x.unidad);
-        const activo = x.id === elegido || (!elegido && senalados.includes(x.id));
+        const activo = x.id === elegido;
         ruta(x.poligono.map(px));
         g.closePath();
         g.fillStyle = `rgb(${color} / ${activo ? 0.38 : 0.16})`;
@@ -473,7 +378,15 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
         const x = recintos.filter((y) => contiene(y.poligono, enMetros)).sort((y, z) => area(y.poligono) - area(z.poligono))[0];
         if (herramienta === "elegir") return setElegido(o ? o.id : (x?.id ?? null));
         if (!recinto || !x || x.id === recinto.id) return;
-        juntar(recinto, x);
+        formas([recinto.poligono, x.poligono]).then((f) => {
+          if (!f) return;
+          cambiar((e) => ({
+            ...e,
+            recintos: e.recintos.filter((y) => y.id !== x.id).map((y) =>
+              y.id === recinto.id ? { ...y, tipo: y.tipo ?? x.tipo, exterior: y.exterior ?? x.exterior, poligono: f[0] } : y),
+          }));
+          usar("elegir");
+        });
         return;
       }
       const punto = ajustar(q, px, trazo);
@@ -561,19 +474,6 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
       await pedir("POST", `/archivos/${nivel!.archivo_id}/reconocimiento`, { metros_por_unidad: metros ?? null, todas });
       usar("elegir");
       await cargar();
-    });
-
-  const pedirSegunda = () =>
-    intentar(async () => {
-      const base = sucio ? (await guardar())!.numero : r!.numero;
-      await pedir("POST", `/proyectos/${p.id}/recintos/segunda`, { base, nivel_id: nivel!.id });
-      setSegunda(await pedir<Segunda | null>("GET", `/proyectos/${p.id}/recintos/segunda`));
-    });
-  const descartar = (s: Sugerencia) =>
-    intentar(async () => {
-      setSenalados([]);
-      await pedir("POST", `/proyectos/${p.id}/recintos/segunda/${deLaPlanta!.id}/descartar`, { sugerencia: s.id });
-      setSegunda((v) => v && { ...v, [nivel!.id]: { ...v[nivel!.id], sugerencias: v[nivel!.id].sugerencias.filter((x) => x.id !== s.id) } });
     });
 
   const foco = useMemo<Zona | undefined>(() => {
@@ -779,10 +679,6 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
               </section>
               )}
               <PorRevisar key={nivel?.id} asuntos={asuntos} />
-              {deLaPlanta && !r.aprobacion && (
-                <SegundaRevision de={deLaPlanta} sugerencias={sugerencias} ocupado={ocupado} nombre={(id) => nombreTipo(recintos.find((x) => x.id === id)?.tipo ?? null)}
-                  mirar={(s) => { usar("elegir"); setSenalados((v) => (v.join() === s.recintos.join() ? [] : s.recintos)); }} aceptar={aceptar} descartar={descartar} repetir={pedirSegunda} />
-              )}
               <section>
                 <h2>{contar(recintos.length, "cuarto", "cuartos")}</h2>
                 {f && mide && herramienta !== "escala" && (
@@ -835,11 +731,6 @@ export function Recintos({ p, admin, cargar, fallo }: { p: Proyecto; admin: bool
                 ) : (
                   <Opcion titulo="¿Es un edificio?" ayuda="Cada apartamento lleva su medidor y su tablero.">
                     <button onClick={() => setVarios(true)}>Son varios apartamentos</button>
-                  </Opcion>
-                )}
-                {segunda && p.uso === "operacion" && !r.aprobacion && recintos.length > 0 && (
-                  <Opcion titulo="¿Quiere otra opinión?" ayuda="La IA mira esta planta y sugiere correcciones. Recibe el dibujo sin textos ni nombres.">
-                    <button disabled={ocupado || revisando} onClick={pedirSegunda}>Revisar con IA</button>
                   </Opcion>
                 )}
                 <Opcion titulo="¿Los cuartos salieron mal?" ayuda="Se leen otra vez y se pierden las correcciones.">

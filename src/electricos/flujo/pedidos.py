@@ -160,11 +160,11 @@ def _antes(con: psycopg.Connection, k: dict) -> str:
     return "Conversación anterior:\n" + "\n".join(lineas) + "\n\n" if lineas else ""
 
 
-def conversar(cfg: Config, mensajes: list[dict]) -> str:
+def conversar(cfg: Config, mensajes: list[dict], espera_s: int = LIMITE_S) -> str:
     cuerpo = {"model": "hermes-agent", "stream": False, "messages": mensajes}
     peticion = urllib.request.Request(cfg.hermes_url.rstrip("/") + "/v1/chat/completions", json.dumps(cuerpo).encode(),
                                       {"Content-Type": "application/json", "Authorization": f"Bearer {cfg.hermes_clave}"})
-    with urllib.request.urlopen(peticion, timeout=LIMITE_S) as r:
+    with urllib.request.urlopen(peticion, timeout=espera_s) as r:
         texto = json.load(r)["choices"][0]["message"]["content"]
     return (texto or "").strip()
 

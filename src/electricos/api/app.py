@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from electricos.config import Config, desde_entorno
 from electricos.extract.mapeo import cargar
-from electricos.flujo import aprender, calculo, conocimiento, diseno, equipos, pedidos, recuperar, requisitos, revisiones, segunda, solicitudes, trabajos, ubicaciones, usuarios
+from electricos.flujo import aprender, calculo, conocimiento, diseno, equipos, pedidos, recuperar, requisitos, revisiones, solicitudes, trabajos, ubicaciones, usuarios
 from electricos.flujo.base import CONEXION, auditar
 from electricos.memoria import Desfasada, escribir as escribir_memoria
 from electricos.modelo import Punto
@@ -102,14 +102,6 @@ class Luces(Propuesta):
     nivel_id: str = Field(max_length=40)
     circuitos: int = Field(ge=1, le=60)
     unidad: str | None = Field(default=None, max_length=2)
-
-
-class Planta(Propuesta):
-    nivel_id: str = Field(max_length=40)
-
-
-class Descartada(BaseModel):
-    sugerencia: int = Field(ge=1, le=100)
 
 
 class Copiar(Propuesta):
@@ -625,8 +617,7 @@ def crear_app(cfg: Config) -> FastAPI:
         return {"numero": r["numero"], "sha256": r["sha256"], "creada": r["creada"], "autor": autor and autor["nombre"],
                 **p.model_dump(mode="json", include={"niveles", "recintos", "aberturas", "muebles"}),
                 "avisos": r["avisos"], "pendientes": revisiones.pendientes(p), "tipos": revisiones.tipos(),
-                "exteriores": sorted(cargar().exteriores), "aprobacion": revisiones.aprobacion(con, id_, p),
-                "segunda": segunda.ver(con, id_, r) if cfg.hermes_url else None}
+                "exteriores": sorted(cargar().exteriores), "aprobacion": revisiones.aprobacion(con, id_, p)}
 
     @app.put("/api/proyectos/{id_}/recintos")
     def guardar_recintos(id_: UUID, cambios: Annotated[bytes, Depends(cuerpo)], con: Con, usuario: Usuario):
@@ -758,28 +749,6 @@ def crear_app(cfg: Config) -> FastAPI:
         except ValidationError as e:
             raise HTTPException(422, "Los cambios no tienen la forma esperada") from e
         return {"numero": diseno.guardar(con, id_, c, usuario["id"])["numero"]}
-
-    @app.get("/api/proyectos/{id_}/recintos/segunda")
-    def ver_segunda(id_: UUID, con: Con, usuario: Usuario):
-        """Cómo va la segunda revisión de los cuartos, por planta."""
-        exigir_proyecto(con, usuario, id_)
-        r = revisiones.ultima(con, id_)
-        return segunda.ver(con, id_, r) if r and cfg.hermes_url else None
-
-    @app.post("/api/proyectos/{id_}/recintos/segunda", status_code=202)
-    def pedir_segunda(id_: UUID, datos: Planta, con: Con, usuario: Usuario):
-        exigir_operacion(con, usuario, id_)
-        if cfg.hermes_url is None:
-            raise HTTPException(404, "El asistente no está activado")
-        conocimiento.exigir_abierto(con, id_)
-        segunda.pedir(con, id_, datos.base, datos.nivel_id, usuario["id"])
-        return {}
-
-    @app.post("/api/proyectos/{id_}/recintos/segunda/{segunda_id}/descartar", status_code=201)
-    def descartar_sugerencia(id_: UUID, segunda_id: UUID, datos: Descartada, con: Con, usuario: Usuario):
-        exigir_operacion(con, usuario, id_)
-        segunda.descartar(con, id_, segunda_id, datos.sugerencia, usuario["id"])
-        return {}
 
     @app.post("/api/proyectos/{id_}/recintos/formas")
     def calcular_formas(id_: UUID, datos: Formas, con: Con, usuario: Usuario):

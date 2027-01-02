@@ -164,7 +164,7 @@ def test_el_hermes_real_solo_tiene_dos_herramientas(web, cfg, listo, hermes, mod
 
 
 def test_la_imagen_de_la_planta_llega_al_modelo(cfg, hermes, modelo):  # noqa: F811
-    """La segunda revisión de los cuartos manda un dibujo: Hermes tiene que pasarlo entero."""
+    """La segunda mirada a los cuartos manda un dibujo: Hermes tiene que pasarlo entero."""
     import base64
     import io
 

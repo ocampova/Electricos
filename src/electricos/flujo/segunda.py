@@ -1,77 +1,75 @@
-"""La segunda revisión de los cuartos. El programa los encuentra; el asistente mira el plano y señala lo que le parece mal.
+"""La segunda mirada a los cuartos, dentro de la lectura del plano: el programa los encuentra y el asistente corrige lo que ve mal.
 
-Solo sugiere: el código comprueba cada sugerencia y una persona la acepta o la descarta. No recibe textos del plano, nombres ni archivos.
+La persona recibe los cuartos ya corregidos y los aprueba como siempre. El asistente no recibe textos del plano, nombres ni archivos.
+Dice qué corregir; las formas y las medidas las calcula el código. Si falla o tarda, los cuartos quedan como los encontró el programa.
 """
 import base64
-import hashlib
 import json
 import sys
-import tempfile
-import threading
 import time
 import urllib.error
 from pathlib import Path
 from typing import Literal
 
 import psycopg
-from pydantic import BaseModel, Field, ValidationError
-from shapely import Polygon
+from pydantic import BaseModel, ValidationError
+from shapely import Point, Polygon
 
+from electricos import unidades
 from electricos.config import Config
+from electricos.extract.extraccion import Extraccion
+from electricos.extract.mapeo import cargar
 from electricos.extract.retrato import numerados
 from electricos.flujo import pedidos, revisiones
-from electricos.flujo.base import auditar, conectar
-from electricos.ingest.lectura import sha256
-from electricos.modelo import Proyecto, Recinto
+from electricos.flujo.base import conectar
+from electricos.modelo import Archivo, Dato, Procedencia, Proyecto, Recinto
 
-HUERFANO_S = 900
-POR_DIA = 60  # plantas por equipo de trabajo: cada una le cuesta dinero al dueño
-MAX_SUGERENCIAS = 8  # por planta: más no ayuda a nadie
+ESPERA_S = 120  # por planta
+EMPEZAR_ANTES_DE_S = 120  # pasado esto no se mira otra planta: el plano no puede quedarse esperando
+POR_DIA = 60  # lecturas: cada una le cuesta dinero al dueño
 DUDAS = ("nombre_sin_recinto",)  # avisos de la lectura que piden otra mirada
-DIVIDIR_DESDE_M2 = 3
+ORIGEN = "la segunda mirada de la IA"
 
-INSTRUCCIONES = """Usted revisa los cuartos que un programa encontró en la planta de una vivienda en Costa Rica. Mire la imagen como lo haría un arquitecto y señale solo lo que esté mal. No use herramientas.
+INSTRUCCIONES = """Usted revisa los cuartos que un programa encontró en la planta de una vivienda en Costa Rica. Mire la imagen como lo haría un arquitecto y corrija solo lo que esté mal. Sus correcciones se aplican sin que nadie las revise una por una. No use herramientas.
 
 La imagen trae las líneas del plano en gris, cada cuarto con un color y su número en un círculo, las puertas en rojo, las ventanas en azul y los pasos sin puerta en ocre. Los datos dicen qué sabe el programa de cada cuarto.
 
 Busque:
 - «nombrar»: un cuarto sin nombre, o con un nombre que no corresponde a lo que se ve. Guíese por los muebles, los sanitarios, el tamaño, las ventanas y por dónde se entra.
 - «unir»: dos números que en realidad son un solo ambiente: un vestíbulo pequeño abierto a la sala, la ducha de un baño, un cuarto partido por un mueble. Una puerta entre los dos quiere decir que son distintos. Un pasillo de verdad no se une: se nombra.
-- «dividir»: un número que junta dos ambientes separados por un muro o una puerta.
 - «quitar»: un número que no es un cuarto, sino una tabla, un detalle o un mueble.
-- «falta»: un espacio cerrado de la casa, con muros alrededor, que quedó sin número.
 
-No contradiga lo que dice «texto del plano» o «una persona». No señale gustos ni mejoras del diseño. Si todo está bien, devuelva la lista vacía: es lo más común. Ponga seguridad «baja» si está adivinando.
+Los «nombres_sin_cuarto» están escritos en el plano y el programa no supo a qué cuarto pertenecen.
+
+No contradiga lo que dice «texto del plano» o «una persona». No señale gustos ni mejoras del diseño. Nombre los cuartos sin nombre cuando se entienda qué son. Si todo está bien, devuelva la lista vacía. Ponga seguridad «baja» si está adivinando.
 
 Conteste solo con este JSON, sin nada antes ni después:
-{"observaciones": [{"accion": "nombrar" | "unir" | "dividir" | "quitar" | "falta", "cuarto": número, "con": número del otro cuarto al unir, "tipo": uno de los tipos permitidos, "motivo": "lo que se ve en el plano, en una oración corta, sin tecnicismos y sin mencionar números", "seguridad": "alta" | "media" | "baja"}]}
-En «falta», «cuarto» es el vecino más cercano y el motivo dice dónde está. En «unir», «tipo» es el del ambiente completo."""
+{"observaciones": [{"accion": "nombrar" | "unir" | "quitar", "cuarto": número, "con": número del otro cuarto al unir, "tipo": uno de los tipos permitidos, "seguridad": "alta" | "media" | "baja"}]}
+En «unir», «tipo» es el del ambiente completo."""
 
 
 class Observacion(BaseModel):
-    accion: Literal["nombrar", "unir", "dividir", "quitar", "falta"]
+    accion: Literal["nombrar", "unir", "quitar"]
     cuarto: int
     con: int | None = None
     tipo: str | None = None
-    motivo: str = Field(min_length=3)
     seguridad: Literal["alta", "media", "baja"]
 
 
-# --- Lo que se le cuenta y lo que se le acepta ---
+# --- Lo que se le cuenta y lo que contesta ---
 
 def _firme(r: Recinto) -> bool:
-    """Lo escrito en el plano o dicho por una persona no se discute."""
+    """Lo escrito en el plano no se discute."""
     return r.tipo.valor is not None and r.tipo.estado in ("detectado", "confirmado")
 
 
-def dudosas(p: Proyecto, avisos: list[dict], archivo_id: str) -> list[str]:
+def dudosas(e: Extraccion) -> list[str]:
     """Las plantas donde el propio programa no quedó seguro."""
-    con_aviso = {a["nivel_id"] for a in avisos if a["codigo"] in DUDAS}
-    con_duda = {r.nivel_id for r in p.recintos if not _firme(r)} | con_aviso
-    return [n.id for n in p.niveles if n.archivo_id == archivo_id and n.id in con_duda and any(r.nivel_id == n.id for r in p.recintos)]
+    duda = {r.nivel_id for r in e.recintos if not _firme(r)} | {a.nivel_id for a in e.avisos if a.codigo in DUDAS}
+    return [n.id for n in e.niveles if n.id in duda and any(r.nivel_id == n.id for r in e.recintos)]
 
 
-def describir(p: Proyecto, nivel_id: str) -> dict:
+def describir(p: Proyecto, nivel_id: str, avisos=()) -> dict:
     son = numerados(p, nivel_id)
     numero, formas = {r.id: i for i, r in son.items()}, {i: Polygon(r.poligono) for i, r in son.items()}
     salida = []
@@ -86,48 +84,9 @@ def describir(p: Proyecto, nivel_id: str) -> dict:
             "se_pasa_a": [{"por": "puerta" if a.tipo == "puerta" else "paso sin puerta", "cuarto": next((numero[x] for x in a.recintos if x != r.id and x in numero), "afuera o sin número")}
                           for a in suyas if a.tipo != "ventana"],
             "junto_a": [j for j, f in formas.items() if j != i and cerca.intersects(f)]})
-    return {"cuartos": salida, "tipos_permitidos": revisiones.tipos()}
-
-
-def _huella(r: Recinto) -> str:
-    return hashlib.sha256(json.dumps([r.id, r.poligono, r.tipo.valor]).encode()).hexdigest()[:16]
-
-
-def comprobar(p: Proyecto, nivel_id: str, observaciones: list[Observacion]) -> list[dict]:
-    """Las que se pueden ofrecer. Lo que no se puede aplicar, contradice el plano o es una adivinanza se descarta."""
-    son, tipos, salida, tocados = numerados(p, nivel_id), set(revisiones.tipos()), [], set()
-    orden = ("quitar", "unir", "nombrar", "dividir", "falta")
-    for o in sorted(observaciones, key=lambda o: (orden.index(o.accion), o.seguridad != "alta")):
-        r, otro = son.get(o.cuarto), son.get(o.con) if o.accion == "unir" else None
-        tipo = o.tipo if o.tipo in tipos else None
-        if r is None or o.seguridad == "baja" or len(salida) >= MAX_SUGERENCIAS or o.accion != "falta" and tocados & {r.id, otro and otro.id}:
-            continue
-        suyos = [r]
-        if o.accion == "nombrar":
-            if tipo is None or tipo == r.tipo.valor or _firme(r):
-                continue
-        elif o.accion == "unir":
-            if otro is None or otro is r or r.unidad.valor != otro.unidad.valor or _firme(r) and _firme(otro) and r.tipo.valor != otro.tipo.valor:
-                continue
-            try:
-                revisiones.unir([Polygon(r.poligono), Polygon(otro.poligono)])
-            except revisiones.CambioInvalido:
-                continue
-            suyos = sorted((r, otro), key=lambda x: (not _firme(x), -Polygon(x.poligono).area))  # queda el primero
-            tipo = suyos[0].tipo.valor if _firme(suyos[0]) else tipo or suyos[0].tipo.valor or suyos[1].tipo.valor
-        elif o.accion == "quitar":
-            tipo = None
-            if _firme(r):
-                continue
-        elif o.accion == "dividir":
-            tipo = None
-            if Polygon(r.poligono).area < DIVIDIR_DESDE_M2:
-                continue
-        if o.accion != "falta":
-            tocados |= {x.id for x in suyos}
-        salida.append({"id": len(salida) + 1, "accion": o.accion, "recintos": [x.id for x in suyos], "tipo": tipo,
-                       "motivo": " ".join(o.motivo.split())[:220], "huellas": [_huella(x) for x in suyos]})
-    return salida
+    sueltos = [{"nombre": a.tipo, "cuarto_mas_cercano": min(formas, key=lambda i: formas[i].distance(Point(a.punto)))}
+               for a in avisos if a.nivel_id == nivel_id and a.codigo == "nombre_sin_recinto" and a.punto]
+    return {"cuartos": salida, "nombres_sin_cuarto": sueltos, "tipos_permitidos": revisiones.tipos()}
 
 
 def entender(texto: str) -> list[Observacion]:
@@ -146,125 +105,118 @@ def entender(texto: str) -> list[Observacion]:
     return buenas
 
 
-# --- La web ---
+# --- Corregir ---
 
-def _hoy(con: psycopg.Connection, proyecto_id) -> int:
-    return con.execute("SELECT count(*) AS n FROM segundas s JOIN proyectos p ON p.id = s.proyecto_id WHERE s.creado > now() - interval '1 day' "
-                       "AND p.equipo_id = (SELECT equipo_id FROM proyectos WHERE id = %s)", [proyecto_id]).fetchone()["n"]
-
-
-def encolar(con: psycopg.Connection, proyecto_id, revision_id: int, nivel_id: str, usuario_id=None) -> bool:
-    """False si ya se pasó el límite del día. Una revisión en curso de lo que había antes se anula."""
-    if _hoy(con, proyecto_id) >= POR_DIA:
-        return False
-    con.execute("UPDATE segundas SET estado = 'anulado', terminado = now() WHERE proyecto_id = %s AND nivel_id = %s AND estado IN ('pendiente', 'en_curso')", [proyecto_id, nivel_id])
-    con.execute("INSERT INTO segundas (proyecto_id, revision_id, nivel_id, creado_por) VALUES (%s, %s, %s, %s)", [proyecto_id, revision_id, nivel_id, usuario_id])
-    return True
+def _dato(t: type, valor) -> Dato:
+    return Dato[t](valor=valor, estado="propuesto", origen=ORIGEN)
 
 
-def al_leer(con: psycopg.Connection, proyecto_id, archivo_id: str, r: dict, avisos: list[dict]) -> None:
-    """Después de leer un plano, las plantas con dudas se revisan solas."""
-    if con.execute("SELECT uso FROM proyectos WHERE id = %s", [proyecto_id]).fetchone()["uso"] != "operacion":
-        return
-    for nivel_id in dudosas(r["proyecto"], avisos, archivo_id):
-        encolar(con, proyecto_id, r["id"], nivel_id)
+def _con_tipo(r: Recinto, tipo: str) -> Recinto:
+    return r.model_copy(update={"tipo": _dato(str, tipo), "exterior": _dato(bool, tipo in cargar().exteriores)})
 
 
-def pedir(con: psycopg.Connection, proyecto_id, base: int, nivel_id: str, usuario_id) -> None:
-    revisiones.bloquear(con, proyecto_id)
-    r = revisiones.ultima(con, proyecto_id)
-    if r is None or r["numero"] != base:
-        raise revisiones.Desactualizada
-    if not any(x.nivel_id == nivel_id for x in r["proyecto"].recintos):
-        raise revisiones.CambioInvalido("Esa planta no tiene cuartos")
-    if not encolar(con, proyecto_id, r["id"], nivel_id, usuario_id):
-        raise revisiones.CambioInvalido(f"El equipo ya revisó {POR_DIA} plantas hoy")
-    auditar(con, usuario_id, "segunda_revision_pedida", proyecto_id, numero=base)
-
-
-def ver(con: psycopg.Connection, proyecto_id, r: dict) -> dict[str, dict]:
-    """Por planta, la última revisión de los cuartos que están vigentes, con las sugerencias que todavía se pueden aplicar."""
-    p: Proyecto = r["proyecto"]
-    huellas = {x.id: _huella(x) for x in p.recintos}
-    filas = con.execute("SELECT DISTINCT ON (nivel_id) id, revision_id, nivel_id, estado, sugerencias, descartadas FROM segundas "
-                        "WHERE proyecto_id = %s AND estado <> 'anulado' ORDER BY nivel_id, creado DESC", [proyecto_id]).fetchall()
-    # Al buscar los cuartos otra vez, lo que se dijo de la lectura anterior ya no vale.
-    leidos = {f["archivo_id"]: f["ultima"] for f in con.execute(
-        "SELECT archivo_id::text, max(id) AS ultima FROM revisiones WHERE proyecto_id = %s AND archivo_id IS NOT NULL GROUP BY archivo_id", [proyecto_id])}
-    desde = {n.id: leidos.get(n.archivo_id, 0) for n in p.niveles}
-    salida = {}
-    for f in filas:
-        if f["revision_id"] < desde.get(f["nivel_id"], float("inf")):
-            continue
-        salida[f["nivel_id"]] = {"id": f["id"], "estado": f["estado"], "sugerencias": [
-            {k: s[k] for k in ("id", "accion", "recintos", "tipo", "motivo")} for s in f["sugerencias"]
-            if s["id"] not in f["descartadas"] and [huellas.get(x) for x in s["recintos"]] == s["huellas"]]}
-    return salida
-
-
-def descartar(con: psycopg.Connection, proyecto_id, id_, sugerencia: int, usuario_id) -> None:
-    con.execute("UPDATE segundas SET descartadas = array_append(descartadas, %s) WHERE id = %s AND proyecto_id = %s AND NOT %s = ANY(descartadas)",
-                [sugerencia, id_, proyecto_id, sugerencia])
-    auditar(con, usuario_id, "sugerencia_descartada", proyecto_id, segunda=str(id_), sugerencia=sugerencia)
-
-
-# --- El worker ---
-
-def tomar(con: psycopg.Connection) -> dict | None:
-    con.execute("UPDATE segundas SET estado = 'fallido', terminado = now() WHERE estado = 'en_curso' AND tomado < now() - make_interval(secs => %s)", [HUERFANO_S])
-    return con.execute("UPDATE segundas SET estado = 'en_curso', tomado = now() WHERE id = (SELECT id FROM segundas WHERE estado = 'pendiente' "
-                       "ORDER BY creado FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id, proyecto_id, revision_id, nivel_id").fetchone()
-
-
-def _imagen(cfg: Config, p: Proyecto, contenido: str, nivel_id: str) -> bytes:
-    from electricos.flujo.trabajos import ErrorDeTrabajo, _aislado
-    n = next(x for x in p.niveles if x.id == nivel_id)
-    a = next(x for x in p.archivos if x.id == n.archivo_id)
-    with tempfile.TemporaryDirectory(prefix="electricos_") as carpeta:
-        original, proyecto, salida = Path(carpeta) / f"original.{a.formato}", Path(carpeta) / "proyecto.json", Path(carpeta) / "planta.png"
-        cfg.almacen.descargar(a.sha256, original)
-        if sha256(original) != a.sha256:
-            raise ErrorDeTrabajo("El archivo guardado no coincide con el original")
-        proyecto.write_text(contenido, encoding="utf-8")
-        _aislado(Path(carpeta), "retratar", original, proyecto, nivel_id, salida)
-        return salida.read_bytes()
-
-
-def _mirar(cfg: Config, p: Proyecto, contenido: str, nivel_id: str) -> list[dict]:
-    imagen = base64.b64encode(_imagen(cfg, p, contenido, nivel_id)).decode()
-    texto = pedidos.conversar(cfg, [
-        {"role": "system", "content": INSTRUCCIONES},
-        {"role": "user", "content": [{"type": "text", "text": "Lo que sabe el programa:\n" + json.dumps(describir(p, nivel_id), ensure_ascii=False)},
-                                     {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{imagen}"}}]}])
-    return comprobar(p, nivel_id, entender(texto))
-
-
-def atender_una(cfg: Config) -> bool:
-    with conectar(cfg.base_datos) as con:
-        s = tomar(con)
-        contenido = s and con.execute("SELECT contenido FROM revisiones WHERE id = %s", [s["revision_id"]]).fetchone()["contenido"]
-    if s is None:
-        return False
-    estado, sugerencias = "fallido", []
+def _juntar(a: Recinto, b: Recinto, tipo: str | None, otros: list[Recinto]) -> Recinto | None:
+    """El ambiente completo. None si no son vecinos o si taparía otro cuarto."""
     try:
-        sugerencias = _mirar(cfg, Proyecto.desde_json(contenido), contenido, s["nivel_id"])
-        estado = "listo"
-    except Exception as e:  # ni el plano ni la respuesta van al registro
-        print(f"segunda revisión {s['id']}: {type(e).__name__}{f' {e.code}' if isinstance(e, urllib.error.HTTPError) else ''}", file=sys.stderr)
+        [poligono] = revisiones.unir([Polygon(a.poligono), Polygon(b.poligono)])
+        forma = revisiones.forma(poligono)
+    except revisiones.CambioInvalido:
+        return None
+    if any(forma.intersection(q := Polygon(x.poligono)).area > revisiones.TRASLAPE_MAX * q.area for x in otros):
+        return None
+    junto = a.model_copy(update={"poligono": poligono, "procedencia": Procedencia(origen="propuesto", confianza=None, metodo=ORIGEN)})
+    if _firme(a):
+        return junto
+    return _con_tipo(junto, tipo) if tipo else junto.model_copy(update={"tipo": b.tipo, "exterior": b.exterior}) if a.tipo.valor is None else junto
+
+
+def corregir(e: Extraccion, p: Proyecto, nivel_id: str, observaciones: list[Observacion]) -> Extraccion:
+    """Aplica lo que se puede. Lo que contradice el plano o es una adivinanza no se toca."""
+    son, tipos = numerados(p, nivel_id), set(revisiones.tipos())
+    casa = unidades.detectar(e.niveles, e.recintos, e.aberturas)
+    cuartos = {r.id: r for r in e.recintos}
+    ahora = {r.id: r.id for r in e.recintos}  # en qué cuarto quedó cada uno; None si se quitó
+    tocados: set[str] = set()
+    for o in sorted(observaciones, key=lambda o: (("quitar", "unir", "nombrar").index(o.accion), o.seguridad != "alta")):
+        r, tipo = son.get(o.cuarto), o.tipo if o.tipo in tipos else None
+        if r is None or o.seguridad == "baja" or ahora[r.id] is None:
+            continue
+        r = cuartos[ahora[r.id]]
+        if o.accion == "nombrar":
+            if tipo and not _firme(r) and r.id not in tocados:
+                cuartos[r.id] = _con_tipo(r, tipo)
+                tocados.add(r.id)
+        elif o.accion == "quitar":  # donde hay una puerta o un mueble hay un cuarto
+            if not _firme(r) and not any(a.tipo == "puerta" and r.id in a.recintos for a in e.aberturas) and not any(m.recinto_id == r.id for m in e.muebles):
+                ahora[r.id] = None
+                del cuartos[r.id]
+        else:
+            otro = son.get(o.con)
+            if otro is None or ahora[otro.id] in (None, r.id):
+                continue
+            otro = cuartos[ahora[otro.id]]
+            if casa.get(r.id) != casa.get(otro.id) or _firme(r) and _firme(otro) and r.tipo.valor != otro.tipo.valor:
+                continue
+            a, b = sorted((r, otro), key=lambda x: (not _firme(x), -Polygon(x.poligono).area))  # queda el primero
+            if junto := _juntar(a, b, tipo, [x for x in cuartos.values() if x.nivel_id == nivel_id and x.id not in (a.id, b.id)]):
+                cuartos[a.id] = junto
+                del cuartos[b.id]
+                ahora = {k: a.id if v == b.id else v for k, v in ahora.items()}
+                tocados.add(a.id)
+    aberturas = []
+    for a in e.aberturas:
+        quedan = list(dict.fromkeys(ahora[x] for x in a.recintos if ahora[x]))
+        if quedan == a.recintos:
+            aberturas.append(a)
+        elif quedan and not (len(a.recintos) == 2 and len(quedan) == 1 and a.tipo == "vano"):  # el paso entre dos partes del mismo ambiente ya no existe
+            aberturas.append(a.model_copy(update={"recintos": quedan}))
+    hay = {r.tipo.valor for r in cuartos.values() if r.nivel_id == nivel_id}
+    return e.model_copy(update={
+        "recintos": list(cuartos.values()), "aberturas": aberturas,
+        "muebles": [m if m.recinto_id is None or ahora[m.recinto_id] == m.recinto_id else m.model_copy(update={"recinto_id": ahora[m.recinto_id]}) for m in e.muebles],
+        "avisos": [a for a in e.avisos if not (a.nivel_id == nivel_id and a.codigo == "nombre_sin_recinto" and a.tipo in hay)]})
+
+
+# --- En la lectura del plano ---
+
+def _proyecto(t: dict, e: Extraccion) -> Proyecto:
+    """Solo lo que hace falta para dibujar y describir la planta."""
+    return Proyecto(**revisiones.campos_nuevos("lectura") | {
+        "archivos": [Archivo(id=str(t["archivo_id"]), rol="arquitectonico", formato=t["formato"], sha256=t["sha256"])],
+        "niveles": e.niveles, "recintos": e.recintos, "aberturas": e.aberturas, "muebles": e.muebles})
+
+
+def _preguntar(cfg: Config, p: Proyecto, nivel_id: str, avisos, original: Path, carpeta: Path) -> list[Observacion]:
+    from electricos.flujo.trabajos import _aislado
+    contrato, salida = carpeta / "lectura.json", carpeta / "planta.png"
+    contrato.write_text(p.model_dump_json(), encoding="utf-8")
+    _aislado(carpeta, "retratar", original, contrato, nivel_id, salida)
+    imagen = base64.b64encode(salida.read_bytes()).decode()
+    return entender(pedidos.conversar(cfg, [
+        {"role": "system", "content": INSTRUCCIONES},
+        {"role": "user", "content": [{"type": "text", "text": "Lo que sabe el programa:\n" + json.dumps(describir(p, nivel_id, avisos), ensure_ascii=False)},
+                                     {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{imagen}"}}]}], ESPERA_S))
+
+
+def _toca(con: psycopg.Connection, proyecto_id) -> bool:
+    return (con.execute("SELECT uso FROM proyectos WHERE id = %s", [proyecto_id]).fetchone()["uso"] == "operacion"
+            and con.execute("SELECT count(*) AS n FROM trabajos WHERE tipo = 'reconocer' AND creado > now() - interval '1 day'").fetchone()["n"] <= POR_DIA)
+
+
+def revisar(cfg: Config, t: dict, e: Extraccion, original: Path, carpeta: Path) -> Extraccion:
+    """Los cuartos con las correcciones del asistente, en las plantas donde el programa no quedó seguro."""
+    if not cfg.hermes_url or not (plantas := dudosas(e)):
+        return e
     with conectar(cfg.base_datos) as con:
-        con.execute("UPDATE segundas SET estado = %s, sugerencias = %s::jsonb, terminado = now() WHERE id = %s AND estado = 'en_curso'", [estado, json.dumps(sugerencias), s["id"]])
-    return True
-
-
-def atender(cfg: Config, pausa_s: float = 2) -> None:
-    """En su propio hilo: no frena los planos ni los cambios pedidos."""
-    def ciclo() -> None:
-        while True:
-            try:
-                if atender_una(cfg):
-                    continue
-            except Exception as e:
-                print(f"segundas: {type(e).__name__}", file=sys.stderr)
-            time.sleep(pausa_s)
-    if cfg.hermes_url:
-        threading.Thread(target=ciclo, daemon=True, name="segundas").start()
+        if not _toca(con, t["proyecto_id"]):
+            return e
+    empezo = time.monotonic()
+    for nivel_id in plantas:
+        if time.monotonic() - empezo > EMPEZAR_ANTES_DE_S:
+            break
+        try:
+            p = _proyecto(t, e)
+            e = corregir(e, p, nivel_id, _preguntar(cfg, p, nivel_id, e.avisos, original, carpeta))
+        except Exception as x:  # ni el plano ni la respuesta van al registro
+            print(f"segunda mirada, trabajo {t['id']}: {type(x).__name__}{f' {x.code}' if isinstance(x, urllib.error.HTTPError) else ''}", file=sys.stderr)
+    return e

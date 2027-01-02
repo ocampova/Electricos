@@ -8,7 +8,7 @@ export function Ayuda({ equipo }: { equipo?: string }) {
         <div>
         <ol>
           <li><strong>Suba el plano arquitectónico</strong> en DWG o DXF, desde <a href="#/">Proyectos</a>.</li>
-          <li><strong>Confirme los cuartos.</strong> El programa los encuentra solo. Si en algo quedó con dudas, una IA mira el dibujo, sin textos ni nombres, y sugiere correcciones. Usted las acepta o no, y revisa que los nombres y las medidas estén bien.</li>
+          <li><strong>Confirme los cuartos.</strong> El programa los encuentra solo. Usted revisa que los nombres y las medidas estén bien.</li>
           <li><strong>Agregue los equipos</strong> que gastan mucho, como aire acondicionado o bomba de agua. Es opcional.</li>
           <li><strong>Revise la instalación.</strong> Tomacorrientes, luces, apagadores y circuitos ya vienen puestos. Arrastre lo que quiera mover, o escriba el cambio en «Pedir cambios».</li>
           <li><strong>Descargue el plano eléctrico.</strong> Es su mismo plano, con la instalación, los cuadros y el unifilar en capas nuevas. Ahí mismo sale la memoria de cálculo en Word.</li>

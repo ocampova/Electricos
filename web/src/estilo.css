@@ -550,14 +550,6 @@ aside .lista-recintos + h3, aside h2 + h3 { margin: 1rem 0 0.25rem; font-size: 0
 .por-revisar details > div { display: grid; gap: 0.6rem; justify-items: start; padding: 0 0 0.75rem 1.625rem; font-size: 0.9375rem; color: var(--suave); }
 .por-revisar details > div button { white-space: normal; text-align: left; }
 
-/* La segunda revisión de los cuartos */
-.segunda h2 { display: flex; align-items: center; gap: 0.45rem; }
-.segunda h2 svg { color: var(--acento); }
-.segunda ul { display: grid; margin: 0; padding: 0; list-style: none; }
-.segunda li { display: grid; gap: 0.35rem; justify-items: start; padding: 0.75rem 0; }
-.segunda li + li { border-top: 1px solid var(--linea); }
-.segunda li > .enlace { white-space: normal; text-align: left; font-size: 0.9375rem; font-weight: 600; }
-
 /* Lo que se usa de vez en cuando */
 .mas { border-top: 1px solid var(--linea); }
 .mas > summary { width: 100%; padding: 0.75rem 0; }

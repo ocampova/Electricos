@@ -165,10 +165,10 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 154 | Los circuitos se agrupan por lo que alimentan, y la base de conocimiento se divide en «Por decidir», «Planos» y «Lo aprendido». En la lista de proyectos sale un solo aviso a la vez | Una lista de veinte renglones tapaba lo demás |
 | 155 | Un espacio de hasta 3 m², sin nombre ni muebles, abierto a un solo ambiente y con dos puertas o más, es parte de ese ambiente, y lleva su propia luz | Es el vestíbulo por donde se entra a los dormitorios y al baño. Como cuarto sin nombre impedía aprobar. Uno más grande o más largo es un pasillo y lo nombra una persona |
 | 156 | Una puerta se cierra hasta el muro que tenga a menos de 20 cm | El tramo entre la puerta y la esquina es muy corto para reconocerse como muro, y por ahí un cuarto se unía con el vecino |
-| 157 | El asistente hace una segunda revisión de los cuartos y solo sugiere. El contorno y las medidas siguen saliendo del código, y cada sugerencia la acepta una persona | Encontrar cuartos es la base de todo lo demás. Un modelo reconoce a simple vista lo que las reglas no tienen previsto, pero no mide bien |
-| 158 | La revisión empieza sola solo en las plantas donde el programa no quedó seguro; en las demás se pide con un botón | Se envía y se paga solo lo que hace falta |
+| 157 | El asistente da una segunda mirada a los cuartos dentro de la lectura y corrige sin preguntar. Dice qué nombrar, unir o quitar; las formas y las medidas salen del código | Pedir permiso para cada corrección cambia un trabajo por otro. Una persona ya aprueba los cuartos después |
+| 158 | Solo mira las plantas donde el programa no quedó seguro | Se envía y se paga solo lo que hace falta |
 | 159 | El asistente ve las líneas del plano cerca de los cuartos y un número en cada uno, sin textos, nombres ni archivo | Los planos son confidenciales. Con el número basta para señalar |
-| 160 | Una sugerencia que contradice lo escrito en el plano o dicho por una persona, que no se puede aplicar o que es una adivinanza no se muestra | Una sugerencia mala quita más tiempo del que ahorra |
+| 160 | No toca lo escrito en el plano, no quita un cuarto con puertas o muebles y no aplica lo que él mismo marca como adivinanza. Si falla, quedan los cuartos del programa | Corrige sin que nadie lo vea: un error suyo no puede borrar lo que ya se sabía |
 
 ## Verificado en documentación o código oficial
 
