@@ -8,7 +8,7 @@ import math
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
@@ -27,7 +27,9 @@ GIRO_MAX = math.radians(1.5)
 VANO = (0.5, 2.6)
 ANCHO_DE_PASO = 2.0
 RINCON_M2 = (1.0, 2.5)  # lo que cabe en un rincón de un cuarto y en la ducha de un baño
+JAMBA_M = 0.2
 VANO_DE_PASO = 1.4  # hasta este ancho separa recintos aunque uno no tenga nombre, si las capas dicen cuáles son muros
+VESTIBULO = (3.0, 3.0)  # m² y largo: más grande, o más largo, es un pasillo
 AREA = (0.5, 400.0)
 ANCHO_MINIMO = 0.5
 MAX_SEGMENTOS = 40_000
@@ -653,6 +655,18 @@ def _tapa(o: AberturaVista, muros) -> Polygon:
     return Polygon([a + n * lados[0], b + n * lados[0], b + n * lados[1], a + n * lados[1]])
 
 
+def _hasta_el_muro(o: AberturaVista, muros) -> AberturaVista:
+    """Entre la puerta y la esquina suele haber un tramo tan corto que no se reconoce como muro. Sin él, el cuarto se escapa por ahí."""
+    a, b = np.array(o.a), np.array(o.b)
+    u = (b - a) / math.dist(a, b)
+    puntas = []
+    for q, s in ((a, -u), (b, u)):
+        falta = LineString([q, q + s * JAMBA_M]).buffer(0.02, cap_style="flat").intersection(muros)
+        lejos = 0.0 if falta.is_empty or Point(q).distance(falta) <= 0.06 else Point(q).distance(falta)
+        puntas.append(tuple(q + s * lejos))
+    return replace(o, a=puntas[0], b=puntas[1])
+
+
 def _caras(muros, tapas: list) -> list[Polygon]:
     """Los huecos encerrados. Lo que quede suelto adentro (una isla, un mueble) no los parte."""
     # Una ranura mínima evita que dos muros que casi se tocan dejen escapar el recinto.
@@ -667,11 +681,30 @@ def _caras(muros, tapas: list) -> list[Polygon]:
     return [c for c in caras if not any(o is not c and o.contains(c) for o in caras)]
 
 
-def _que_separan(vanos: list[AberturaVista], muros, caras: list[Polygon], nombres, por_capa: bool) -> list[AberturaVista]:
+def _de_vestibulos(vanos: list[AberturaVista], puertas: list[AberturaVista], caras: list[Polygon], nombres, muebles: list[MuebleVisto]) -> dict[int, list[int]]:
+    """Los pasos de un vestíbulo, con lo que hay a cada lado: un espacio chico y vacío, abierto a un solo ambiente, de donde salen las puertas de otros cuartos.
+
+    No es un cuarto: es el rincón de la sala por donde se entra a ellos.
+    """
+    formas = list(enumerate(caras))
+    pasos, entradas = [(v, recintos_de(v.a, v.b, formas)) for v in vanos], Counter(k for o in puertas for k in recintos_de(o.a, o.b, formas))
+    salida = {}
+    for k, cara in enumerate(caras):
+        x0, y0, x1, y1 = cara.bounds
+        if cara.area > VESTIBULO[0] or max(x1 - x0, y1 - y0) >= VESTIBULO[1] or entradas[k] < 2 or nombres(cara):
+            continue
+        suyos = [(v, otras) for v, otras in pasos if k in otras]
+        if suyos and len({tuple(sorted(otras)) for _, otras in suyos}) == 1 and len(suyos[0][1]) == 2 and not any(cara.contains(Point(q.x, q.y)) for q in muebles):
+            salida |= {id(v): otras for v, otras in suyos}
+    return salida
+
+
+def _que_separan(vanos: list[AberturaVista], muros, caras: list[Polygon], nombres, por_capa: bool, abiertos: dict[int, list[int]]) -> list[AberturaVista]:
     """Un paso separa dos recintos si a cada lado hay un nombre; si no, los dos lados son el mismo recinto.
 
     Se descartan primero los menos creíbles: los que no están entre dos puntas de muro, y los más anchos.
     Con capas de muros confiables, un paso angosto separa aunque un lado no tenga nombre (un pasillo, un clóset).
+    Los pasos `abiertos` nunca separan: son los de un vestíbulo.
     """
     grupo = list(range(len(caras)))
     con_nombre = [bool(nombres(c)) for c in caras]
@@ -684,16 +717,17 @@ def _que_separan(vanos: list[AberturaVista], muros, caras: list[Polygon], nombre
     for v in sorted(vanos, key=lambda v: (v.confianza, -math.dist(v.a, v.b))):
         linea = LineString([v.a, v.b])
         # Tan ancho y sin otra punta enfrente no es un paso: dos mesas de noche entre dos camas parecen un muro corto.
-        falso = v.confianza <= 0.5 and linea.length > ANCHO_DE_PASO
+        vestibulo = id(v) in abiertos
+        falso = vestibulo or v.confianza <= 0.5 and linea.length > ANCHO_DE_PASO
         tapa = _tapa(v, muros)
-        juntas = [k for k, c in enumerate(caras) if c.distance(tapa) < 0.05]
+        juntas = abiertos[id(v)] if vestibulo else [k for k, c in enumerate(caras) if c.distance(tapa) < 0.05]
         if not falso and len(juntas) == 2:  # la ducha es parte del baño, y un rincón, del cuarto
             de = {t.tipo for k in juntas for t in nombres(caras[k])}
             falso = any(not nombres(caras[k]) and caras[k].area < (RINCON_M2[1] if de == {"bano"} else RINCON_M2[0]) for k in juntas)
         lados = list(dict.fromkeys(raiz(k) for k in juntas)) if falso else [raiz(k) for k, c in enumerate(caras) if c.distance(linea) < 0.05]
         if len(lados) == 2 and lados[0] != lados[1]:
             n = con_nombre[lados[0]] + con_nombre[lados[1]]
-            if n < 2 and not (por_capa and n and linea.length <= VANO_DE_PASO):
+            if n < 2 and not (not vestibulo and por_capa and n and linea.length <= VANO_DE_PASO):
                 grupo[lados[0]] = lados[1]
                 con_nombre[lados[1]] = n > 0
                 continue
@@ -759,8 +793,9 @@ def leer_planta(doc: Drawing, metros_por_unidad: float, caja: tuple[float, float
     def nombres(cara: Polygon) -> list[Rotulo]:
         return [r for r in rotulos if cara.contains(Point(r.x, r.y))]
 
-    firmes = [_tapa(o, muros) for o in (*puertas, *ventanas)]
-    utiles = _que_separan(vanos, muros, _caras(muros, firmes + [_tapa(v, muros) for v in vanos]), nombres, por_capa)
+    firmes = [_tapa(o, muros) for o in (*(_hasta_el_muro(p, muros) for p in puertas), *ventanas)]
+    celdas = _caras(muros, firmes + [_tapa(v, muros) for v in vanos])
+    utiles = _que_separan(vanos, muros, celdas, nombres, por_capa, _de_vestibulos(vanos, puertas, celdas, nombres, muebles))
     caras = _caras(muros, firmes + [_tapa(v, muros) for v in utiles])
 
     recintos = []

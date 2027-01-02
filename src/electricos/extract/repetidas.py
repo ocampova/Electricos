@@ -11,6 +11,7 @@ IGUAL = 0.9  # parte de los cuartos que coincide al poner una sobre otra; los mu
 PARECIDA = 0.6  # dos plantas distintas de una casa quedan muy por debajo
 APARTE_M = 3.0  # más cerca que eso son vecinas en el terreno, no otra copia del dibujo
 MIN_CUARTOS = 3
+CHICO_M2 = 3.0  # lo que mide un vestíbulo
 
 
 @dataclass
@@ -28,9 +29,27 @@ class Casa:
 
 
 def _coincide(a: list[Polygon], b: list[Polygon]) -> float:
-    """Qué parte de `a` tiene un cuarto igual en `b`."""
+    """Qué parte de `a` tiene un cuarto igual en `b`.
+
+    Una copia sin puertas no deja ver que un vestíbulo es parte de la sala: se compara el cuarto con lo chico que el otro ya trae unido.
+    """
+    def con_lo_chico(x: Polygon, lista: list[Polygon], entero: Polygon) -> Polygon:
+        chicos = [z for z in lista if z is not x and z.area <= CHICO_M2 and entero.intersection(z).area > 0.9 * z.area]
+        return shapely.union_all([x, *chicos]) if chicos else x
+
     def mejor(x: Polygon) -> float:
-        return max((c / (x.area + y.area - c) for y in b if (c := x.intersection(y).area)), default=0)
+        salida = 0
+        for y in b:
+            if (c := x.intersection(y).area) <= 0.1 * min(x.area, y.area):
+                continue
+            if x.area <= CHICO_M2 and c > 0.9 * x.area and x.area < y.area / 2:  # cuenta lo que cuente el cuarto que lo contiene
+                x_ = max((z for z in a if z is not x), key=lambda z: z.intersection(y).area, default=x)
+                u, v = con_lo_chico(x_, a, y), y
+            else:
+                u, v = con_lo_chico(x, a, y), con_lo_chico(y, b, x)
+            comun = u.intersection(v).area
+            salida = max(salida, comun / (u.area + v.area - comun))
+        return salida
     return sum(mejor(x) * x.area for x in a) / sum(x.area for x in a)
 
 

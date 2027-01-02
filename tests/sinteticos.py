@@ -4,6 +4,7 @@ from pathlib import Path
 
 import ezdxf
 from ezdxf.math import ConstructionArc, Matrix44, Vec2
+from shapely import box, get_parts, union_all
 
 
 def explotar(doc):
@@ -199,4 +200,25 @@ def casa_de_bloques():
     msp.add_ellipse((8.425, 0.76), (0, 0.25), 0.19 / 0.25)
     for texto, x, y in (("DORMITORIO", 3.0, 0.9), ("COCINA", 5.6, 2.2), ("PILAS", 8.1, 3.2)):
         msp.add_text(texto, height=0.12).set_placement((x, y))
+    return doc
+
+
+def casa_con_vestibulo(k=1.0, capa="0", largo=1.45, puertas=3):
+    """La sala se abre por un paso a un espacio chico, sin nombre, de donde salen las puertas de los dormitorios y el baño."""
+    doc = ezdxf.new("R2018")
+    doc.units = 6
+    msp, y = doc.modelspace(), 3.15 + largo  # los cuartos van de abajo hacia arriba
+    cuartos = {"DORMITORIO 1": box(0.15, 0.15, 4.0, 3.0), "DORMITORIO 2": box(0.15, y + 0.15, 4.0, y + 3), "BAÑO": box(0.15, 3.15, 2.85, y),
+               "SALA COMEDOR": box(4.15, 0.15, 9, y + 3), None: box(3.0, 3.15, 4.0, y)}
+    vanos = [box(3.1, 2.99, 3.9, 3.16), box(2.84, 3.3, 3.01, 4.1), box(3.1, y - 0.01, 3.9, y + 0.16)][:puertas]
+    muros = box(0, 0, 9.15, y + 3.15).difference(union_all([*cuartos.values(), *vanos, box(3.99, y - 0.95, 4.16, y), box(5, -0.01, 5.9, 0.16)]))
+    for g in get_parts(muros):
+        for anillo in (g.exterior, *g.interiors):
+            msp.add_lwpolyline([(a * k, b * k) for a, b in anillo.coords], dxfattribs={"layer": capa})
+    arcos = [(3.1, 3.0, 270, 360), (2.85, 3.3, 90, 180), (3.1, y + 0.15, 0, 90)][:puertas]
+    for cx, cy, a, b in [*arcos, (5, 0.15, 0, 90)]:
+        msp.add_arc((cx * k, cy * k), (0.9 if cx == 5 else 0.8) * k, a, b)
+    for nombre, forma in cuartos.items():
+        if nombre:
+            msp.add_text(nombre, height=0.15 * k).set_placement((forma.centroid.x * k - 0.5 * k, forma.centroid.y * k))
     return doc

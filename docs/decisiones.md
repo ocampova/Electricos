@@ -163,6 +163,8 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 152 | Cada pantalla tiene una sola acción principal. Lo ocasional y lo que borra va en «Más opciones», y lo opcional, plegado | Los usuarios veían la interfaz recargada, con muchos avisos y opciones sin orden |
 | 153 | Los avisos de «Cuartos» e «Instalación» salen en una sola lista, «Por revisar»: primero en rojo lo que impide aprobar, una línea por aviso y lo repetido una vez | Antes estaban repartidos en tres lugares del panel |
 | 154 | Los circuitos se agrupan por lo que alimentan, y la base de conocimiento se divide en «Por decidir», «Planos» y «Lo aprendido». En la lista de proyectos sale un solo aviso a la vez | Una lista de veinte renglones tapaba lo demás |
+| 155 | Un espacio de hasta 3 m², sin nombre ni muebles, abierto a un solo ambiente y con dos puertas o más, es parte de ese ambiente, y lleva su propia luz | Es el vestíbulo por donde se entra a los dormitorios y al baño. Como cuarto sin nombre impedía aprobar. Uno más grande o más largo es un pasillo y lo nombra una persona |
+| 156 | Una puerta se cierra hasta el muro que tenga a menos de 20 cm | El tramo entre la puerta y la esquina es muy corto para reconocerse como muro, y por ahí un cuarto se unía con el vecino |
 
 ## Verificado en documentación o código oficial
 

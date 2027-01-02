@@ -28,6 +28,8 @@ SIN_EQUIPO = ("general", "iluminacion", "humo", "tomas-cocina", "bano", "lavande
 SOCIALES = ("sala", "sala-comedor", "sala-tv", "comedor", "cocina", "desayunador", "pasillo")
 # De dónde se entra a un cuarto: el apagador va en la primera puerta que coincida.
 ENTRADAS = ("pasillo", "sala", "sala-comedor", "sala-tv", "comedor", "desayunador", "gradas", "cocina", "oficina", "dormitorio", "cuarto-pilas")
+ANGOSTO_M = 1.4  # una parte de un cuarto más angosta que esto es un rincón
+VESTIBULO_M2 = 0.7
 PARA_TABLERO = ("cuarto-pilas", "pasillo", "cocina", "bodega", "cochera", "cuarto-maquinas", "oficina", "sala", "sala-comedor", "sala-tv", "comedor", "dormitorio")
 # Dónde va un equipo cuando la persona no dijo en qué cuarto. Mueble del plano que lo ubica mejor.
 LUGARES = {"cocina": (("cocina",), "cocina"), "horno": (("cocina",), "cocina"), "extractor": (("cocina",), "cocina"),
@@ -282,7 +284,8 @@ class Proponente:
             puntos = [q for j in range(ny) for i in range(nx)
                       if forma.buffer(-0.3).contains(q := Point(x0 + (x1 - x0) * (i + 0.5) / nx, y0 + (y1 - y0) * (j + 0.5) / ny))]
             mesa = self.mueble(r, "comedor", "mesa") if r.tipo.valor in ("comedor", "desayunador", "sala-comedor", "cocina") else None
-            for q in puntos or [Point(shapely.maximum_inscribed_circle(forma, 0.05).coords[0])]:
+            puntos = puntos or [Point(shapely.maximum_inscribed_circle(forma, 0.05).coords[0])]
+            for q in [*puntos, *self._vestibulos(r, forma, puntos)]:
                 if mesa and math.dist(mesa, (q.x, q.y)) < 0.9:
                     continue  # ahí va la colgante
                 self.poner("spot" if r.tipo.valor in ("sala", "sala-tv") else "luz", r.nivel_id, (round(q.x, 3), round(q.y, 3)), 0, r, "iluminacion-minima")
@@ -295,6 +298,16 @@ class Proponente:
                     self.poner("spot-pequeno", r.nivel_id, (round(q[0], 3), round(q[1], 3)), 0, r, "ducha")
                 if not self._ventila(r):  # el aire sale por un extractor
                     self._extractor(r, forma)
+
+    def _vestibulos(self, r: Recinto, forma: Polygon, luces: list[Point]) -> list[Point]:
+        """El rincón angosto por donde se entra a otros cuartos lleva su propia luz: la del centro no le llega."""
+        anchos = shapely.get_parts(forma.buffer(-ANGOSTO_M / 2))
+        if r.exterior.valor or not len(anchos):
+            return []
+        puertas = [LineString(h.abertura.extremos).centroid for h in self.paredes[r.id].huecos if h.abertura.tipo == "puerta"]
+        sobra = shapely.get_parts(forma.difference(max(anchos, key=lambda g: g.area).buffer(ANGOSTO_M / 2 + 0.05)))
+        return [Point(shapely.maximum_inscribed_circle(z, 0.05).coords[0]) for z in sobra
+                if z.area >= VESTIBULO_M2 and sum(z.distance(q) < 0.2 for q in puertas) >= 2 and not any(z.buffer(0.3).contains(q) for q in luces)]
 
     def _ventila(self, r: Recinto) -> bool:
         """Con ventana, o con una pared a la calle donde el plano puede traer una que no se reconoció."""
