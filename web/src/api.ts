@@ -147,7 +147,20 @@ export interface Revision {
   tipos: string[];
   exteriores: string[];
   aprobacion: Aprobacion | null;
+  /** Null si el asistente no está activado. */
+  segunda: Segunda | null;
 }
+
+export interface Sugerencia {
+  id: number;
+  accion: "nombrar" | "unir" | "dividir" | "quitar" | "falta";
+  /** Al unir, el primero es el que queda. */
+  recintos: string[];
+  tipo: string | null;
+  motivo: string;
+}
+/** La segunda revisión de los cuartos, por planta. */
+export type Segunda = Record<string, { id: string; estado: "pendiente" | "en_curso" | "listo" | "fallido"; sugerencias: Sugerencia[] }>;
 
 export interface TipoDispositivo {
   nombre: string;

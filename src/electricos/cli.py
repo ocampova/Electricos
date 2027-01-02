@@ -69,6 +69,13 @@ def _control(a: argparse.Namespace) -> int:
     return 0
 
 
+def _retratar(a: argparse.Namespace) -> int:
+    from electricos.extract.retrato import retratar_archivo
+    from electricos.modelo import Proyecto
+    retratar_archivo(a.original, Proyecto.desde_json(a.proyecto.read_bytes()), a.nivel_id, a.salida)
+    return 0
+
+
 def _electrico(a: argparse.Namespace) -> int:
     from electricos.diseno.plano import escribir_electrico
     from electricos.modelo import Proyecto
@@ -230,6 +237,13 @@ def main(argv: list[str] | None = None) -> int:
         c.add_argument("--ubicacion", type=Path, help="JSON con los datos del cajetín y la ubicación")
         c.add_argument("--limite-mb", type=int)
         c.set_defaults(f={"control": _control, "electrico": _electrico}[orden])
+    c = sub.add_parser("retratar", help="imagen de una planta con los cuartos numerados, sin textos del plano")
+    c.add_argument("original", type=Path)
+    c.add_argument("proyecto", type=Path, help="JSON de la revisión")
+    c.add_argument("nivel_id")
+    c.add_argument("salida", type=Path)
+    c.add_argument("--limite-mb", type=int)
+    c.set_defaults(f=_retratar)
     c = sub.add_parser("proponer", help="ubica tomacorrientes, luces, equipos y tablero en una revisión")
     c.add_argument("proyecto", type=Path, help="JSON de la revisión")
     c.add_argument("salida", type=Path, help="JSON con la propuesta")

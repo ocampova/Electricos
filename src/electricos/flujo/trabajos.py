@@ -13,7 +13,7 @@ from psycopg.types.json import Jsonb
 from electricos.config import Config
 from electricos.extract.electrico import VERSION, LecturaElectrica
 from electricos.extract.extraccion import Extraccion
-from electricos.flujo import pedidos, revisiones, ubicaciones
+from electricos.flujo import pedidos, revisiones, segunda, ubicaciones
 from electricos.flujo.base import conectar, esperar_base
 from electricos.ingest.convertidor import instalado
 from electricos.ingest.diagnostico import Diagnostico
@@ -147,12 +147,17 @@ def _leer(_: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
     return lambda con: con.execute("INSERT INTO lecturas (archivo_id, resultado) VALUES (%s, %s)", [t["archivo_id"], texto])
 
 
-def _reconocer(_: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
+def _reconocer(cfg: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
     escala = ["--metros-por-unidad", t["metros_por_unidad"]] if t["metros_por_unidad"] else []
     escala += ["--todas"] if t["todas"] else []
     e = Extraccion.desde_json(_aislado(carpeta, "reconocer", original, "--json", "--archivo-id", t["archivo_id"], *escala))
     archivo = {"id": t["archivo_id"], "formato": t["formato"], "sha256": t["sha256"]}
-    return lambda con: revisiones.agregar_extraccion(con, t["proyecto_id"], archivo, e)
+
+    def guardar(con: psycopg.Connection) -> None:
+        r = revisiones.agregar_extraccion(con, t["proyecto_id"], archivo, e)
+        if r and cfg.hermes_url:
+            segunda.al_leer(con, t["proyecto_id"], str(t["archivo_id"]), r, [a.model_dump(mode="json") for a in e.avisos])
+    return guardar
 
 
 def _plano(cfg: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
@@ -223,6 +228,7 @@ def worker(cfg: Config, pausa_s: float = 2) -> None:
     with conectar(cfg.base_datos) as con:
         completar(con)
     pedidos.atender(cfg)
+    segunda.atender(cfg)
     while True:
         try:
             if procesar_uno(cfg):

@@ -40,12 +40,26 @@ worker ← operaciones comprobadas ← base
 
 La configuración está en `deploy/hermes/`: sin terminal, archivos, memoria, habilidades propias, automejora ni envío de métricas.
 
+## Segunda revisión de los cuartos
+
+En **Cuartos**, el programa encuentra los espacios y el asistente los mira después. Usa la misma conexión con Hermes, sin herramientas.
+
+1. Al leer un plano, cada planta con dudas (un cuarto sin nombre, uno nombrado por lo que tiene adentro o un nombre sin contorno) entra en la cola `segundas`. Las demás se revisan con «Revisar con IA».
+2. El `worker` dibuja la planta (`extract/retrato.py`) y la envía con las medidas, los muebles y las puertas de cada cuarto.
+3. El modelo contesta qué nombrar, unir, dividir, quitar o dibujar. `flujo/segunda.py` descarta lo que no se puede aplicar.
+4. La persona acepta o dice que no. Aceptar es una corrección suya, igual que si la hiciera a mano.
+
+- **Qué ve el modelo:** líneas, medidas y tipos de cuarto. No recibe textos del plano, nombres, archivo ni identificadores. Un texto dibujado con líneas sueltas dentro de la casa sí se vería.
+- **Límite:** 60 plantas al día por equipo. Si falla, los cuartos quedan igual y se puede repetir.
+- Leer otra vez el plano deja sin efecto las sugerencias anteriores.
+
 ## Pruebas
 
 | Prueba | Qué comprueba |
 |---|---|
 | `test_aprender.py` | Cuándo se sugiere, qué no se aprende, permisos y vuelta atrás |
 | `test_asistente.py` | Operaciones, cliente MCP real, roles limitados, choques y fallas |
+| `test_segunda.py` | La imagen sin textos, qué sugerencias pasan, permisos, límite y fallas |
 | `test_hermes.py` | Hermes Agent 1.1.2 real con un modelo simulado: recibe solo las dos herramientas y se rechazan `terminal`, `read_file`, `memory` y `delegate_task` |
 
 La última necesita Hermes instalado (Python 3.14) y se omite sin él:

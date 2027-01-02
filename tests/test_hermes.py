@@ -161,3 +161,18 @@ def test_el_hermes_real_solo_tiene_dos_herramientas(web, cfg, listo, hermes, mod
     time.sleep(1)
     assert not [f for f in casa_.glob("memories/*") if f.is_file() and f.read_text().strip()]
     Path(os.environ.get("HERMES_COPIA", os.devnull)).write_text(json.dumps(modelo["pedidos"], ensure_ascii=False))
+
+
+def test_la_imagen_de_la_planta_llega_al_modelo(cfg, hermes, modelo):  # noqa: F811
+    """La segunda revisión de los cuartos manda un dibujo: Hermes tiene que pasarlo entero."""
+    import base64
+    import io
+
+    from PIL import Image
+    Image.new("RGB", (1400, 1000), "white").save(t := io.BytesIO(), "PNG")
+    dibujo = f"data:image/png;base64,{base64.b64encode(t.getvalue()).decode()}"
+    con_hermes = Config(**{**cfg.__dict__, "hermes_url": hermes[0], "hermes_clave": CLAVE_API})
+    assert pedidos.conversar(con_hermes, [{"role": "system", "content": "Revise los cuartos"}, {"role": "user", "content": [
+        {"type": "text", "text": "Lo que sabe el programa"}, {"type": "image_url", "image_url": {"url": dibujo}}]}]) == "ok"
+    enviado = json.dumps(modelo["pedidos"][-1]["messages"], ensure_ascii=False)
+    assert "Revise los cuartos" in enviado and "Lo que sabe el programa" in enviado and "data:image/" in enviado

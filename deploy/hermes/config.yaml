@@ -3,6 +3,7 @@
 model:
   provider: ${ELECTRICOS_LLM_PROVEEDOR}
   default: ${ELECTRICOS_LLM_MODELO}
+  supports_vision: true  # la planta llega como imagen, no como una descripción en palabras
 
 mcp_servers:
   electricos:

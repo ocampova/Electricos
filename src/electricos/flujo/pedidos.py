@@ -160,15 +160,19 @@ def _antes(con: psycopg.Connection, k: dict) -> str:
     return "Conversación anterior:\n" + "\n".join(lineas) + "\n\n" if lineas else ""
 
 
-def _preguntar(cfg: Config, k: dict, antes: str) -> str:
-    cuerpo = {"model": "hermes-agent", "stream": False, "messages": [
-        {"role": "system", "content": INSTRUCCIONES},
-        {"role": "user", "content": f"Código del pedido: {k['id']}\n\n{antes}Lo que pide la persona ahora:\n{k['texto']}"}]}
+def conversar(cfg: Config, mensajes: list[dict]) -> str:
+    cuerpo = {"model": "hermes-agent", "stream": False, "messages": mensajes}
     peticion = urllib.request.Request(cfg.hermes_url.rstrip("/") + "/v1/chat/completions", json.dumps(cuerpo).encode(),
                                       {"Content-Type": "application/json", "Authorization": f"Bearer {cfg.hermes_clave}"})
     with urllib.request.urlopen(peticion, timeout=LIMITE_S) as r:
         texto = json.load(r)["choices"][0]["message"]["content"]
-    return (texto or "").strip()[:2000]
+    return (texto or "").strip()
+
+
+def _preguntar(cfg: Config, k: dict, antes: str) -> str:
+    return conversar(cfg, [
+        {"role": "system", "content": INSTRUCCIONES},
+        {"role": "user", "content": f"Código del pedido: {k['id']}\n\n{antes}Lo que pide la persona ahora:\n{k['texto']}"}])[:2000]
 
 
 def _aplicar(con: psycopg.Connection, k: dict, respuesta: str) -> None:
