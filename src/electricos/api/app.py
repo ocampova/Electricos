@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from electricos.config import Config, desde_entorno
 from electricos.extract.mapeo import cargar
-from electricos.flujo import aprender, calculo, conocimiento, diseno, equipos, pedidos, recuperar, requisitos, revisiones, solicitudes, trabajos, ubicaciones, usuarios
+from electricos.flujo import aprender, calculo, conocimiento, diseno, equipos, pedidos, recuperar, repaso, requisitos, revisiones, solicitudes, trabajos, ubicaciones, usuarios
 from electricos.flujo.base import CONEXION, auditar
 from electricos.memoria import Desfasada, escribir as escribir_memoria
 from electricos.modelo import Punto
@@ -575,6 +575,8 @@ def crear_app(cfg: Config) -> FastAPI:
         proyecto["entrega"] = conocimiento.entrega(con, id_)
         proyecto["ubicacion"] = ubicaciones.hay(con, id_)
         proyecto["diseno"] = r and proyecto["uso"] == "operacion" and diseno.resumen(con, id_, r["proyecto"]) or None
+        if proyecto["diseno"]:
+            proyecto["diseno"]["repasando"] = repaso.en_curso(con, id_)
         return proyecto
 
     @app.delete("/api/proyectos/{id_}")
@@ -641,6 +643,11 @@ def crear_app(cfg: Config) -> FastAPI:
             raise HTTPException(404, "Primero hay que subir el plano y aprobar los cuartos")
         return r
 
+    def repasar(con: psycopg.Connection, proyecto_id: UUID, usuario: dict) -> None:
+        """Una instalación recién propuesta la repasa el asistente antes de mostrarla."""
+        if cfg.hermes_url:
+            repaso.encolar(con, proyecto_id, usuario["id"])
+
     @app.put("/api/proyectos/{id_}/requisitos")
     def guardar_requisitos(id_: UUID, cambios: Annotated[bytes, Depends(cuerpo)], con: Con, usuario: Usuario):
         exigir_operacion(con, usuario, id_)
@@ -649,7 +656,9 @@ def crear_app(cfg: Config) -> FastAPI:
             c = requisitos.Cambios.desde_json(cambios)
         except ValidationError as e:
             raise HTTPException(422, "Un dato no tiene la forma o el rango esperado") from e
-        return {"numero": requisitos.guardar(con, id_, c, usuario["id"])["numero"]}
+        fila = requisitos.guardar(con, id_, c, usuario["id"])
+        repasar(con, id_, usuario)
+        return {"numero": fila["numero"]}
 
     @app.get("/api/proyectos/{id_}/calculo")
     def ver_calculo(id_: UUID, con: Con, usuario: Usuario):
@@ -699,7 +708,7 @@ def crear_app(cfg: Config) -> FastAPI:
         r = diseno.ver(con, id_)
         if r is None:
             raise HTTPException(404, "Primero hay que subir el plano y aprobar los cuartos")
-        return {**r, "asistente": cfg.hermes_url is not None, "pedidos": pedidos.conversacion(con, id_)}
+        return {**r, "asistente": cfg.hermes_url is not None, "repasando": repaso.en_curso(con, id_), "pedidos": pedidos.conversacion(con, id_)}
 
     @app.post("/api/proyectos/{id_}/pedidos", status_code=202)
     def pedir_cambio(id_: UUID, datos: Pedido, con: Con, usuario: Usuario):
@@ -725,7 +734,9 @@ def crear_app(cfg: Config) -> FastAPI:
         """Ubica la instalación desde cero. Reemplaza las correcciones; las revisiones anteriores se conservan."""
         exigir_operacion(con, usuario, id_)
         conocimiento.exigir_abierto(con, id_)
-        return {"numero": diseno.proponer_nueva(con, id_, datos.base, usuario["id"])["numero"]}
+        fila = diseno.proponer_nueva(con, id_, datos.base, usuario["id"])
+        repasar(con, id_, usuario)
+        return {"numero": fila["numero"]}
 
     @app.post("/api/proyectos/{id_}/diseno/luces", status_code=201)
     def repartir_luces(id_: UUID, datos: Luces, con: Con, usuario: Usuario):
@@ -772,10 +783,12 @@ def crear_app(cfg: Config) -> FastAPI:
             conocimiento.exigir_abierto(con, id_)
             if datos.etapa == "diseno":
                 diseno.aprobar(con, id_, datos.sha256, usuario["id"], datos.especial)
+                repaso.soltar(con, id_)
             else:
                 revisiones.aprobar(con, id_, datos.sha256, usuario["id"])
                 if exigir_proyecto(con, usuario, id_)["uso"] == "operacion":
                     diseno.proponer_sola(con, id_, usuario["id"])
+                    repasar(con, id_, usuario)
         return {}
 
     @app.post("/api/proyectos/{id_}/entrega", status_code=201)

@@ -114,6 +114,11 @@ def casas(con: psycopg.Connection, equipo_id) -> tuple[list[Casa], list[dict]]:
     return [c for c in todas if c and not unidades.apartamentos(c.final.recintos)][:MAX_CASAS], entregas
 
 
+def promedios(con: psycopg.Connection, equipo_id) -> list[dict]:
+    """Cuánto se pone por tipo de cuarto en las casas de las que se aprende."""
+    return cuentas(casas(con, equipo_id)[0])
+
+
 def ver(con: psycopg.Connection, equipo_id) -> dict:
     dichos, filas, desconocidos = _dichos(con, equipo_id), [], {}
     for f in _entregas(con, equipo_id):

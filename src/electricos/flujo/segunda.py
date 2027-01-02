@@ -216,7 +216,9 @@ def revisar(cfg: Config, t: dict, e: Extraccion, original: Path, carpeta: Path) 
             break
         try:
             p = _proyecto(t, e)
-            e = corregir(e, p, nivel_id, _preguntar(cfg, p, nivel_id, e.avisos, original, carpeta))
+            vistas = _preguntar(cfg, p, nivel_id, e.avisos, original, carpeta)
+            e = corregir(e, p, nivel_id, vistas)
+            print(f"segunda mirada, trabajo {t['id']}: {[o.accion for o in vistas]}, {len(p.recintos)} cuartos, quedan {len(e.recintos)}", file=sys.stderr)
         except Exception as x:  # ni el plano ni la respuesta van al registro
             print(f"segunda mirada, trabajo {t['id']}: {type(x).__name__}{f' {x.code}' if isinstance(x, urllib.error.HTTPError) else ''}", file=sys.stderr)
     return e

@@ -139,6 +139,8 @@ export function Pasos({ p, admin, reconocer, cargar }: { p: Proyecto; admin: boo
       <p>{contar(z.dispositivos, "dispositivo", "dispositivos")}. Aprobó {z.aprobacion.nombre} el {fecha(z.aprobacion.cuando)}.</p>
       <div className="acciones"><a className="boton" href={`#/proyecto/${p.id}/diseno`}>Ver la instalación</a></div>
     </>
+  ) : z?.repasando ? (
+    <p role="status">Ubicando tomacorrientes, luces y equipos. Puede tardar unos minutos.</p>
   ) : (
     <>
       <p>

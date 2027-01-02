@@ -169,6 +169,9 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 158 | Solo mira las plantas donde el programa no quedó seguro | Se envía y se paga solo lo que hace falta |
 | 159 | El asistente ve las líneas del plano cerca de los cuartos y un número en cada uno, sin textos, nombres ni archivo | Los planos son confidenciales. Con el número basta para señalar |
 | 160 | No toca lo escrito en el plano, no quita un cuarto con puertas o muebles y no aplica lo que él mismo marca como adivinanza. Si falla, quedan los cuartos del programa | Corrige sin que nadie lo vea: un error suyo no puede borrar lo que ya se sabía |
+| 161 | El asistente repasa cada instalación recién propuesta y la corrige antes de mostrarla. Va por la cola de los pedidos, marcada como interna y fuera de la conversación | Las reglas no prevén todo lo que un electricista ve en el plano. Así quien aprueba recibe el trabajo corregido, y no otra lista de cosas por decidir |
+| 162 | El repaso no se aplica si deja un aviso o un incumplimiento que la propuesta no tenía, si pasa de 5 minutos y medio o si una persona ya cambió algo | No puede dejar la instalación peor ni pisar el trabajo de nadie |
+| 163 | Lo repasado cuenta como parte de la propuesta | Lo que se aprende son las correcciones de las personas, no las del asistente |
 
 ## Verificado en documentación o código oficial
 

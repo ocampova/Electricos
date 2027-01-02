@@ -153,6 +153,14 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
     return () => clearInterval(t);
   }, [esperando, p.id, traer, mostrar]);
 
+  // Mientras se repasa, la propuesta puede cambiar: se muestra cuando está lista.
+  const repasando = !!r?.repasando;
+  useEffect(() => {
+    if (!repasando) return;
+    const t = setInterval(() => traer().then((x) => (x.repasando ? undefined : alTerminar.current())).catch(mostrar), 4000);
+    return () => clearInterval(t);
+  }, [repasando, traer, mostrar]);
+
   const listo = !!r?.propuesto;
   const sucio = listo && JSON.stringify(aPiezas(r)) !== JSON.stringify(ed);
   useEffect(() => {
@@ -184,12 +192,12 @@ export function Instalacion({ p, admin, cargar, fallo }: { p: Proyecto; admin: b
   }, [nivel?.id, d, !m]);
   const medida = useMemo(() => ({ valor: (nivel?.metros_por_unidad.valor ?? 1) / (d?.dibujo.por_unidad ?? 1), unidad: "m" }), [nivel, d]);
 
-  if (!r || !nivel)
+  if (!r || !nivel || repasando)
     return r && !r.propuesto ? (
       <Vacia p={p} d={r} ocupado={ocupado} error={error} proponer={() => proponer()} />
     ) : (
       <main className="pagina" aria-busy={!error}>
-        {error ? <Alerta>{error}</Alerta> : <p role="status">Cargando la instalación…</p>}
+        {error ? <Alerta>{error}</Alerta> : <p role="status">{repasando ? "Ubicando tomacorrientes, luces y equipos. Puede tardar unos minutos." : "Cargando la instalación…"}</p>}
         <a href={`#/proyecto/${p.id}`}>Volver al proyecto</a>
       </main>
     );

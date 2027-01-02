@@ -69,7 +69,7 @@ function App() {
   useEffect(() => {
     if (p) elegir(p.equipo_id);
   }, [p, elegir]);
-  const analizando = p?.archivos.some((a) => enCurso(a.estado) || enCurso(a.reconocimiento)) || p?.diseno?.planos.some((a) => enCurso(a.estado));
+  const analizando = p?.archivos.some((a) => enCurso(a.estado) || enCurso(a.reconocimiento)) || p?.diseno?.repasando || p?.diseno?.planos.some((a) => enCurso(a.estado));
   useEffect(() => {
     if (!analizando) return;
     const t = setInterval(cargar, 2000);

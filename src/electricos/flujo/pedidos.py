@@ -16,7 +16,7 @@ from electricos.config import Config
 from electricos.diseno.asentar import asentar
 from electricos.diseno.cambios import Operacion, aplicar, contar
 from electricos.diseno.revisar import revisar
-from electricos.flujo import diseno, revisiones
+from electricos.flujo import diseno, repaso, revisiones
 from electricos.flujo.base import auditar, conectar
 from electricos.modelo import Proyecto
 
@@ -51,7 +51,8 @@ def crear(con: psycopg.Connection, proyecto_id, numero: int, texto: str, usuario
     r = diseno.vigente(con, proyecto_id, numero)
     if not diseno.tiene(r["proyecto"]):
         raise revisiones.CambioInvalido("Primero hay que proponer la instalación")
-    hoy = con.execute("SELECT count(*) AS n FROM pedidos k JOIN proyectos p ON p.id = k.proyecto_id WHERE k.creado > now() - interval '1 day' "
+    repaso.soltar(con, proyecto_id)
+    hoy = con.execute("SELECT count(*) AS n FROM pedidos k JOIN proyectos p ON p.id = k.proyecto_id WHERE NOT k.interno AND k.creado > now() - interval '1 day' "
                       "AND p.equipo_id = (SELECT equipo_id FROM proyectos WHERE id = %s)", [proyecto_id]).fetchone()["n"]
     if hoy >= POR_DIA:
         raise revisiones.CambioInvalido(f"El equipo ya hizo {POR_DIA} pedidos hoy")
@@ -68,7 +69,7 @@ def conversacion(con: psycopg.Connection, proyecto_id, cuantos: int = EN_PANTALL
     return con.execute(
         "SELECT k.id, k.texto, k.estado, k.respuesta, k.creado, k.deshecho IS NOT NULL AS deshecho, base.numero AS base, r.numero AS revision FROM pedidos k "
         "JOIN revisiones base ON base.id = k.revision_id LEFT JOIN revisiones r ON r.pedido_id = k.id "
-        "WHERE k.proyecto_id = %s AND base.numero > (SELECT desde_revision FROM proyectos WHERE id = k.proyecto_id) ORDER BY k.creado DESC LIMIT %s", [proyecto_id, cuantos]).fetchall()[::-1]
+        "WHERE k.proyecto_id = %s AND NOT k.interno AND base.numero > (SELECT desde_revision FROM proyectos WHERE id = k.proyecto_id) ORDER BY k.creado DESC LIMIT %s", [proyecto_id, cuantos]).fetchall()[::-1]
 
 
 def ultimo(con: psycopg.Connection, proyecto_id) -> dict | None:
@@ -145,7 +146,7 @@ def tomar(con: psycopg.Connection) -> dict | None:
     con.execute("UPDATE pedidos SET estado = 'fallido', respuesta = 'El asistente no contestó a tiempo. Pruebe de nuevo.', terminado = now() "
                 "WHERE estado = 'en_curso' AND tomado < now() - make_interval(secs => %s)", [HUERFANO_S])
     return con.execute("UPDATE pedidos SET estado = 'en_curso', tomado = now() WHERE id = (SELECT id FROM pedidos WHERE estado = 'pendiente' "
-                       "ORDER BY creado FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id, proyecto_id, revision_id, texto").fetchone()
+                       "ORDER BY creado FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id, proyecto_id, revision_id, texto, interno").fetchone()
 
 
 def _antes(con: psycopg.Connection, k: dict) -> str:
@@ -170,6 +171,10 @@ def conversar(cfg: Config, mensajes: list[dict], espera_s: int = LIMITE_S) -> st
 
 
 def _preguntar(cfg: Config, k: dict, antes: str) -> str:
+    if k["interno"]:
+        with conectar(cfg.base_datos) as con:
+            contenido = con.execute("SELECT contenido FROM revisiones WHERE id = %s", [k["revision_id"]]).fetchone()["contenido"]
+        return conversar(cfg, repaso.mensajes(cfg, k, contenido))[:2000]
     return conversar(cfg, [
         {"role": "system", "content": INSTRUCCIONES},
         {"role": "user", "content": f"Código del pedido: {k['id']}\n\n{antes}Lo que pide la persona ahora:\n{k['texto']}"}])[:2000]
@@ -177,9 +182,12 @@ def _preguntar(cfg: Config, k: dict, antes: str) -> str:
 
 def _aplicar(con: psycopg.Connection, k: dict, respuesta: str) -> None:
     """La revisión se hace otra vez desde lo anotado: el asistente nunca entrega un proyecto."""
-    fila = con.execute("SELECT propuesta FROM pedidos WHERE id = %s AND estado = 'en_curso' FOR UPDATE", [k["id"]]).fetchone()
+    fila = con.execute("SELECT propuesta, creado > now() - make_interval(secs => %s) AS a_tiempo FROM pedidos WHERE id = %s AND estado = 'en_curso' FOR UPDATE",
+                       [repaso.ESPERA_S, k["id"]]).fetchone()
     if fila is None:
         return
+    if k["interno"] and not fila["a_tiempo"]:  # la persona ya está trabajando sobre la del programa
+        fila["propuesta"] = None
     estado = "listo"
     if fila["propuesta"]:
         revisiones.bloquear(con, k["proyecto_id"])
@@ -191,8 +199,15 @@ def _aplicar(con: psycopg.Connection, k: dict, respuesta: str) -> None:
             if errores:
                 raise ValueError("la propuesta guardada ya no se puede aplicar")
             campos = asentar(diseno.editar(r["proyecto"], diseno.Cambios(base=r["numero"], **cambios), "propuesto"))
+            if k["interno"]:
+                nuevo = Proyecto(**campos)
+                peor, cuenta = repaso.empeora(r["proyecto"], nuevo), contar(r["proyecto"].dispositivos, nuevo.dispositivos)
+                print(f"repaso {k['id']}: {'descartado' if peor else 'aplicado'} {cuenta}", file=sys.stderr)
+                if peor:
+                    campos = revisiones.campos_de(r["proyecto"])
             if campos != revisiones.campos_de(r["proyecto"]):
-                revisiones.guardar(con, k["proyecto_id"], campos, r, r["avisos"], pedido_id=k["id"])
+                # El repaso es parte de la propuesta: lo que una persona corrija después es lo que se aprende.
+                revisiones.guardar(con, k["proyecto_id"], campos, r, r["avisos"], pedido_id=k["id"], propuesta=k["interno"])
     con.execute("UPDATE pedidos SET estado = %s, respuesta = %s, terminado = now() WHERE id = %s", [estado, respuesta or "Listo.", k["id"]])
 
 

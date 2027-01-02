@@ -176,3 +176,20 @@ def test_la_imagen_de_la_planta_llega_al_modelo(cfg, hermes, modelo):  # noqa: F
         {"type": "text", "text": "Lo que sabe el programa"}, {"type": "image_url", "image_url": {"url": dibujo}}]}]) == "ok"
     enviado = json.dumps(modelo["pedidos"][-1]["messages"], ensure_ascii=False)
     assert "Revise los cuartos" in enviado and "Lo que sabe el programa" in enviado and "data:image/" in enviado
+
+
+def test_el_repaso_usa_las_imagenes_y_las_herramientas(web, cfg, listo, hermes, modelo):  # noqa: F811
+    """La instalación recién propuesta: el Hermes de verdad recibe el plano, llama a las herramientas y el cambio queda aplicado."""
+    from electricos.flujo import base, repaso
+    p, _, _ = listo
+    ruta = f"/api/proyectos/{p}"
+    web.post(f"{ruta}/diseno/propuesta", json={"base": web.get(f"{ruta}/diseno").json()["numero"]})
+    d = web.get(f"{ruta}/diseno").json()
+    modelo["elegido"] = next(x for x in d["dispositivos"] if x["tipo"] == "toma")["id"]
+    with base.conectar(cfg.base_datos) as con:
+        assert repaso.encolar(con, p, con.execute("SELECT id FROM usuarios").fetchone()["id"])
+    assert pedidos.atender_uno(Config(**{**cfg.__dict__, "hermes_url": hermes[0], "hermes_clave": CLAVE_API}))
+    assert any("data:image/" in json.dumps(c["messages"]) for c in modelo["pedidos"] if "Código del pedido" in json.dumps(c["messages"], ensure_ascii=False))
+    ahora = web.get(f"{ruta}/diseno").json()
+    assert ahora["numero"] == d["numero"] + 1
+    assert next(x for x in ahora["dispositivos"] if x["id"] == modelo["elegido"])["altura_m"]["valor"] == 1.2

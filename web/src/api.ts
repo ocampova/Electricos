@@ -71,7 +71,7 @@ export interface Proyecto {
   requisitos: { completados: boolean; equipos: number; pendientes: number } | null;
   /** Si ya hay propietario para el cajetín, y algo que dibujar en la lámina de ubicación. */
   ubicacion: { cajetin: boolean; lamina: boolean };
-  diseno: { dispositivos: number; pendientes: number; aprobacion: AprobacionDiseno | null; planos: { id: string; nombre_original: string; estado: Archivo["estado"]; error: string | null }[] } | null;
+  diseno: { dispositivos: number; pendientes: number; repasando: boolean; aprobacion: AprobacionDiseno | null; planos: { id: string; nombre_original: string; estado: Archivo["estado"]; error: string | null }[] } | null;
   /** Si está entregado, nada lo cambia hasta reabrirlo. `archivo` es el DXF final, si hubo. */
   entrega: { cuando: string; nombre: string; archivo: string | null } | null;
 }
@@ -177,6 +177,8 @@ export interface Diseno {
   hallazgos: { codigo: string; texto: string; objetos: string[]; nivel_id: string | null; bloquea: boolean }[];
   /** Si se pueden pedir cambios con palabras. */
   asistente: boolean;
+  /** La propuesta todavía se está repasando: aún puede cambiar. */
+  repasando: boolean;
   /** La conversación con el asistente, del mensaje más viejo al más nuevo. */
   pedidos: Pedido[];
   aprobacion: AprobacionDiseno | null;
