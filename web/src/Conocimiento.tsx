@@ -76,7 +76,7 @@ function Plano({ c, usar, repetir }: { c: Conocido; usar: (usar: boolean) => voi
   );
 }
 
-function Simbolo({ s, tipos, decir }: { s: Conocimiento["desconocidos"][number]; tipos: Record<string, string>; decir: (tipo: string) => void }) {
+function Simbolo({ s, tipos, decir }: { s: Conocimiento["desconocidos"][number] & { tipo?: string | null }; tipos: Record<string, string>; decir: (tipo: string) => void }) {
   const nombre = s.clave.startsWith("dibujo ") ? "Sin nombre" : s.clave;
   return (
     <li>
@@ -88,7 +88,7 @@ function Simbolo({ s, tipos, decir }: { s: Conocimiento["desconocidos"][number];
         <span className="menor">
           {s.letras && `Dice “${s.letras}”. `}{contar(s.veces, "vez", "veces")} en {contar(s.planos, "plano", "planos")}
         </span>
-        <select aria-label={`Qué es ${nombre}`} value="" onChange={(e) => decir(e.target.value)}>
+        <select aria-label={`Qué es ${nombre}`} value={s.tipo ?? ""} onChange={(e) => decir(e.target.value)}>
           <option value="" disabled>¿Qué es?</option>
           {Object.entries(tipos).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           <option value="ninguno">Otra cosa: no tomarlo en cuenta</option>
@@ -147,7 +147,7 @@ export function BaseConocimiento({ id, admin, fallo }: { id: string; admin: bool
   const bien = Math.round(ultimas.reduce((s, x) => s + x, 0) / ultimas.length);
   const pendientes = b.desconocidos.length + (a?.sugerencias.length ?? 0);
   const pestana = elegida ?? (pendientes ? "decidir" : "planos");
-  const aprendido = b.cuentas.length + b.dichos.length + (a?.costumbres.length ?? 0) + (a?.versiones.length ?? 0) > 0;
+  const aprendido = b.cuentas.length + b.dichos.length + b.vistos.length + (a?.costumbres.length ?? 0) + (a?.versiones.length ?? 0) > 0;
   const flechas = (e: KeyboardEvent<HTMLDivElement>) => {
     const paso = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!paso) return;
@@ -278,6 +278,15 @@ export function BaseConocimiento({ id, admin, fallo }: { id: string; admin: bool
                       </table>
                     </div>
                   </section>
+                )}
+                {b.vistos.length > 0 && (
+                  <details>
+                    <summary>Símbolos reconocidos por su dibujo ({b.vistos.length})</summary>
+                    <p className="suave">No hay que hacer nada. Si alguno está mal, corríjalo aquí.</p>
+                    <ul className="simbolos">
+                      {b.vistos.map((s) => <Simbolo key={s.clave} s={s} tipos={b.tipos} decir={(t) => decir(s.clave, t)} />)}
+                    </ul>
+                  </details>
                 )}
                 {b.dichos.length > 0 && (
                   <section>

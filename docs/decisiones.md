@@ -172,6 +172,8 @@ Aprobadas con la fase 0 el 2026-12-29, salvo las de la fase 1, que esperan aprob
 | 161 | El asistente repasa cada instalación recién propuesta y la corrige antes de mostrarla. Va por la cola de los pedidos, marcada como interna y fuera de la conversación | Las reglas no prevén todo lo que un electricista ve en el plano. Así quien aprueba recibe el trabajo corregido, y no otra lista de cosas por decidir |
 | 162 | El repaso no se aplica si deja un aviso o un incumplimiento que la propuesta no tenía, si pasa de 5 minutos y medio o si una persona ya cambió algo | No puede dejar la instalación peor ni pisar el trabajo de nadie |
 | 163 | Lo repasado cuenta como parte de la propuesta | Lo que se aprende son las correcciones de las personas, no las del asistente |
+| 164 | El asistente mira cada plano de ejemplo al leerlo: nombra los cuartos sin nombre, reconoce los símbolos que faltan y anota costumbres de ubicación. Lo que ya vio no se pregunta | De un cuarto sin nombre no se aprende nada, y en los planos reales eran hasta 7 de cada 10. Lo que dice una persona sigue mandando |
+| 165 | Las costumbres anotadas solo llegan al repaso de la instalación; no cambian los criterios del programa | Son frases, no medidas: sirven para decidir mirando el plano, y el repaso ya descarta lo que empeora |
 
 ## Verificado en documentación o código oficial
 

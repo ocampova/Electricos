@@ -1,19 +1,19 @@
 """La base de conocimiento de un equipo: los planos ya hechos que subió y las casas que entregó."""
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 
 import psycopg
 
 from electricos import unidades
 from electricos.diseno.catalogo import catalogo
 from electricos.diseno.criterios import Casa
-from electricos.diseno.historico import con_retoques, cuentas, de_plano, tipos_de
+from electricos.diseno.historico import con_retoques, cuentas, de_plano, por_reconocer, tipos_de
 from electricos.extract.electrico import LecturaElectrica
 from electricos.flujo import revisiones
 from electricos.flujo.base import auditar
 from electricos.modelo import Proyecto
 
 MAX_CASAS = 40  # las más recientes: las costumbres cambian
-MIN_REPETIDO = 2  # un símbolo desconocido que sale una sola vez no vale una pregunta
+MAX_NOTAS = 8  # planos de los que se le cuentan las costumbres al asistente
 _casas: OrderedDict[tuple, tuple[Casa | None, dict]] = OrderedDict()  # leer una casa toma una décima de segundo
 
 
@@ -74,14 +74,12 @@ def _casa_de_plano(con: psycopg.Connection, f: dict, dichos: dict[str, str]) -> 
     def hacer():
         lectura = _lectura(con, f["lectura_id"])
         casa, resumen = de_plano(str(f["id"]), lectura, dichos)
-        tipos, veces = tipos_de(lectura, dichos), [0] * len(lectura.formas)
-        for s in lectura.simbolos:
-            veces[s.forma] += 1
-        pocos = sum(n for n, t in zip(veces, tipos) if t in catalogo().tipos) < 10
-        # Fuera de las capas eléctricas casi todo es arquitectura: solo se pregunta si no se reconoció casi nada.
-        faltan = [{**x.model_dump(include={"clave", "trazo", "letras", "descripcion"}), "veces": n} for x, n, t in zip(lectura.formas, veces, tipos)
-                  if t is None and n >= MIN_REPETIDO and (x.electrica or pocos) and (x.trazo or x.letras)]
-        return casa, {**resumen, "desconocidos": faltan}
+        faltan, veces = por_reconocer(lectura, tipos_de(lectura, dichos)), Counter(s.forma for s in lectura.simbolos)
+        de_ia = [i for i, x in enumerate(lectura.formas) if x.segun == "IA" and x.clave not in dichos]
+        lista = lambda cuales: [{**lectura.formas[i].model_dump(include={"clave", "tipo", "trazo", "letras", "descripcion"}), "veces": veces[i]} for i in cuales]  # noqa: E731
+        # Lo que ya vio el asistente no se pregunta: queda a la vista por si alguien lo quiere corregir.
+        return casa, {**resumen, "costumbres": lectura.costumbres, "desconocidos": [] if lectura.mirada else lista(faltan),
+                      "vistos": lista([*de_ia, *faltan]) if lectura.mirada else []}
     return _recordar((f["id"], f["lectura_id"], tuple(dichos.items())), hacer)
 
 
@@ -119,8 +117,15 @@ def promedios(con: psycopg.Connection, equipo_id) -> list[dict]:
     return cuentas(casas(con, equipo_id)[0])
 
 
+def costumbres(con: psycopg.Connection, equipo_id) -> list[list[str]]:
+    """Lo que el asistente notó en cada plano de ejemplo, del más nuevo al más viejo."""
+    dichos = _dichos(con, equipo_id)
+    notas = (_casa_de_plano(con, f, dichos)[1].get("costumbres") for f in _planos(con, equipo_id) if f["usar"])
+    return [x for x in notas if x][:MAX_NOTAS]
+
+
 def ver(con: psycopg.Connection, equipo_id) -> dict:
-    dichos, filas, desconocidos = _dichos(con, equipo_id), [], {}
+    dichos, filas, desconocidos, vistos = _dichos(con, equipo_id), [], {}, {}
     for f in _entregas(con, equipo_id):
         _, r = _casa_entregada(con, f, dichos)
         filas.append({"tipo": "entregado", **{k: f[k] for k in ("id", "proyecto_id", "nombre", "cuando", "usar", "miniatura", "estado")},
@@ -131,13 +136,15 @@ def ver(con: psycopg.Connection, equipo_id) -> dict:
         motivo = "sin-dxf" if f["lectura"] == "necesita_dxf" else "ilegible" if f["lectura"] == "ilegible" else r.get("motivo")
         filas.append({"tipo": "subido", **{k: f[k] for k in ("id", "proyecto_id", "nombre", "cuando", "usar", "miniatura", "estado", "error")},
                       "cuartos": r.get("cuartos", 0), "dispositivos": r.get("dispositivos", 0), "motivo": motivo, "parcial": r.get("parcial"), "desconocidos": len(faltan)})
-        for x in faltan if f["usar"] else ():
-            y = desconocidos.setdefault(x["clave"], {**x, "veces": 0, "planos": 0})
-            y["veces"] += x["veces"]
-            y["planos"] += 1
+        for juntos, nuevos in ((desconocidos, faltan), (vistos, r.get("vistos", []))) if f["usar"] else ():
+            for x in nuevos:
+                y = juntos.setdefault(x["clave"], {**x, "veces": 0, "planos": 0})
+                y["veces"] += x["veces"]
+                y["planos"] += 1
     nombres = {k: t.nombre for k, t in catalogo().tipos.items()}
     listas, _ = casas(con, equipo_id)
     return {"planos": filas, "desconocidos": sorted(desconocidos.values(), key=lambda x: -x["veces"])[:24],
+            "vistos": sorted((x for k, x in vistos.items() if k not in desconocidos), key=lambda x: -x["veces"])[:24],
             "dichos": [{"clave": k, "tipo": t} for k, t in dichos.items()], "tipos": nombres, "cuentas": cuentas(listas), "casas": len(listas)}
 
 

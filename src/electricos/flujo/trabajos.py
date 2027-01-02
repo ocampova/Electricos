@@ -13,7 +13,7 @@ from psycopg.types.json import Jsonb
 from electricos.config import Config
 from electricos.extract.electrico import VERSION, LecturaElectrica
 from electricos.extract.extraccion import Extraccion
-from electricos.flujo import pedidos, revisiones, segunda, ubicaciones
+from electricos.flujo import ejemplos, pedidos, revisiones, segunda, ubicaciones
 from electricos.flujo.base import conectar, esperar_base
 from electricos.ingest.convertidor import instalado
 from electricos.ingest.diagnostico import Diagnostico
@@ -96,7 +96,7 @@ def tomar(con: psycopg.Connection) -> dict | None:
         "WHERE a.id = t.archivo_id AND t.id = (SELECT id FROM trabajos WHERE (estado = 'pendiente' "
         "AND (tomado IS NULL OR tomado < now() - make_interval(secs => intentos * %s))) "
         "OR (estado = 'en_curso' AND tomado < now() - make_interval(secs => %s)) "
-        "ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1) "
+        "ORDER BY tipo = 'leer', id FOR UPDATE SKIP LOCKED LIMIT 1) "
         "RETURNING t.id, t.tipo, t.intentos, t.revision_id, t.metros_por_unidad, t.todas, a.id AS archivo_id, a.proyecto_id, "
         "a.sha256, a.formato",
         [ESPERA_REINTENTO_S, HUERFANO_S]).fetchone()
@@ -141,9 +141,9 @@ def _diagnosticar(cfg: Config, t: dict, original: Path, carpeta: Path) -> Guarda
     return guardar
 
 
-def _leer(_: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
+def _leer(cfg: Config, t: dict, original: Path, carpeta: Path) -> Guardar:
     texto = _aislado(carpeta, "leer-electrico", original, "--json", "--archivo-id", t["archivo_id"]).decode()
-    LecturaElectrica.desde_json(texto)
+    texto = ejemplos.mirar(cfg, t, LecturaElectrica.desde_json(texto), original, carpeta).model_dump_json()
     return lambda con: con.execute("INSERT INTO lecturas (archivo_id, resultado) VALUES (%s, %s)", [t["archivo_id"], texto])
 
 

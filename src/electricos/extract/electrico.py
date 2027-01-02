@@ -23,7 +23,7 @@ from electricos.extract.sueltos import INTEMPERIE, abrir_laminas, juntar_simbolo
 from electricos.ingest.lectura import abrir
 from electricos.modelo import Modelo
 
-VERSION = 5  # sube cuando el lector reconoce más: los planos ya subidos se vuelven a leer
+VERSION = 6  # sube cuando el lector reconoce más: los planos ya subidos se vuelven a leer
 TAMANO_M = (0.04, 1.6)  # lo que puede medir un símbolo; lo mayor es un plano metido en un bloque
 PROFUNDIDAD = 3
 MAX_SIMBOLOS = 6000
@@ -53,7 +53,7 @@ class Forma(Modelo):
 
     clave: str = Field(description="El nombre del bloque o, si no dice nada, una huella de su dibujo.")
     tipo: str | None = Field(description="Tipo del catálogo, 'ninguno' si no se propone, o null si no se sabe.")
-    segun: str | None = Field(description="'nombre', 'simbología' o 'dibujo'.")
+    segun: str | None = Field(description="'nombre', 'simbología', 'dibujo' o 'IA'.")
     descripcion: str | None
     altura_m: float | None
     electrica: bool = Field(description="Está en una capa eléctrica.")
@@ -77,6 +77,8 @@ class LecturaElectrica(Modelo):
     planta: Extraccion
     formas: list[Forma]
     simbolos: list[Simbolo]
+    mirada: bool = Field(default=False, description="El asistente ya vio los símbolos que faltaban.")
+    costumbres: list[str] = Field(default=[], description="Cómo ubica las cosas esta oficina, según el asistente.")
     luces_en_cuadro: int | None = Field(default=None, description="Cuántos circuitos de luces tiene el cuadro del tablero.")
 
 

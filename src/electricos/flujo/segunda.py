@@ -210,6 +210,10 @@ def revisar(cfg: Config, t: dict, e: Extraccion, original: Path, carpeta: Path) 
     with conectar(cfg.base_datos) as con:
         if not _toca(con, t["proyecto_id"]):
             return e
+    return mirar(cfg, t, e, original, carpeta, plantas)
+
+
+def mirar(cfg: Config, t: dict, e: Extraccion, original: Path, carpeta: Path, plantas: list[str]) -> Extraccion:
     empezo = time.monotonic()
     for nivel_id in plantas:
         if time.monotonic() - empezo > EMPEZAR_ANTES_DE_S:

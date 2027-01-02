@@ -25,7 +25,15 @@ Si las dos no coinciden, no se usa ninguna. La lista de planos dice cuántos cir
 
 Las láminas de luces y de tomacorrientes pueden venir en el mismo archivo: se toman como una sola casa.
 
-Si un símbolo no se reconoce, la página muestra su dibujo y pregunta qué es. La respuesta vale para todos los planos del equipo. **No usar** saca un plano del aprendizaje sin borrarlo.
+Con el asistente activo, cada plano pasa también por una mirada interna (`flujo/ejemplos.py`):
+
+- **Cuartos:** nombra los que quedaron sin nombre, hasta en 2 plantas. Una planta repetida en otra lámina se mira una sola vez.
+- **Símbolos:** dice qué son los que faltan, por su dibujo y por dónde están. Quedan en **Lo aprendido**, donde se pueden corregir.
+- **Costumbres:** anota cómo ubica las cosas la oficina. Las usa el repaso de la instalación, no la propuesta del programa.
+
+Recibe imágenes sin textos del plano. El límite es de 40 lecturas al día. Si falla, queda lo que leyó el programa.
+
+Sin asistente, si un símbolo no se reconoce la página muestra su dibujo y pregunta qué es. La respuesta de una persona vale para todos los planos del equipo y manda sobre la del asistente. **No usar** saca un plano del aprendizaje sin borrarlo.
 
 ## Dar por entregado
 

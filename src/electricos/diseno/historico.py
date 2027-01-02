@@ -21,6 +21,7 @@ from electricos.modelo import Dato, Dispositivo, Nivel, NoNegativo, Procedencia,
 
 MIN_CUARTOS = 3  # aunque no se sepa cuál es cada uno
 MIN_DISPOSITIVOS = 5
+MIN_REPETIDO = 2  # un símbolo desconocido que sale una sola vez no vale una pregunta
 POR_CIRCUITO = (3, 40)  # luces: fuera de esto, lo más probable es que el plano se leyó mal
 JUNTO = 0.5  # m: un símbolo dibujado sobre el muro, o por fuera de él, es de ese cuarto
 # El plano no siempre distingue estos tomacorrientes: si no dice la altura, se supone el que tocaba ahí.
@@ -30,6 +31,14 @@ PARECIDOS = {"toma": ("toma-alta", "toma-tv", "toma-exterior", "toma-240", "toma
 def tipos_de(lectura: LecturaElectrica, dichos: dict[str, str]) -> list[str | None]:
     """El tipo de cada forma. Lo que dijo una persona manda."""
     return [dichos.get(f.clave) or f.tipo for f in lectura.formas]
+
+
+def por_reconocer(lectura: LecturaElectrica, tipos: list[str | None]) -> list[int]:
+    """Las formas que vale la pena averiguar: las que se repiten y parecen de la instalación."""
+    veces = Counter(s.forma for s in lectura.simbolos)
+    pocos = sum(n for i, n in veces.items() if tipos[i] in catalogo().tipos) < 10
+    # Fuera de las capas eléctricas casi todo es arquitectura: solo se pregunta si no se reconoció casi nada.
+    return [i for i, f in enumerate(lectura.formas) if tipos[i] is None and veces[i] >= MIN_REPETIDO and (f.electrica or pocos) and (f.trazo or f.letras)]
 
 
 def _copias(niveles: list[Nivel], recintos: list[Recinto]) -> dict[str, tuple[str, Punto]]:

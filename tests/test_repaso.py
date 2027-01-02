@@ -9,7 +9,7 @@ from test_servidor import CLAVE, anonimo, cfg, web  # noqa: F401
 
 from electricos.api.app import crear_app
 from electricos.config import Config
-from electricos.flujo import base, pedidos, repaso
+from electricos.flujo import base, conocimiento, pedidos, repaso
 
 
 @pytest.fixture
@@ -54,7 +54,7 @@ def casa_nueva(cfg, hermes, web, leido):  # noqa: F811
         yield c, p, ruta
 
 
-def test_la_propuesta_llega_repasada(casa_nueva, hermes, trabajador):  # noqa: F811
+def test_la_propuesta_llega_repasada(casa_nueva, hermes, trabajador, monkeypatch):  # noqa: F811
     c, p, ruta = casa_nueva
     antes = c.get(f"{ruta}/diseno").json()
     assert antes["repasando"] and c.get(ruta).json()["diseno"]["repasando"] and antes["pedidos"] == [], "no es parte de la conversación"
@@ -80,8 +80,11 @@ def test_la_propuesta_llega_repasada(casa_nueva, hermes, trabajador):  # noqa: F
     r = c.post(f"{ruta}/aprobaciones", json={"sha256": d["sha256"], "clave": CLAVE, "etapa": "diseno"})
     assert r.status_code == 201, r.text
     assert c.get(ruta).json()["diseno"]["aprobacion"]["acierto"]["movidos"] == 0
+    monkeypatch.setattr(conocimiento, "costumbres", lambda *_: [["Un tomacorriente a cada lado de la cama"]])
     c.post(f"{ruta}/diseno/propuesta", json={"base": d["numero"]})
     assert c.get(f"{ruta}/diseno").json()["repasando"]
+    pedidos.atender_uno(trabajador)
+    assert "a cada lado de la cama" in hermes["recibido"][-1]["messages"][1]["content"][0]["text"]
 
 
 def test_si_queda_peor_falla_o_tarda_queda_la_del_programa(casa_nueva, hermes, trabajador, cfg):  # noqa: F811

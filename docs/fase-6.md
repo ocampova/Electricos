@@ -59,7 +59,7 @@ Es interna: no tiene pantalla ni botones. Usa la misma conexión con Hermes, sin
 También es interno. Empieza cada vez que el programa propone una instalación: al aprobar los cuartos, al guardar los equipos si nadie la ha corregido o al pedir una propuesta nueva.
 
 1. La propuesta entra en la cola `pedidos` con `interno`. Mientras tanto la web dice que se está ubicando.
-2. El `worker` envía una imagen por planta (hasta 3) con los dispositivos, sus id y una cuadrícula de un metro, y los promedios de tomacorrientes y luces por tipo de cuarto de los planos de ejemplo.
+2. El `worker` envía una imagen por planta (hasta 3) con los dispositivos, sus id y una cuadrícula de un metro, y los promedios de tomacorrientes y luces por tipo de cuarto de los planos de ejemplo, y las costumbres que se anotaron al leerlos.
 3. El modelo usa `leer_instalacion` y `proponer_cambios`, igual que en un pedido.
 4. `flujo/repaso.py` compara los avisos y las validaciones de antes y después. Si algo empeoró, queda la propuesta del programa.
 
@@ -73,6 +73,7 @@ También es interno. Empieza cada vez que el programa propone una instalación: 
 | `test_aprender.py` | Cuándo se sugiere, qué no se aprende, permisos y vuelta atrás |
 | `test_asistente.py` | Operaciones, cliente MCP real, roles limitados, choques y fallas |
 | `test_segunda.py` | La imagen sin textos, qué corrige y qué no, límite y fallas |
+| `test_ejemplos.py` | La mirada a los planos de ejemplo reconoce, no pregunta y no estropea lo leído |
 | `test_repaso.py` | El repaso se aplica, se descarta si empeora o tarda y cede ante la persona |
 | `test_hermes.py` | Hermes Agent 1.1.2 real con un modelo simulado: recibe solo las dos herramientas y se rechazan `terminal`, `read_file`, `memory` y `delegate_task` |
 

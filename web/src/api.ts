@@ -240,6 +240,8 @@ export interface Conocimiento {
   planos: Conocido[];
   casas: number;
   desconocidos: { clave: string; trazo: string; letras: string; descripcion: string | null; veces: number; planos: number }[];
+  /** Los que ya vio la IA. Sin tipo, no supo qué eran. */
+  vistos: (Conocimiento["desconocidos"][number] & { tipo: string | null })[];
   dichos: { clave: string; tipo: string }[];
   tipos: Record<string, string>;
   /** Promedio por cuarto: [programa, ustedes]. */

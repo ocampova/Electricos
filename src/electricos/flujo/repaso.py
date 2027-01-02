@@ -34,6 +34,7 @@ INSTRUCCIONES = """Usted es un electricista con mucha experiencia en viviendas d
 4. Corrija solo errores claros, con los cambios mínimos. No cambie algo que sirve por gusto ni para acercarse a un promedio. Si todo está bien, no llame a proponer_cambios: es una buena respuesta.
 
 Los promedios de los planos de ejemplo dicen cuántos tomacorrientes y luces acostumbra poner la oficina por tipo de cuarto. Úselos para decidir en caso de duda.
+Las costumbres son lo que se vio en cada plano de ejemplo. Siga la que se repite en dos planos o más, si cabe en este cuarto y no contradice lo anterior. Lo que salió en un solo plano sirve para desempatar.
 Si es un edificio, nunca conecte algo de un apartamento al circuito de otro, y haga lo mismo en los apartamentos iguales.
 No calcule calibres ni protecciones y no cree circuitos: eso lo hace el programa. Termine con una oración que diga qué cambió."""
 
@@ -57,10 +58,10 @@ def encolar(con: psycopg.Connection, proyecto_id, usuario_id) -> bool:
     if hoy >= POR_DIA or not diseno.tiene(r["proyecto"]):
         return False
     # Los promedios van sin decir de qué casas salen.
-    costumbres = [{"cuarto": f["cuarto"], "cuartos_vistos": f["cuartos"], **{nombre: f[k][1] for k, nombre in (("toma", "tomacorrientes"), ("luz", "luces")) if f[k]}}
+    promedios = [{"cuarto": f["cuarto"], "cuartos_vistos": f["cuartos"], **{nombre: f[k][1] for k, nombre in (("toma", "tomacorrientes"), ("luz", "luces")) if f[k]}}
                   for f in conocimiento.promedios(con, equipo)]
     return con.execute("INSERT INTO pedidos (proyecto_id, revision_id, texto, creado_por, interno) VALUES (%s, %s, %s, %s, true) ON CONFLICT DO NOTHING",
-                       [proyecto_id, r["id"], json.dumps(costumbres, ensure_ascii=False), usuario_id]).rowcount == 1
+                       [proyecto_id, r["id"], json.dumps({"promedios": promedios, "costumbres_por_plano": conocimiento.costumbres(con, equipo)}, ensure_ascii=False), usuario_id]).rowcount == 1
 
 
 def en_curso(con: psycopg.Connection, proyecto_id) -> bool:
@@ -88,7 +89,7 @@ def _imagenes(cfg: Config, p: Proyecto, contenido: str) -> list[dict]:
 
 
 def mensajes(cfg: Config, k: dict, contenido: str) -> list[dict]:
-    texto = f"Código del pedido: {k['id']}\n\nPromedios por cuarto en los planos de ejemplo de la oficina: {k['texto']}"
+    texto = f"Código del pedido: {k['id']}\n\nLos planos de ejemplo de la oficina: {k['texto']}"
     return [{"role": "system", "content": INSTRUCCIONES},
             {"role": "user", "content": [{"type": "text", "text": texto}, *_imagenes(cfg, Proyecto.desde_json(contenido), contenido)]}]
 
